@@ -1,0 +1,9 @@
+{
+  "name": "firstfit",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "contracts:gen": "echo 'contracts:gen: not implemented yet'",
+    "test": "pnpm -r test"
+  }
+}

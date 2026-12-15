@@ -1,0 +1,31 @@
+[project]
+name = "engine"
+version = "0.1.0"
+description = "FirstFit geometry engine"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.45.1",
+    "fastapi>=0.168.1",
+    "libigl>=2.6.3",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "trimesh>=5.2.5",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+]

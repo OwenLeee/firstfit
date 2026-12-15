@@ -1,0 +1,43 @@
+services:
+  # Local-dev only credentials; all published ports are bound to loopback.
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: firstfit
+      POSTGRES_DB: firstfit
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d firstfit"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Docker Hub's minio/minio and minio/mc are no longer published, so use the Chainguard builds.
+  minio:
+    image: chainguard/minio
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: firstfit
+      MINIO_ROOT_PASSWORD: firstfit-secret
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - miniodata:/data
+
+  minio-init:
+    image: chainguard/minio-client
+    depends_on:
+      - minio
+    environment:
+      MC_HOST_local: http://firstfit:firstfit-secret@minio:9000
+    command: mb --ignore-existing local/firstfit
+    restart: on-failure
+
+volumes:
+  pgdata:
+  miniodata:
