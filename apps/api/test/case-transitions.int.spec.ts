@@ -1,0 +1,158 @@
+import { HttpStatus } from '@nestjs/common';
+import { CaseStatus } from '../src/generated/prisma/enums.js';
+import { verifyChain, GENESIS_HASH } from '../src/cases/case-hash.js';
+import {
+  CaseTransitionsService,
+  IllegalTransitionError,
+} from '../src/cases/case-transitions.service.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+
+const ROI = {
+  center: [1.5, -2.25, 10] as [number, number, number],
+  radius_mm: 6,
+};
+
+describe('CaseTransitionsService (integration)', () => {
+  let prisma: PrismaService;
+  let service: CaseTransitionsService;
+
+  beforeAll(() => {
+    prisma = new PrismaService();
+    service = new CaseTransitionsService(prisma);
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await prisma.$executeRawUnsafe(
+      'TRUNCATE TABLE "CaseEvent", "QcFinding", "CaseFile", "Case" CASCADE',
+    );
+  });
+
+  const events = (caseId: string) =>
+    prisma.caseEvent.findMany({ where: { caseId }, orderBy: { seq: 'asc' } });
+
+  it('creates genesis event', async () => {
+    const c = await service.createCase({
+      toothFdi: 36,
+      roi: ROI,
+      thresholdMm: 1,
+      actor: 'tech',
+    });
+
+    expect(c.status).toBe(CaseStatus.RECEIVED);
+    expect(c.roi).toEqual(ROI);
+    const log = await events(c.id);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      seq: 1,
+      fromStatus: null,
+      toStatus: CaseStatus.RECEIVED,
+      actor: 'tech',
+      prevHash: GENESIS_HASH,
+    });
+    expect(verifyChain(log)).toEqual({ valid: true, brokenAtSeq: null });
+  });
+
+  it('applies a legal transition: event appended, status updated, chain valid', async () => {
+    const c = await service.createCase({
+      toothFdi: 36,
+      roi: ROI,
+      actor: 'tech',
+    });
+
+    const ev = await service.transition(c.id, CaseStatus.QC_RUNNING, 'system', {
+      job: 'j1',
+    });
+
+    expect(ev).toMatchObject({
+      seq: 2,
+      fromStatus: 'RECEIVED',
+      toStatus: 'QC_RUNNING',
+    });
+    const stored = await prisma.case.findUniqueOrThrow({ where: { id: c.id } });
+    expect(stored.status).toBe(CaseStatus.QC_RUNNING);
+    const log = await events(c.id);
+    expect(log[1].prevHash).toBe(log[0].hash);
+    expect(verifyChain(log)).toEqual({ valid: true, brokenAtSeq: null });
+  });
+
+  it('rejects illegal transition with IllegalTransitionError and writes no event', async () => {
+    const c = await service.createCase({
+      toothFdi: 36,
+      roi: ROI,
+      actor: 'tech',
+    });
+
+    const err = await service
+      .transition(c.id, CaseStatus.SHIPPED, 'tech', {})
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(IllegalTransitionError);
+    expect((err as IllegalTransitionError).getStatus()).toBe(
+      HttpStatus.CONFLICT,
+    );
+    expect(await events(c.id)).toHaveLength(1);
+    const stored = await prisma.case.findUniqueOrThrow({ where: { id: c.id } });
+    expect(stored.status).toBe(CaseStatus.RECEIVED);
+  });
+
+  it('20 concurrent appends all commit and chain verifies', async () => {
+    const c = await service.createCase({
+      toothFdi: 36,
+      roi: ROI,
+      actor: 'tech',
+    });
+    const s = c.status;
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 20 }, (_, i) =>
+        prisma.$transaction(
+          (tx) =>
+            service
+              .lockCase(tx, c.id)
+              .then(() => service.appendEvent(tx, c.id, s, s, 'worker', { i })),
+          { timeout: 20_000, maxWait: 20_000 },
+        ),
+      ),
+    );
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(20);
+    const log = await events(c.id);
+    expect(log.map((e) => e.seq)).toEqual(
+      Array.from({ length: 21 }, (_, i) => i + 1),
+    );
+    expect(verifyChain(log)).toEqual({ valid: true, brokenAtSeq: null });
+  });
+
+  it('apply() failure rolls back event and status', async () => {
+    const c = await service.createCase({
+      toothFdi: 36,
+      roi: ROI,
+      actor: 'tech',
+    });
+
+    await expect(
+      service.transition(
+        c.id,
+        CaseStatus.QC_RUNNING,
+        'system',
+        {},
+        async (tx) => {
+          await tx.case.update({
+            where: { id: c.id },
+            data: { qcError: 'side effect' },
+          });
+          throw new Error('apply failed');
+        },
+      ),
+    ).rejects.toThrow('apply failed');
+
+    expect(await events(c.id)).toHaveLength(1);
+    const stored = await prisma.case.findUniqueOrThrow({ where: { id: c.id } });
+    expect(stored.status).toBe(CaseStatus.RECEIVED);
+    expect(stored.qcError).toBeNull();
+  });
+});

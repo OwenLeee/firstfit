@@ -16,3 +16,7 @@ apps/*/AGENTS.md
 apps/*/CLAUDE.md
 
 .superpowers/
+
+# Prisma client, generated on install (apps/api postinstall)
+apps/api/src/generated/
+*.tsbuildinfo

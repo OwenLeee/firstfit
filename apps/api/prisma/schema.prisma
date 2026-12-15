@@ -1,0 +1,98 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CaseStatus {
+  RECEIVED
+  QC_RUNNING
+  RX_REVIEW
+  QC_PASSED
+  QC_FLAGGED
+  PENDING_REVIEW
+  AWAITING_DECISION
+  ON_HOLD
+  FOLLOW_UP
+  READY_FOR_DESIGN
+  SHIPPED
+  REMAKE_REVIEW
+  REMAKE_IN_PROGRESS
+}
+
+enum CaseFileKind {
+  PREP_ARCH
+  OPPOSING_ARCH
+  HEATMAP
+}
+
+enum QcFindingType {
+  CLEARANCE
+}
+
+enum Severity {
+  MEDIUM
+  HIGH
+}
+
+model Case {
+  id          String      @id @default(uuid()) @db.Uuid
+  status      CaseStatus  @default(RECEIVED)
+  toothFdi    Int
+  roi         Json
+  thresholdMm Float?
+  qcError     String?
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+  files       CaseFile[]
+  findings    QcFinding[]
+  events      CaseEvent[]
+}
+
+model CaseFile {
+  id         String       @id @default(uuid()) @db.Uuid
+  caseId     String       @db.Uuid
+  case       Case         @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  kind       CaseFileKind
+  storageKey String
+  sha256     String
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([caseId])
+}
+
+model QcFinding {
+  id          String        @id @default(uuid()) @db.Uuid
+  caseId      String        @db.Uuid
+  case        Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  type        QcFindingType
+  measuredMm  Float
+  thresholdMm Float
+  location    Json
+  severity    Severity
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([caseId])
+}
+
+/// Append-only, hash-chained audit log of status transitions.
+model CaseEvent {
+  id         String      @id @default(uuid()) @db.Uuid
+  caseId     String      @db.Uuid
+  case       Case        @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  seq        Int
+  fromStatus CaseStatus?
+  toStatus   CaseStatus
+  actor      String
+  payload    Json
+  prevHash   String
+  hash       String
+  createdAt  DateTime    @db.Timestamptz(3)
+
+  @@unique([caseId, seq])
+}
