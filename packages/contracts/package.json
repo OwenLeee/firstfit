@@ -1,0 +1,16 @@
+{
+  "name": "@firstfit/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./engine": "./src/engine.ts",
+    "./api": "./src/api.ts"
+  },
+  "scripts": {
+    "gen": "openapi-typescript openapi/engine.json -o src/engine.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.0.0"
+  }
+}

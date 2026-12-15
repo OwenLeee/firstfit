@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "contracts:gen": "echo 'contracts:gen: not implemented yet'",
+    "contracts:gen": "cd services/engine && uv run python -m engine.export_openapi ../../packages/contracts/openapi/engine.json && cd ../.. && pnpm --filter @firstfit/contracts gen",
     "test": "pnpm -r test"
   }
 }
