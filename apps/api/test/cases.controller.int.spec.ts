@@ -1,0 +1,246 @@
+import type { components } from '@firstfit/contracts/engine';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { CasesApiModule } from '../src/cases/cases-api.module.js';
+import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
+import { CaseFileKind, CaseStatus } from '../src/generated/prisma/enums.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import type { EngineClient } from '../src/qc/engine.client.js';
+import { QC_QUEUE, QcQueue } from '../src/qc/qc.queue.js';
+import { QcWorker } from '../src/qc/qc.worker.js';
+
+type ClearanceResponse = components['schemas']['ClearanceResponse'];
+
+const ROI = {
+  center: [12, 0, 0] as [number, number, number],
+  radius_mm: 4.2,
+};
+const HEATMAP_KEY = `qc/${'a'.repeat(64)}.glb`;
+
+function engineResponse(minMm: number): ClearanceResponse {
+  return {
+    input_hash: 'a'.repeat(64),
+    min_clearance_mm: minMm,
+    min_point: [12, 0.5, 8],
+    roi_vertex_count: 321,
+    heatmap_key: HEATMAP_KEY,
+    elapsed_ms: 42,
+    cached: false,
+    warnings: [],
+  };
+}
+
+// The HTTP layer runs on the real CasesApiModule (Prisma, storage presigning,
+// pg-boss queue) against the test database. Only the QC worker is replaced, so
+// no job is consumed and no engine is called while the app is up.
+describe('CasesController (integration)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let transitions: CaseTransitionsService;
+  let queue: QcQueue;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [CasesApiModule],
+    })
+      .overrideProvider(QcWorker)
+      .useValue({})
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    await app.init();
+    prisma = app.get(PrismaService);
+    transitions = app.get(CaseTransitionsService);
+    queue = app.get(QcQueue);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    await prisma.$executeRawUnsafe(
+      'TRUNCATE TABLE "CaseEvent", "QcFinding", "CaseFile", "Case" CASCADE',
+    );
+  });
+
+  const http = () => request(app.getHttpServer());
+
+  /** A case in QC_RUNNING with both arches attached, as QcQueue.start leaves it. */
+  async function runningCase(): Promise<string> {
+    const c = await transitions.createCase({
+      toothFdi: 36,
+      roi: ROI,
+      actor: 'tech',
+    });
+    await prisma.caseFile.createMany({
+      data: [
+        {
+          caseId: c.id,
+          kind: CaseFileKind.PREP_ARCH,
+          storageKey: `cases/${c.id}/prep.stl`,
+          sha256: '1'.repeat(64),
+        },
+        {
+          caseId: c.id,
+          kind: CaseFileKind.OPPOSING_ARCH,
+          storageKey: `cases/${c.id}/opposing.stl`,
+          sha256: '2'.repeat(64),
+        },
+      ],
+    });
+    await transitions.transition(c.id, CaseStatus.QC_RUNNING, 'system', {});
+    return c.id;
+  }
+
+  /** Records a QC result the way the real worker does, with a stubbed engine. */
+  async function runQc(id: string, minMm: number): Promise<void> {
+    const engine = {
+      clearance: vi.fn().mockResolvedValue(engineResponse(minMm)),
+    } as unknown as EngineClient;
+    const worker = new QcWorker(prisma, transitions, engine, queue);
+    await worker.handle(id);
+  }
+
+  it('GET /cases/:id returns heatmapUrl after QC and chain.valid true', async () => {
+    const id = await runningCase();
+    await runQc(id, 0.62);
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect(res.body).toMatchObject({
+      id,
+      status: CaseStatus.QC_FLAGGED,
+      toothFdi: 36,
+      minClearanceMm: 0.62,
+      thresholdMm: 1.0,
+      qcError: null,
+      minPoint: [12, 0.5, 8],
+      chain: { valid: true, brokenAtSeq: null },
+      findings: [
+        {
+          type: 'CLEARANCE',
+          measuredMm: 0.62,
+          thresholdMm: 1.0,
+          severity: 'MEDIUM',
+          point: [12, 0.5, 8],
+        },
+      ],
+    });
+    expect(res.body.heatmapUrl).toContain(HEATMAP_KEY);
+    expect(res.body.heatmapUrl).toContain('X-Amz-Signature=');
+    expect(res.body.opposingUrl).toContain(`cases/${id}/opposing.stl`);
+    expect(res.body.events.map((e: { seq: number }) => e.seq)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(res.body.events[2]).toMatchObject({
+      fromStatus: CaseStatus.QC_RUNNING,
+      toStatus: CaseStatus.QC_FLAGGED,
+      actor: 'system',
+      payload: { min_clearance_mm: 0.62, threshold_mm: 1.0 },
+      prevHash: res.body.events[1].hash,
+    });
+    expect(res.body.events[2].hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('GET /cases/:id has no heatmap, minimum or pin before QC', async () => {
+    const id = await runningCase();
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect(res.body).toMatchObject({
+      status: CaseStatus.QC_RUNNING,
+      minClearanceMm: null,
+      heatmapUrl: null,
+      minPoint: null,
+      findings: [],
+    });
+  });
+
+  it('GET /cases/:id reports the first broken seq when the log is tampered', async () => {
+    const id = await runningCase();
+    await prisma.$executeRaw`UPDATE "CaseEvent" SET actor = 'mallory' WHERE "caseId" = ${id}::uuid AND seq = 2`;
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect(res.body.chain).toEqual({ valid: false, brokenAtSeq: 2 });
+  });
+
+  it('GET /cases lists summaries with the latest QC minimum', async () => {
+    const flagged = await runningCase();
+    await runQc(flagged, 0.6);
+    const passed = await runningCase();
+    await runQc(passed, 1.2);
+    const fresh = await transitions.createCase({
+      toothFdi: 11,
+      roi: ROI,
+      thresholdMm: 0.8,
+      actor: 'tech',
+    });
+
+    const res = await http().get('/cases').expect(200);
+
+    expect(res.body).toHaveLength(3);
+    const byId = Object.fromEntries(
+      res.body.map((c: { id: string }) => [c.id, c]),
+    );
+    expect(byId[flagged]).toMatchObject({
+      status: CaseStatus.QC_FLAGGED,
+      minClearanceMm: 0.6,
+      thresholdMm: 1.0,
+    });
+    expect(byId[passed]).toMatchObject({
+      status: CaseStatus.QC_PASSED,
+      minClearanceMm: 1.2,
+    });
+    expect(byId[fresh.id]).toEqual({
+      id: fresh.id,
+      status: CaseStatus.RECEIVED,
+      toothFdi: 11,
+      minClearanceMm: null,
+      thresholdMm: 0.8,
+      qcError: null,
+      updatedAt: fresh.updatedAt.toISOString(),
+    });
+  });
+
+  it('retry returns 409 when no qcError', async () => {
+    const id = await runningCase();
+
+    await http().post(`/cases/${id}/qc/retry`).expect(409);
+
+    expect(
+      await queue.boss.findJobs(QC_QUEUE, { data: { caseId: id } }),
+    ).toHaveLength(0);
+  });
+
+  it('retry returns 202, clears qcError and enqueues a job when qcError is set', async () => {
+    const id = await runningCase();
+    await prisma.case.update({
+      where: { id },
+      data: { qcError: 'engine timeout' },
+    });
+
+    await http().post(`/cases/${id}/qc/retry`).expect(202);
+
+    const c = await prisma.case.findUniqueOrThrow({ where: { id } });
+    expect(c.qcError).toBeNull();
+    expect(c.status).toBe(CaseStatus.QC_RUNNING);
+    expect(
+      await queue.boss.findJobs(QC_QUEUE, { data: { caseId: id } }),
+    ).toHaveLength(1);
+  });
+
+  it('GET /cases/unknown returns 404', async () => {
+    await http().get('/cases/00000000-0000-4000-8000-000000000000').expect(404);
+    await http()
+      .post('/cases/00000000-0000-4000-8000-000000000000/qc/retry')
+      .expect(404);
+  });
+
+  it('a malformed case id returns 400', async () => {
+    await http().get('/cases/unknown').expect(400);
+    await http().post('/cases/unknown/qc/retry').expect(400);
+  });
+});

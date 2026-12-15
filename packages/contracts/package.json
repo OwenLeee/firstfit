@@ -8,7 +8,7 @@
     "./api": "./src/api.ts"
   },
   "scripts": {
-    "gen": "openapi-typescript openapi/engine.json -o src/engine.ts"
+    "gen": "openapi-typescript openapi/engine.json -o src/engine.ts && openapi-typescript openapi/api.json -o src/api.ts"
   },
   "devDependencies": {
     "openapi-typescript": "^7.0.0"

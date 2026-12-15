@@ -1,0 +1,399 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "AppController_getHello",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "App"
+        ]
+      }
+    },
+    "/cases": {
+      "get": {
+        "operationId": "CasesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CaseSummaryDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
+    },
+    "/cases/{id}": {
+      "get": {
+        "operationId": "CasesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No case with this id"
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
+    },
+    "/cases/{id}/qc/retry": {
+      "post": {
+        "operationId": "CasesController_retryQc",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "QC job re-enqueued"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The case has no QC error to retry"
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "FirstFit API",
+    "description": "",
+    "version": "0.1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "CaseStatus": {
+        "type": "string",
+        "enum": [
+          "RECEIVED",
+          "QC_RUNNING",
+          "RX_REVIEW",
+          "QC_PASSED",
+          "QC_FLAGGED",
+          "PENDING_REVIEW",
+          "AWAITING_DECISION",
+          "ON_HOLD",
+          "FOLLOW_UP",
+          "READY_FOR_DESIGN",
+          "SHIPPED",
+          "REMAKE_REVIEW",
+          "REMAKE_IN_PROGRESS"
+        ]
+      },
+      "CaseSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          },
+          "toothFdi": {
+            "type": "integer",
+            "description": "FDI tooth number"
+          },
+          "minClearanceMm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Minimum clearance (mm) from the latest QC result; null before QC"
+          },
+          "thresholdMm": {
+            "type": "number",
+            "description": "Clearance threshold (mm) applied to this case"
+          },
+          "qcError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the QC job failed for good; the case can be retried"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "toothFdi",
+          "minClearanceMm",
+          "thresholdMm",
+          "qcError",
+          "updatedAt"
+        ]
+      },
+      "QcFindingType": {
+        "type": "string",
+        "enum": [
+          "CLEARANCE"
+        ]
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "MEDIUM",
+          "HIGH"
+        ]
+      },
+      "QcFindingDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QcFindingType"
+              }
+            ]
+          },
+          "measuredMm": {
+            "type": "number"
+          },
+          "thresholdMm": {
+            "type": "number"
+          },
+          "severity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ]
+          },
+          "point": {
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "x, y, z in millimetres, in the prep mesh frame",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "measuredMm",
+          "thresholdMm",
+          "severity",
+          "point"
+        ]
+      },
+      "CaseEventDto": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "fromStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          },
+          "toStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          },
+          "actor": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "prevHash": {
+            "type": "string",
+            "description": "sha256 hex of the previous event (genesis: 64 zeros)"
+          },
+          "hash": {
+            "type": "string",
+            "description": "sha256 hex of this event"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "seq",
+          "fromStatus",
+          "toStatus",
+          "actor",
+          "payload",
+          "prevHash",
+          "hash",
+          "createdAt"
+        ]
+      },
+      "ChainStatusDto": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "brokenAtSeq": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "valid",
+          "brokenAtSeq"
+        ]
+      },
+      "CaseDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          },
+          "toothFdi": {
+            "type": "integer",
+            "description": "FDI tooth number"
+          },
+          "minClearanceMm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Minimum clearance (mm) from the latest QC result; null before QC"
+          },
+          "thresholdMm": {
+            "type": "number",
+            "description": "Clearance threshold (mm) applied to this case"
+          },
+          "qcError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the QC job failed for good; the case can be retried"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QcFindingDto"
+            }
+          },
+          "heatmapUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Presigned GET URL of the heatmap GLB; null before QC"
+          },
+          "opposingUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Presigned GET URL of the opposing arch STL; null if not uploaded"
+          },
+          "minPoint": {
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Location of the clearance finding (mm, prep mesh frame); null when there is no finding",
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseEventDto"
+            }
+          },
+          "chain": {
+            "$ref": "#/components/schemas/ChainStatusDto"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "toothFdi",
+          "minClearanceMm",
+          "thresholdMm",
+          "qcError",
+          "updatedAt",
+          "findings",
+          "heatmapUrl",
+          "opposingUrl",
+          "minPoint",
+          "events",
+          "chain"
+        ]
+      }
+    }
+  }
+}

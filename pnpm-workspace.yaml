@@ -5,3 +5,6 @@ allowBuilds:
   "@prisma/engines": true
   prisma: true
   esbuild: true
+overrides:
+  # Download-analytics postinstall pulled in by swagger-ui-dist (via @nestjs/swagger); not needed at runtime.
+  "@scarf/scarf": "-"
