@@ -20,6 +20,13 @@ export default function setup(project: TestProject): void {
     );
   }
 
+  const dbName = new URL(url).pathname.replace(/^\//, '');
+  if (!dbName.endsWith('_test')) {
+    throw new Error(
+      `Refusing to run: DATABASE_URL_TEST database "${dbName}" must end in "_test" (tests truncate tables).`,
+    );
+  }
+
   execFileSync('pnpm', ['exec', 'prisma', 'migrate', 'deploy'], {
     cwd: new URL('..', import.meta.url),
     env: { ...process.env, DATABASE_URL: url },

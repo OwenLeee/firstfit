@@ -9,7 +9,6 @@
   "scripts": {
     "postinstall": "prisma generate",
     "build": "nest build",
-    "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",

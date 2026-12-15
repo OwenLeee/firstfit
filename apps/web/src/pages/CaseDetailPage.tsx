@@ -18,7 +18,7 @@ export function CaseDetailPage() {
       </p>
       {isPending && <p className="muted">Loading case…</p>}
       {error && <p className="error">{error.message}</p>}
-      {data && <CaseDetailView c={data} />}
+      {data && <CaseDetailView key={data.id} c={data} />}
     </main>
   )
 }

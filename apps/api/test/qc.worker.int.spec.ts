@@ -215,6 +215,23 @@ describe('QcWorker (integration)', () => {
     expect(c.status).toBe(CaseStatus.QC_RUNNING);
   });
 
+  it('final failure leaves an already flagged case without qcError', async () => {
+    const id = await runningCase();
+    clearance.mockResolvedValue(engineResponse(0.62));
+    await worker.handle(id);
+    expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
+
+    await worker.onFinalFailure(id, 'late failure');
+
+    expect((await load(id)).qcError).toBeNull();
+  });
+
+  it('final failure on a deleted case does not throw', async () => {
+    await expect(
+      worker.onFinalFailure('00000000-0000-4000-8000-000000000000', 'gone'),
+    ).resolves.toBeUndefined();
+  });
+
   describe('processJob (pg-boss handler body)', () => {
     it('rethrows without recording qcError while retries remain', async () => {
       const id = await runningCase();

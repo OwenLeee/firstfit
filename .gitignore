@@ -20,3 +20,6 @@ apps/*/CLAUDE.md
 # Prisma client, generated on install (apps/api postinstall)
 apps/api/src/generated/
 *.tsbuildinfo
+*.stl
+*.glb
+.DS_Store

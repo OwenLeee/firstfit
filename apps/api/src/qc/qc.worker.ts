@@ -134,10 +134,14 @@ export class QcWorker implements OnApplicationBootstrap {
     return flagged ? 'flagged' : 'passed';
   }
 
-  /** Called on the last failed attempt: the case stays QC_RUNNING with the error shown. */
+  /**
+   * Called on the last failed attempt: the case stays QC_RUNNING with the error
+   * shown. Guarded on QC_RUNNING so a case that already reached a result is not
+   * given a dead-end error, and a deleted case is a no-op rather than P2025.
+   */
   async onFinalFailure(caseId: string, error: string): Promise<void> {
-    await this.prisma.case.update({
-      where: { id: caseId },
+    await this.prisma.case.updateMany({
+      where: { id: caseId, status: CaseStatus.QC_RUNNING },
       data: { qcError: error },
     });
   }

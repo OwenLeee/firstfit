@@ -7,7 +7,7 @@ export default defineConfig({
     // The API is reached through this proxy, so it needs no CORS setup.
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: 'http://127.0.0.1:3000',
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
