@@ -11,7 +11,7 @@ test:
 	pnpm -r test
 
 dev-engine:
-	cd services/engine && uv run uvicorn engine.main:app --reload --port 8000
+	cd services/engine && uv run --env-file ../../.env uvicorn engine.main:app --reload --port 8000
 
 dev-api:
 	pnpm --filter api start:dev
@@ -20,4 +20,6 @@ dev-web:
 	pnpm --filter web dev
 
 seed:
-	@echo "seed: not implemented yet"
+	cd services/engine && uv run python -m engine.fixtures --gap 0.6 --out fixtures_out/flagged
+	cd services/engine && uv run python -m engine.fixtures --gap 1.2 --out fixtures_out/passed
+	pnpm --filter api seed
