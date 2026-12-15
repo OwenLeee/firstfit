@@ -119,11 +119,29 @@ export class CaseDetailDto extends CaseSummaryDto {
 
   @ApiProperty({
     type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Id of the heatmap file. Stable across requests, unlike the signed URL, so clients can tell when the mesh itself changed',
+  })
+  heatmapFileId: string | null;
+
+  @ApiProperty({
+    type: String,
     nullable: true,
     description:
       'Presigned GET URL of the opposing arch STL; null if not uploaded',
   })
   opposingUrl: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Id of the opposing arch file. Stable across requests, unlike the signed URL',
+  })
+  opposingFileId: string | null;
 
   @ApiProperty({
     ...point3,

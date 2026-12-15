@@ -39,12 +39,16 @@ export function useCase(id: string) {
       if (!data) throw failed('Loading the case', response)
       return data
     },
-    // Each fetch re-signs the mesh URLs, which would make the viewer reload
-    // the meshes, so only poll while QC is running (no heatmap yet).
+    // Poll only while a QC job is actually running. With qcError set nothing
+    // changes until the user retries (which invalidates this query). The
+    // re-signed mesh URLs in each response are kept stable by file id on the
+    // detail page, so polling does not reload the viewer.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    refetchInterval: (query) =>
-      query.state.data?.status === 'QC_RUNNING' ? 2000 : false,
+    refetchInterval: (query) => {
+      const c = query.state.data
+      return c?.status === 'QC_RUNNING' && c.qcError === null ? 2000 : false
+    },
   })
 }
 

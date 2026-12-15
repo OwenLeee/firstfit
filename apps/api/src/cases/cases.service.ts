@@ -88,10 +88,10 @@ export class CasesService {
     if (!c) throw new NotFoundException(`Case ${id} not found`);
 
     // Files and findings are newest first, so find() picks the latest QC run's.
-    const presign = async (kind: CaseFileKind) => {
-      const file = c.files.find((f) => f.kind === kind);
-      return file ? this.storage.presignGet(file.storageKey) : null;
-    };
+    const heatmap = c.files.find((f) => f.kind === CaseFileKind.HEATMAP);
+    const opposing = c.files.find((f) => f.kind === CaseFileKind.OPPOSING_ARCH);
+    const presign = (file: { storageKey: string } | undefined) =>
+      file ? this.storage.presignGet(file.storageKey) : null;
     const latestResult = c.events.findLast(isQcResult);
     const clearance = c.findings.find((f) => f.type === 'CLEARANCE');
 
@@ -104,8 +104,10 @@ export class CasesService {
         severity: f.severity,
         point: pointOf(f.location),
       })),
-      heatmapUrl: await presign(CaseFileKind.HEATMAP),
-      opposingUrl: await presign(CaseFileKind.OPPOSING_ARCH),
+      heatmapUrl: await presign(heatmap),
+      heatmapFileId: heatmap?.id ?? null,
+      opposingUrl: await presign(opposing),
+      opposingFileId: opposing?.id ?? null,
       minPoint: clearance ? pointOf(clearance.location) : null,
       events: c.events.map((e): CaseEventDto => ({
         seq: e.seq,

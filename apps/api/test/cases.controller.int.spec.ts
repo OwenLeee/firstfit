@@ -131,6 +131,12 @@ describe('CasesController (integration)', () => {
     expect(res.body.heatmapUrl).toContain(HEATMAP_KEY);
     expect(res.body.heatmapUrl).toContain('X-Amz-Signature=');
     expect(res.body.opposingUrl).toContain(`cases/${id}/opposing.stl`);
+    // Stable identities: the signed URLs change on every request, these do not.
+    const files = await prisma.caseFile.findMany({ where: { caseId: id } });
+    const fileId = (kind: CaseFileKind) =>
+      files.find((f) => f.kind === kind)?.id;
+    expect(res.body.heatmapFileId).toBe(fileId(CaseFileKind.HEATMAP));
+    expect(res.body.opposingFileId).toBe(fileId(CaseFileKind.OPPOSING_ARCH));
     expect(res.body.events.map((e: { seq: number }) => e.seq)).toEqual([
       1, 2, 3,
     ]);
@@ -153,6 +159,7 @@ describe('CasesController (integration)', () => {
       status: CaseStatus.QC_RUNNING,
       minClearanceMm: null,
       heatmapUrl: null,
+      heatmapFileId: null,
       minPoint: null,
       findings: [],
     });

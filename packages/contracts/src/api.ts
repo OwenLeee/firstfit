@@ -139,8 +139,18 @@ export interface components {
             findings: components["schemas"]["QcFindingDto"][];
             /** @description Presigned GET URL of the heatmap GLB; null before QC */
             heatmapUrl: string | null;
+            /**
+             * Format: uuid
+             * @description Id of the heatmap file. Stable across requests, unlike the signed URL, so clients can tell when the mesh itself changed
+             */
+            heatmapFileId: string | null;
             /** @description Presigned GET URL of the opposing arch STL; null if not uploaded */
             opposingUrl: string | null;
+            /**
+             * Format: uuid
+             * @description Id of the opposing arch file. Stable across requests, unlike the signed URL
+             */
+            opposingFileId: string | null;
             /** @description Location of the clearance finding (mm, prep mesh frame); null when there is no finding */
             minPoint: number[] | null;
             events: components["schemas"]["CaseEventDto"][];

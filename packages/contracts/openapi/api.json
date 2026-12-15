@@ -353,10 +353,22 @@
             "nullable": true,
             "description": "Presigned GET URL of the heatmap GLB; null before QC"
           },
+          "heatmapFileId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Id of the heatmap file. Stable across requests, unlike the signed URL, so clients can tell when the mesh itself changed"
+          },
           "opposingUrl": {
             "type": "string",
             "nullable": true,
             "description": "Presigned GET URL of the opposing arch STL; null if not uploaded"
+          },
+          "opposingFileId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Id of the opposing arch file. Stable across requests, unlike the signed URL"
           },
           "minPoint": {
             "minItems": 3,
@@ -388,7 +400,9 @@
           "updatedAt",
           "findings",
           "heatmapUrl",
+          "heatmapFileId",
           "opposingUrl",
+          "opposingFileId",
           "minPoint",
           "events",
           "chain"

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { formatMm, formatStatus } from '../format'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
+import { useStableFileUrl } from '../viewer/stable-url'
 
 const HASH_CHARS = 8
 
@@ -26,6 +27,8 @@ function CaseDetailView({ c }: { c: CaseDetail }) {
   const [thresholdMm, setThresholdMm] = useState(c.thresholdMm)
   const [showOpposing, setShowOpposing] = useState(true)
   const retry = useRetryQc(c.id)
+  const heatmapUrl = useStableFileUrl(c.heatmapFileId, c.heatmapUrl)
+  const opposingUrl = useStableFileUrl(c.opposingFileId, c.opposingUrl)
 
   return (
     <>
@@ -75,16 +78,16 @@ function CaseDetailView({ c }: { c: CaseDetail }) {
               type="checkbox"
               checked={showOpposing}
               onChange={(e) => setShowOpposing(e.target.checked)}
-              disabled={!c.opposingUrl}
+              disabled={!opposingUrl}
             />
             Show opposing arch
           </label>
           <Legend />
         </div>
-        {c.heatmapUrl ? (
+        {heatmapUrl ? (
           <HeatmapViewer
-            heatmapUrl={c.heatmapUrl}
-            opposingUrl={c.opposingUrl}
+            heatmapUrl={heatmapUrl}
+            opposingUrl={opposingUrl}
             thresholdMm={thresholdMm}
             minPoint={c.minPoint as Point3 | null}
             showOpposing={showOpposing}
