@@ -1,6 +1,14 @@
 # FirstFit
 
-FirstFit is a geometry foundation for checking dental prep clearance. A Python engine computes the minimum clearance between a prep arch and its opposing arch and writes a heatmap GLB. A NestJS API stores cases with a hash-chained event log, runs QC jobs through pg-boss and exposes the result. A Vite React app lists cases and shows a 3D clearance heatmap with an adjustable threshold.
+FirstFit checks a crown preparation for occlusal clearance while the patient is still in the chair.
+
+A crown needs enough room between the prepared tooth and the opposing tooth. Zirconia, for example, needs about 1 mm. When the clearance is too small, the problem usually surfaces days later at the dental lab, and the fix is a rescan, a remake or a crown that is too thin. FirstFit measures the clearance from the intra-oral scan as soon as the scan arrives. It shows the result as a 3D heatmap with a pin at the tightest point, so the clinic can decide on a rescan before the patient leaves.
+
+How it works:
+
+- A Python engine (FastAPI, libigl) computes the signed distance from every vertex of the prepared tooth to the opposing arch. It writes the result as a GLB mesh with a per-vertex `_clearance` attribute.
+- A NestJS API stores cases and runs QC as a background job (pg-boss). Each status change is recorded in a hash-chained event log, so the case history can be verified.
+- A React app (Vite, React Three Fiber) lists cases and renders the heatmap. The threshold can be adjusted live.
 
 ## Layout
 
@@ -44,4 +52,4 @@ make test         # engine (pytest) and node packages; needs Postgres up
 
 ## Data
 
-Only procedural fixtures are used; no scan data is committed. See `data/README.md`.
+No scan data is committed. Unit tests use procedural fixtures. The demo can also use one real intra-oral scan pair from the Bits2Bites dataset (CC BY-NC-SA 4.0), which you download yourself. It has a simulated crown preparation. See `data/README.md` for download steps, licence and citations.
