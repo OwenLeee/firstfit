@@ -12,8 +12,8 @@
       "attempts": 1,
       "passed": true,
       "violations": [],
-      "subject": "Tooth 36: occlusal clearance check before we start",
-      "body": "Hello, we checked your scan for tooth 36 before starting work. The occlusal clearance measures 0.30 mm, and the minimum for a zirconia restoration is 1.00 mm. You can choose how to continue. A rescan would let us work with updated clearance. If you choose to proceed, we will make the restoration with the scan as it is, and our occlusal clearance guarantee will not apply to tooth 36. If you would like to talk it through, choose call me and we will phone you."
+      "subject": "Tooth 36 scan: occlusal clearance check",
+      "body": "Hello, we checked your scan before starting work. For tooth 36 (zirconia), the occlusal clearance measures 0.30 mm, and our threshold is 1.00 mm. You can choose to send a rescan or have us proceed with the current scan. If we proceed, the lab starts with the current scan, and our occlusal clearance guarantee won't apply to tooth 36. If you'd rather talk it through, choose the call me option."
     },
     {
       "id": "zirc-060",
@@ -21,8 +21,8 @@
       "attempts": 1,
       "passed": true,
       "violations": [],
-      "subject": "Tooth 36: occlusal clearance check before we start",
-      "body": "Hello, we checked your scan for tooth 36 before starting work. The occlusal clearance measures 0.60 mm, and our minimum for a zirconia restoration is 1.00 mm. You can choose to send a new scan, or have us proceed with the current one. If we proceed, our occlusal clearance guarantee will not apply to tooth 36. If you would like to talk it through first, choose the call option and we will phone you."
+      "subject": "Tooth 36: occlusal clearance check on your scan",
+      "body": "Hello, we checked your scan before starting work. On tooth 36 the occlusal clearance measures 0.60 mm. For a zirconia crown we need at least 1.00 mm. You can choose to rescan, or we can proceed with the current scan. If we proceed, we start with the scan as it is, and our occlusal clearance guarantee will not apply to tooth 36. If you prefer to talk it through, choose call me and we will phone you."
     },
     {
       "id": "zirc-085",
@@ -30,8 +30,8 @@
       "attempts": 1,
       "passed": true,
       "violations": [],
-      "subject": "Tooth 46: occlusal clearance check before we start",
-      "body": "Hello, we checked the scan for tooth 46 before starting work. The occlusal clearance measures 0.85 mm, and the minimum for a zirconia restoration is 1.00 mm. You can choose how we continue. A rescan would let us confirm the clearance before we start. If you prefer to proceed with the current scan, please note that our occlusal clearance guarantee will not apply to tooth 46. If you would like to talk it through first, we are glad to call you."
+      "subject": "Tooth 46: occlusal clearance check on your scan",
+      "body": "Hello, we checked your scan before starting work. For tooth 46 (zirconia), the occlusal clearance measures 0.85 mm. Our minimum is 1.00 mm. You can choose to send a new scan, or we can start with the current scan. If we proceed, our occlusal clearance guarantee will not apply to tooth 46. If you would rather talk it through, choose the call option."
     },
     {
       "id": "ld-060",
@@ -39,8 +39,8 @@
       "attempts": 1,
       "passed": true,
       "violations": [],
-      "subject": "Tooth 14 scan: occlusal clearance check before we start",
-      "body": "Hello, we checked the scan for tooth 14 before starting work. The occlusal clearance measures 0.60 mm. For lithium disilicate, we need at least 1.50 mm. You can choose to send a new scan, or we can proceed with the current one. If we proceed, the lab's occlusal clearance guarantee will not apply to that tooth. If you would rather talk it through, choose the call option and we will phone you."
+      "subject": "Tooth 14: occlusal clearance on your scan",
+      "body": "We checked your scan before starting work. On tooth 14, the occlusal clearance measures 0.60 mm. For lithium disilicate, our minimum is 1.50 mm. You can choose to rescan, or we can proceed with the current scan. If we proceed, we start with the scan as it is, and our occlusal clearance guarantee won't apply to tooth 14. If you'd rather talk it through, choose call me and we will phone you."
     },
     {
       "id": "ld-085",
@@ -48,8 +48,8 @@
       "attempts": 1,
       "passed": true,
       "violations": [],
-      "subject": "Tooth 25: occlusal clearance check before we start",
-      "body": "Our check of your scan shows occlusal clearance on tooth 25 of 0.85 mm. The minimum we need for lithium disilicate is 1.50 mm. Please choose how you would like us to continue. If you proceed, our occlusal clearance guarantee will not apply to tooth 25."
+      "subject": "Scan check for tooth 25: occlusal clearance is low",
+      "body": "Hello, we checked your scan before starting work. On tooth 25, the occlusal clearance measures 0.85 mm. For lithium disilicate we need at least 1.50 mm. You can choose to rescan, or we can proceed with the current scan. If we proceed, the lab starts with the current scan, and our occlusal clearance guarantee won't apply to tooth 25. If you'd rather talk it through, choose the call option and we will phone you."
     },
     {
       "id": "pfm-030",
@@ -57,8 +57,8 @@
       "attempts": 1,
       "passed": true,
       "violations": [],
-      "subject": "Tooth 16: occlusal clearance check before we start",
-      "body": "Hello, we checked your scan before starting work on tooth 16. The occlusal clearance measures 0.30 mm, and the minimum for a PFM crown is 1.50 mm. You can choose how to continue. If you rescan, we will check the new scan and then begin. If you proceed with the current scan, we will start work, and our occlusal clearance guarantee will not apply to tooth 16. If you would like to talk it through first, choose call me and we will phone you."
+      "subject": "Scan check for tooth 16: occlusal clearance is low",
+      "body": "Hello, we checked your scan before starting work. For tooth 16 (PFM), the occlusal clearance measures 0.30 mm. Our minimum for this material is 1.50 mm. You can send a new scan, or we can start with the current scan. If we proceed, our occlusal clearance guarantee won't apply to tooth 16. Please choose one of the options below, or ask us to call you."
     },
     {
       "id": "clearance-rx-conflict",
@@ -67,7 +67,7 @@
       "passed": true,
       "violations": [],
       "subject": "Tooth 36: scan check before we start",
-      "body": "Hello, we checked the scan for tooth 36 before starting work. Two things need your decision. First, the occlusal clearance measures 0.60 mm, and our threshold for zirconia is 1.00 mm. Second, the prescription lists e.max but the notes say zirconia, so please confirm which material you want. You can choose to send a rescan, or we can proceed with the scan as it is. If we proceed, our occlusal clearance guarantee will not apply to tooth 36. That guarantee covers occlusal clearance only. If you would rather talk it through, choose the call option and we will phone you."
+      "body": "We checked the scan for tooth 36 before starting work. The occlusal clearance measures 0.60 mm, and our minimum for zirconia is 1.00 mm. Separately, the form lists e.max but the notes say zirc, so which material would you like for this tooth? Your answer does not affect the choice below, and we can confirm the material later. You can send a rescan, or we can proceed with the current scan. If we proceed, we start with the current scan, and our occlusal clearance guarantee will not apply to tooth 36. If you prefer to talk it through, choose call me."
     },
     {
       "id": "clearance-rx-missing-shade",
@@ -76,7 +76,7 @@
       "passed": true,
       "violations": [],
       "subject": "Tooth 21: scan check before we start",
-      "body": "Hello, we checked the scan for tooth 21 before starting work. The occlusal clearance measures 0.85 mm, and the minimum we need for lithium disilicate is 1.50 mm. Also, the prescription does not give a shade for this tooth. You can send a rescan, or we can proceed with the scan as it is. If we proceed, our occlusal clearance guarantee will not apply to tooth 21. We would also still need the shade from you. If you would rather talk it through, choose the call option."
+      "body": "Hello, we checked your scan before starting work. At tooth 21 the occlusal clearance measures 0.85 mm, and the minimum for lithium disilicate is 1.50 mm. Separately, the form does not give a shade for tooth 21. You can tell us which shade you want, but your choice below does not depend on it, and we can confirm it later. If you proceed, we start with the current scan, and our occlusal clearance guarantee will not apply to tooth 21. If you rescan, we will start once the new scan arrives. Please choose one option below."
     },
     {
       "id": "two-clearance",
@@ -85,7 +85,7 @@
       "passed": true,
       "violations": [],
       "subject": "Scan check: occlusal clearance on teeth 36 and 37",
-      "body": "Before starting work, we measured the occlusal clearance on your scan. Tooth 36 has 0.45 mm and tooth 37 has 0.72 mm. For zirconia we need at least 1.00 mm. You can send a new scan, or we can proceed with the current one. If we proceed, our occlusal clearance guarantee won't apply to teeth 36 and 37. The guarantee covers occlusal clearance only. If you would like to talk it over, choose the call option and we will phone you."
+      "body": "We checked your scan before starting work. On tooth 36 the occlusal clearance measures 0.45 mm, and on tooth 37 it measures 0.72 mm. For zirconia, we look for at least 1.00 mm. You can choose to send a rescan or have us proceed with the current scan. If we proceed, the lab's occlusal clearance guarantee will not apply to teeth 36 and 37. If you would rather talk it through, choose the call option."
     },
     {
       "id": "negative-clearance",
@@ -93,8 +93,8 @@
       "attempts": 1,
       "passed": true,
       "violations": [],
-      "subject": "Tooth 47: occlusal clearance check before we start",
-      "body": "Hello, we checked the scan for tooth 47 before starting work. The measured occlusal clearance is -0.20 mm, and the minimum for a zirconia crown is 1.00 mm. This means there is currently no clearance at that spot. You can choose to send a new scan, or we can proceed with the current scan. If we proceed, our occlusal clearance guarantee will not apply to tooth 47. If you would like to talk it through first, choose the call option and we will phone you."
+      "subject": "Scan check for tooth 47: occlusal clearance",
+      "body": "Hello, we checked your scan before starting work. On tooth 47 (zirconia), the occlusal clearance measures -0.20 mm. Our minimum for this material is 1.00 mm. You can choose how to continue. If you rescan, we will start once the new scan arrives. If you proceed, we start now with the current scan, and our occlusal clearance guarantee will not apply to tooth 47. You can also ask us to call you to talk it over."
     }
   ]
 }
