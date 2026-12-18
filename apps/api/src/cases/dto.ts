@@ -28,7 +28,7 @@ export class CaseSummaryDto {
     type: Number,
     nullable: true,
     description:
-      'Minimum clearance (mm) from the latest QC result; null before QC',
+      'Minimum clearance (mm) of the latest QC run; null until it is measured',
   })
   minClearanceMm: number | null;
 
@@ -56,17 +56,52 @@ export class QcFindingDto {
   @ApiProperty({ enum: QcFindingType, enumName: 'QcFindingType' })
   type: QcFindingType;
 
-  @ApiProperty({ type: Number })
-  measuredMm: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Measured value (mm); null for findings that measure nothing',
+  })
+  measuredMm: number | null;
 
-  @ApiProperty({ type: Number })
-  thresholdMm: number;
+  @ApiProperty({ type: Number, nullable: true })
+  thresholdMm: number | null;
 
   @ApiProperty({ enum: Severity, enumName: 'Severity' })
   severity: Severity;
 
+  @ApiProperty({
+    ...point3,
+    nullable: true,
+    description:
+      'Location (mm, prep mesh frame); null for findings without a location',
+  })
+  point: Point3 | null;
+}
+
+export class RoiDto {
   @ApiProperty(point3)
-  point: Point3;
+  center: Point3;
+
+  @ApiProperty({ type: Number })
+  radius_mm: number;
+}
+
+export class QcRunSummaryDto {
+  @ApiProperty({ type: String, format: 'uuid' })
+  id: string;
+
+  @ApiProperty({
+    type: 'integer',
+    description: '1 for the first run, +1 per rescan',
+  })
+  attempt: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Minimum clearance (mm); null until the run is measured',
+  })
+  minClearanceMm: number | null;
 }
 
 export class CaseEventDto {
@@ -107,13 +142,30 @@ export class ChainStatusDto {
 }
 
 export class CaseDetailDto extends CaseSummaryDto {
-  @ApiProperty({ type: [QcFindingDto] })
+  @ApiProperty({
+    type: RoiDto,
+    description: 'Region of interest around the prep tooth',
+  })
+  roi: RoiDto;
+
+  @ApiProperty({
+    type: QcRunSummaryDto,
+    nullable: true,
+    description: 'The latest QC run; null before QC first starts',
+  })
+  qcRun: QcRunSummaryDto | null;
+
+  @ApiProperty({
+    type: [QcFindingDto],
+    description: 'Findings of the latest QC run only',
+  })
   findings: QcFindingDto[];
 
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Presigned GET URL of the heatmap GLB; null before QC',
+    description:
+      "Presigned GET URL of the latest QC run's heatmap GLB; null until it is measured",
   })
   heatmapUrl: string | null;
 
@@ -147,7 +199,7 @@ export class CaseDetailDto extends CaseSummaryDto {
     ...point3,
     nullable: true,
     description:
-      'Location of the clearance finding (mm, prep mesh frame); null when there is no finding',
+      "Location of the latest QC run's minimum clearance (mm, prep mesh frame), passed or flagged; null until it is measured",
   })
   minPoint: Point3 | null;
 

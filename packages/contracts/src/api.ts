@@ -64,7 +64,7 @@ export interface components {
             status: components["schemas"]["CaseStatus"];
             /** @description FDI tooth number */
             toothFdi: number;
-            /** @description Minimum clearance (mm) from the latest QC result; null before QC */
+            /** @description Minimum clearance (mm) of the latest QC run; null until it is measured */
             minClearanceMm: number | null;
             /** @description Clearance threshold (mm) applied to this case */
             thresholdMm: number;
@@ -73,19 +73,33 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        RoiDto: {
+            /** @description x, y, z in millimetres, in the prep mesh frame */
+            center: number[];
+            radius_mm: number;
+        };
+        QcRunSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description 1 for the first run, +1 per rescan */
+            attempt: number;
+            /** @description Minimum clearance (mm); null until the run is measured */
+            minClearanceMm: number | null;
+        };
         /** @enum {string} */
-        QcFindingType: "CLEARANCE";
+        QcFindingType: "CLEARANCE" | "RX_MISSING" | "RX_CONFLICT" | "RX_LOW_CONFIDENCE";
         /** @enum {string} */
-        Severity: "MEDIUM" | "HIGH";
+        Severity: "LOW" | "MEDIUM" | "HIGH";
         QcFindingDto: {
             /** Format: uuid */
             id: string;
             type: components["schemas"]["QcFindingType"];
-            measuredMm: number;
-            thresholdMm: number;
+            /** @description Measured value (mm); null for findings that measure nothing */
+            measuredMm: number | null;
+            thresholdMm: number | null;
             severity: components["schemas"]["Severity"];
-            /** @description x, y, z in millimetres, in the prep mesh frame */
-            point: number[];
+            /** @description Location (mm, prep mesh frame); null for findings without a location */
+            point: number[] | null;
         };
         CaseEventDto: {
             seq: number;
@@ -112,7 +126,7 @@ export interface components {
             status: components["schemas"]["CaseStatus"];
             /** @description FDI tooth number */
             toothFdi: number;
-            /** @description Minimum clearance (mm) from the latest QC result; null before QC */
+            /** @description Minimum clearance (mm) of the latest QC run; null until it is measured */
             minClearanceMm: number | null;
             /** @description Clearance threshold (mm) applied to this case */
             thresholdMm: number;
@@ -120,8 +134,13 @@ export interface components {
             qcError: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Region of interest around the prep tooth */
+            roi: components["schemas"]["RoiDto"];
+            /** @description The latest QC run; null before QC first starts */
+            qcRun: components["schemas"]["QcRunSummaryDto"] | null;
+            /** @description Findings of the latest QC run only */
             findings: components["schemas"]["QcFindingDto"][];
-            /** @description Presigned GET URL of the heatmap GLB; null before QC */
+            /** @description Presigned GET URL of the latest QC run's heatmap GLB; null until it is measured */
             heatmapUrl: string | null;
             /**
              * Format: uuid
@@ -135,7 +154,7 @@ export interface components {
              * @description Id of the opposing arch file. Stable across requests, unlike the signed URL
              */
             opposingFileId: string | null;
-            /** @description Location of the clearance finding (mm, prep mesh frame); null when there is no finding */
+            /** @description Location of the latest QC run's minimum clearance (mm, prep mesh frame), passed or flagged; null until it is measured */
             minPoint: number[] | null;
             events: components["schemas"]["CaseEventDto"][];
             chain: components["schemas"]["ChainStatusDto"];

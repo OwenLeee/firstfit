@@ -139,7 +139,7 @@
           "minClearanceMm": {
             "type": "number",
             "nullable": true,
-            "description": "Minimum clearance (mm) from the latest QC result; null before QC"
+            "description": "Minimum clearance (mm) of the latest QC run; null until it is measured"
           },
           "thresholdMm": {
             "type": "number",
@@ -165,15 +165,63 @@
           "updatedAt"
         ]
       },
+      "RoiDto": {
+        "type": "object",
+        "properties": {
+          "center": {
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "x, y, z in millimetres, in the prep mesh frame",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "radius_mm": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "center",
+          "radius_mm"
+        ]
+      },
+      "QcRunSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attempt": {
+            "type": "integer",
+            "description": "1 for the first run, +1 per rescan"
+          },
+          "minClearanceMm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Minimum clearance (mm); null until the run is measured"
+          }
+        },
+        "required": [
+          "id",
+          "attempt",
+          "minClearanceMm"
+        ]
+      },
       "QcFindingType": {
         "type": "string",
         "enum": [
-          "CLEARANCE"
+          "CLEARANCE",
+          "RX_MISSING",
+          "RX_CONFLICT",
+          "RX_LOW_CONFIDENCE"
         ]
       },
       "Severity": {
         "type": "string",
         "enum": [
+          "LOW",
           "MEDIUM",
           "HIGH"
         ]
@@ -193,10 +241,13 @@
             ]
           },
           "measuredMm": {
-            "type": "number"
+            "type": "number",
+            "nullable": true,
+            "description": "Measured value (mm); null for findings that measure nothing"
           },
           "thresholdMm": {
-            "type": "number"
+            "type": "number",
+            "nullable": true
           },
           "severity": {
             "allOf": [
@@ -208,7 +259,8 @@
           "point": {
             "minItems": 3,
             "maxItems": 3,
-            "description": "x, y, z in millimetres, in the prep mesh frame",
+            "description": "Location (mm, prep mesh frame); null for findings without a location",
+            "nullable": true,
             "type": "array",
             "items": {
               "type": "number"
@@ -313,7 +365,7 @@
           "minClearanceMm": {
             "type": "number",
             "nullable": true,
-            "description": "Minimum clearance (mm) from the latest QC result; null before QC"
+            "description": "Minimum clearance (mm) of the latest QC run; null until it is measured"
           },
           "thresholdMm": {
             "type": "number",
@@ -328,7 +380,26 @@
             "type": "string",
             "format": "date-time"
           },
+          "roi": {
+            "description": "Region of interest around the prep tooth",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RoiDto"
+              }
+            ]
+          },
+          "qcRun": {
+            "nullable": true,
+            "description": "The latest QC run; null before QC first starts",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QcRunSummaryDto"
+              }
+            ]
+          },
           "findings": {
+            "description": "Findings of the latest QC run only",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QcFindingDto"
@@ -337,7 +408,7 @@
           "heatmapUrl": {
             "type": "string",
             "nullable": true,
-            "description": "Presigned GET URL of the heatmap GLB; null before QC"
+            "description": "Presigned GET URL of the latest QC run's heatmap GLB; null until it is measured"
           },
           "heatmapFileId": {
             "type": "string",
@@ -359,7 +430,7 @@
           "minPoint": {
             "minItems": 3,
             "maxItems": 3,
-            "description": "Location of the clearance finding (mm, prep mesh frame); null when there is no finding",
+            "description": "Location of the latest QC run's minimum clearance (mm, prep mesh frame), passed or flagged; null until it is measured",
             "nullable": true,
             "type": "array",
             "items": {
@@ -384,6 +455,8 @@
           "thresholdMm",
           "qcError",
           "updatedAt",
+          "roi",
+          "qcRun",
           "findings",
           "heatmapUrl",
           "heatmapFileId",

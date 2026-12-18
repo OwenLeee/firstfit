@@ -21,6 +21,7 @@ import {
   REFERENCE_IDS,
   seedReferenceData,
 } from '../src/reference/reference-data.js';
+import { BossService } from '../src/jobs/boss.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { StorageService } from '../src/storage/storage.service.js';
 
@@ -59,8 +60,9 @@ async function main(): Promise<void> {
   const prisma = new PrismaService();
   const transitions = new CaseTransitionsService(prisma);
   const storage = new StorageService();
-  const queue = new QcQueue(prisma, transitions);
-  await queue.onModuleInit();
+  const boss = new BossService();
+  await boss.onModuleInit();
+  const queue = new QcQueue(prisma, transitions, boss);
   try {
     await seedReferenceData(prisma);
     for (const dir of await caseDirs()) {
@@ -94,7 +96,7 @@ async function main(): Promise<void> {
       console.log(`seeded ${dir.pathname} as case ${c.id} (QC started)`);
     }
   } finally {
-    await queue.onModuleDestroy();
+    await boss.onModuleDestroy();
     await prisma.$disconnect();
   }
 }

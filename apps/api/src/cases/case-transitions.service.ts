@@ -15,6 +15,13 @@ export interface Roi {
   radius_mm: number;
 }
 
+/** A status change decided by a transitionWith plan. */
+export type PlannedTransition = {
+  to: CaseStatus;
+  payload: Record<string, unknown>;
+  apply?: (tx: TxClient) => Promise<void>;
+};
+
 /** Thrown when a transition is not allowed from the case's current status (HTTP 409). */
 export class IllegalTransitionError extends ConflictException {
   constructor(
@@ -71,6 +78,7 @@ export class CaseTransitionsService {
     });
   }
 
+  /** Moves the case to a fixed target status. See transitionWith. */
   async transition(
     caseId: string,
     to: CaseStatus,
@@ -78,23 +86,55 @@ export class CaseTransitionsService {
     payload: Record<string, unknown>,
     apply?: (tx: TxClient) => Promise<void>,
   ): Promise<CaseEvent> {
+    const event = await this.transitionWith(caseId, actor, async () => ({
+      to,
+      payload,
+      apply,
+    }));
+    if (!event) throw new Error('unreachable: a fixed plan always transitions');
+    return event;
+  }
+
+  /**
+   * Runs `plan` under the case's row lock and records the transition it
+   * returns, all in one transaction: lock, read the case, plan, check the
+   * transition table, append the event, update the status, apply. A `null`
+   * plan records nothing and returns null; anything the plan throws (an
+   * HttpException included) reaches the caller unchanged and rolls back.
+   *
+   * Use this for every status change that depends on what is read under the
+   * lock. Never call transition() from inside `plan` or `apply`: it opens a
+   * second transaction that waits on the lock this one holds.
+   */
+  async transitionWith(
+    caseId: string,
+    actor: string,
+    plan: (tx: TxClient, current: Case) => Promise<PlannedTransition | null>,
+  ): Promise<CaseEvent | null> {
     return this.prisma.$transaction(async (tx) => {
       await this.lockCase(tx, caseId);
-      const { status: from } = await tx.case.findUniqueOrThrow({
+      const current = await tx.case.findUniqueOrThrow({
         where: { id: caseId },
-        select: { status: true },
       });
-      if (!canTransition(from, to)) throw new IllegalTransitionError(from, to);
+      const planned = await plan(tx, current);
+      if (!planned) return null;
+      const from = current.status;
+      if (!canTransition(from, planned.to)) {
+        throw new IllegalTransitionError(from, planned.to);
+      }
       const event = await this.appendEvent(
         tx,
         caseId,
         from,
-        to,
+        planned.to,
         actor,
-        payload,
+        planned.payload,
       );
-      await tx.case.update({ where: { id: caseId }, data: { status: to } });
-      await apply?.(tx);
+      await tx.case.update({
+        where: { id: caseId },
+        data: { status: planned.to },
+      });
+      await planned.apply?.(tx);
       return event;
     });
   }

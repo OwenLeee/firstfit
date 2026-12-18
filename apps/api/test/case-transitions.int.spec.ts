@@ -1,5 +1,9 @@
-import { HttpStatus } from '@nestjs/common';
-import { CaseStatus } from '../src/generated/prisma/enums.js';
+import { HttpStatus, UnprocessableEntityException } from '@nestjs/common';
+import {
+  CaseFileKind,
+  CaseStatus,
+  Material,
+} from '../src/generated/prisma/enums.js';
 import { verifyChain, GENESIS_HASH } from '../src/cases/case-hash.js';
 import {
   CaseTransitionsService,
@@ -11,6 +15,7 @@ import {
   seedReferenceData,
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { QcDecider } from '../src/qc/qc-decider.service.js';
 
 const ROI = {
   center: [1.5, -2.25, 10] as [number, number, number],
@@ -182,5 +187,125 @@ describe('CaseTransitionsService (integration)', () => {
     const stored = await prisma.case.findUniqueOrThrow({ where: { id: c.id } });
     expect(stored.status).toBe(CaseStatus.RECEIVED);
     expect(stored.qcError).toBeNull();
+  });
+  const newCase = () =>
+    service.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
+      toothFdi: 36,
+      roi: ROI,
+      actor: 'tech',
+    });
+
+  it('transitionWith returning null writes no event', async () => {
+    const c = await newCase();
+    const seen: CaseStatus[] = [];
+
+    const ev = await service.transitionWith(
+      c.id,
+      'system',
+      async (_tx, current) => {
+        seen.push(current.status);
+        return null;
+      },
+    );
+
+    expect(ev).toBeNull();
+    expect(seen).toEqual([CaseStatus.RECEIVED]);
+    expect(await events(c.id)).toHaveLength(1);
+  });
+
+  it('transitionWith rejects an illegal target', async () => {
+    const c = await newCase();
+    const apply = vi.fn();
+
+    await expect(
+      service.transitionWith(c.id, 'tech', async () => ({
+        to: CaseStatus.SHIPPED,
+        payload: {},
+        apply,
+      })),
+    ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+    expect(apply).not.toHaveBeenCalled();
+    expect(await events(c.id)).toHaveLength(1);
+  });
+
+  it("transitionWith passes a plan's HttpException through", async () => {
+    const c = await newCase();
+    const thrown = new UnprocessableEntityException('not ready');
+
+    const err = await service
+      .transitionWith(c.id, 'tech', async () => {
+        throw thrown;
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toBe(thrown);
+    expect(await events(c.id)).toHaveLength(1);
+  });
+
+  it('transitionWith appends, updates status and applies with the planned payload', async () => {
+    const c = await newCase();
+
+    const ev = await service.transitionWith(c.id, 'system', async () => ({
+      to: CaseStatus.QC_RUNNING,
+      payload: { reason: 'x' },
+      apply: async (tx) => {
+        await tx.case.update({ where: { id: c.id }, data: { qcError: 'y' } });
+      },
+    }));
+
+    expect(ev).toMatchObject({ seq: 2, payload: { reason: 'x' } });
+    const stored = await prisma.case.findUniqueOrThrow({ where: { id: c.id } });
+    expect(stored).toMatchObject({
+      status: CaseStatus.QC_RUNNING,
+      qcError: 'y',
+    });
+    expect(verifyChain(await events(c.id)).valid).toBe(true);
+  });
+
+  // Regression: the decider must take the case lock once. Calling transition()
+  // from inside a transaction that already holds the lock waits on itself
+  // until Prisma's 5 s transaction timeout.
+  it('decide inside transitionWith finishes', async () => {
+    const c = await newCase();
+    await prisma.case.update({
+      where: { id: c.id },
+      data: { material: Material.ZIRCONIA },
+    });
+    const [prep, opposing] = await Promise.all(
+      [CaseFileKind.PREP_ARCH, CaseFileKind.OPPOSING_ARCH].map((kind) =>
+        prisma.caseFile.create({
+          data: { caseId: c.id, kind, storageKey: kind, sha256: 'x' },
+        }),
+      ),
+    );
+    await service.transition(c.id, CaseStatus.QC_RUNNING, 'system', {});
+    await prisma.qcRun.create({
+      data: {
+        caseId: c.id,
+        attempt: 1,
+        prepFileId: prep.id,
+        opposingFileId: opposing.id,
+        clearanceDoneAt: new Date(),
+        minClearanceMm: 0.6,
+        minPoint: [1, 2, 3],
+        inputHash: 'h',
+        warnings: [],
+        engineElapsedMs: 5,
+      },
+    });
+    const decider = new QcDecider(service);
+
+    const started = Date.now();
+    await expect(decider.decide(c.id)).resolves.toBe('flagged');
+
+    expect(Date.now() - started).toBeLessThan(2_000);
+    const stored = await prisma.case.findUniqueOrThrow({ where: { id: c.id } });
+    expect(stored.status).toBe(CaseStatus.QC_FLAGGED);
   });
 });

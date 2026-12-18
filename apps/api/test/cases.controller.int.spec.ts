@@ -5,7 +5,13 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { CasesApiModule } from '../src/cases/cases-api.module.js';
 import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
-import { CaseFileKind, CaseStatus } from '../src/generated/prisma/enums.js';
+import {
+  CaseFileKind,
+  CaseStatus,
+  Material,
+} from '../src/generated/prisma/enums.js';
+import { BossService } from '../src/jobs/boss.service.js';
+import { QUEUES } from '../src/jobs/queues.js';
 import {
   REFERENCE_IDS,
   resetCaseData,
@@ -13,8 +19,10 @@ import {
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { EngineClient } from '../src/qc/engine.client.js';
-import { QC_QUEUE, QcQueue } from '../src/qc/qc.queue.js';
+import { QcDecider } from '../src/qc/qc-decider.service.js';
+import { QcQueue } from '../src/qc/qc.queue.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
+import { Sweeper } from '../src/qc/sweeper.js';
 
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 
@@ -38,13 +46,15 @@ function engineResponse(minMm: number): ClearanceResponse {
 }
 
 // The HTTP layer runs on the real CasesApiModule (Prisma, storage presigning,
-// pg-boss queue) against the test database. Only the QC worker is replaced, so
-// no job is consumed and no engine is called while the app is up.
+// pg-boss queue) against the test database. The QC worker and sweeper are
+// replaced, so no job is consumed and no engine is called while the app is up.
 describe('CasesController (integration)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let transitions: CaseTransitionsService;
   let queue: QcQueue;
+  let boss: BossService;
+  let decider: QcDecider;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -52,12 +62,16 @@ describe('CasesController (integration)', () => {
     })
       .overrideProvider(QcWorker)
       .useValue({})
+      .overrideProvider(Sweeper)
+      .useValue({})
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     await app.init();
     prisma = app.get(PrismaService);
     transitions = app.get(CaseTransitionsService);
     queue = app.get(QcQueue);
+    boss = app.get(BossService);
+    decider = app.get(QcDecider);
   });
 
   afterAll(async () => {
@@ -83,6 +97,10 @@ describe('CasesController (integration)', () => {
       roi: ROI,
       actor: 'tech',
     });
+    await prisma.case.update({
+      where: { id: c.id },
+      data: { material: Material.ZIRCONIA },
+    });
     await prisma.caseFile.createMany({
       data: [
         {
@@ -99,17 +117,21 @@ describe('CasesController (integration)', () => {
         },
       ],
     });
-    await transitions.transition(c.id, CaseStatus.QC_RUNNING, 'system', {});
+    await queue.start(c.id);
     return c.id;
   }
 
-  /** Records a QC result the way the real worker does, with a stubbed engine. */
+  /** Records a QC result for the latest run the way the real worker does, with a stubbed engine. */
   async function runQc(id: string, minMm: number): Promise<void> {
     const engine = {
       clearance: vi.fn().mockResolvedValue(engineResponse(minMm)),
     } as unknown as EngineClient;
-    const worker = new QcWorker(prisma, transitions, engine, queue);
-    await worker.handle(id);
+    const worker = new QcWorker(prisma, engine, decider, boss);
+    const run = await prisma.qcRun.findFirstOrThrow({
+      where: { caseId: id },
+      orderBy: { attempt: 'desc' },
+    });
+    await worker.handle(id, run.id);
   }
 
   it('GET /cases/:id returns heatmapUrl after QC and chain.valid true', async () => {
@@ -118,10 +140,13 @@ describe('CasesController (integration)', () => {
 
     const res = await http().get(`/cases/${id}`).expect(200);
 
+    const run = await prisma.qcRun.findFirstOrThrow({ where: { caseId: id } });
     expect(res.body).toMatchObject({
       id,
       status: CaseStatus.QC_FLAGGED,
       toothFdi: 36,
+      roi: ROI,
+      qcRun: { id: run.id, attempt: 1, minClearanceMm: 0.62 },
       minClearanceMm: 0.62,
       thresholdMm: 1.0,
       qcError: null,
@@ -159,6 +184,35 @@ describe('CasesController (integration)', () => {
     expect(res.body.events[2].hash).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("detail shows only the latest run's findings", async () => {
+    const id = await runningCase();
+    await runQc(id, 0.62);
+    await transitions.transition(
+      id,
+      CaseStatus.AWAITING_DECISION,
+      'system',
+      {},
+    );
+    await transitions.transition(id, CaseStatus.ON_HOLD, 'dentist', {});
+    await queue.start(id);
+    await runQc(id, 1.2);
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    const run2 = await prisma.qcRun.findFirstOrThrow({
+      where: { caseId: id, attempt: 2 },
+    });
+    expect(res.body).toMatchObject({
+      status: CaseStatus.QC_PASSED,
+      findings: [],
+      minClearanceMm: 1.2,
+      minPoint: [12, 0.5, 8],
+      qcRun: { id: run2.id, attempt: 2, minClearanceMm: 1.2 },
+      heatmapFileId: run2.heatmapFileId,
+    });
+    expect(await prisma.qcFinding.count({ where: { caseId: id } })).toBe(1);
+  });
+
   it('GET /cases/:id has no heatmap, minimum or pin before QC', async () => {
     const id = await runningCase();
 
@@ -166,6 +220,7 @@ describe('CasesController (integration)', () => {
 
     expect(res.body).toMatchObject({
       status: CaseStatus.QC_RUNNING,
+      qcRun: { attempt: 1, minClearanceMm: null },
       minClearanceMm: null,
       heatmapUrl: null,
       heatmapFileId: null,
@@ -235,8 +290,8 @@ describe('CasesController (integration)', () => {
     await http().post(`/cases/${id}/qc/retry`).expect(409);
 
     expect(
-      await queue.boss.findJobs(QC_QUEUE, { data: { caseId: id } }),
-    ).toHaveLength(0);
+      await boss.boss.findJobs(QUEUES.qcClearance, { data: { caseId: id } }),
+    ).toHaveLength(1);
   });
 
   it('retry returns 202, clears qcError and enqueues a job when qcError is set', async () => {
@@ -252,8 +307,8 @@ describe('CasesController (integration)', () => {
     expect(c.qcError).toBeNull();
     expect(c.status).toBe(CaseStatus.QC_RUNNING);
     expect(
-      await queue.boss.findJobs(QC_QUEUE, { data: { caseId: id } }),
-    ).toHaveLength(1);
+      await boss.boss.findJobs(QUEUES.qcClearance, { data: { caseId: id } }),
+    ).toHaveLength(2);
   });
 
   it('GET /cases/unknown returns 404', async () => {

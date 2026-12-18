@@ -1,68 +1,70 @@
-import {
-  ConflictException,
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
-import { PgBoss } from 'pg-boss';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { CaseTransitionsService } from '../cases/case-transitions.service.js';
-import { config } from '../config.js';
-import { CaseStatus } from '../generated/prisma/enums.js';
+import { CaseFileKind, CaseStatus } from '../generated/prisma/enums.js';
+import { BossService } from '../jobs/boss.service.js';
+import { QUEUES, type QcJobData } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-export const QC_QUEUE = 'qc.clearance';
-export const QC_RETRY_LIMIT = 2;
-export const QC_RETRY_DELAY_SEC = 5;
-
-export interface QcJobData {
-  caseId: string;
-}
-
-/** Owns the pg-boss instance and enqueues clearance jobs. */
+/** Starts QC runs and enqueues their clearance jobs. */
 @Injectable()
-export class QcQueue implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(QcQueue.name);
-  readonly boss: PgBoss;
-
+export class QcQueue {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: CaseTransitionsService,
-  ) {
-    this.boss = new PgBoss(config.databaseUrl);
-    this.boss.on('error', (err) => this.logger.error(err));
-  }
+    private readonly boss: BossService,
+  ) {}
 
-  async onModuleInit(): Promise<void> {
-    await this.boss.start();
-    await this.boss.createQueue(QC_QUEUE, {
-      retryLimit: QC_RETRY_LIMIT,
-      retryDelay: QC_RETRY_DELAY_SEC,
-    });
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.boss.stop();
-  }
-
-  /** RECEIVED | ON_HOLD -> QC_RUNNING, then enqueue once the transition has committed. */
-  async start(caseId: string): Promise<void> {
+  /**
+   * RECEIVED | ON_HOLD -> QC_RUNNING with a new QC run on the newest prep and
+   * opposing arches, then enqueues its job once the transition has committed.
+   */
+  async start(caseId: string): Promise<{ qcRunId: string }> {
+    let qcRunId = '';
     await this.transitions.transition(
       caseId,
       CaseStatus.QC_RUNNING,
       'system',
       {},
       async (tx) => {
+        const newest = async (kind: CaseFileKind) => {
+          const file = await tx.caseFile.findFirst({
+            where: { caseId, kind },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+          });
+          if (!file) {
+            throw new ConflictException(`Case ${caseId} has no ${kind} file`);
+          }
+          return file.id;
+        };
+        const last = await tx.qcRun.findFirst({
+          where: { caseId },
+          orderBy: { attempt: 'desc' },
+          select: { attempt: true },
+        });
+        const run = await tx.qcRun.create({
+          data: {
+            caseId,
+            attempt: (last?.attempt ?? 0) + 1,
+            prepFileId: await newest(CaseFileKind.PREP_ARCH),
+            opposingFileId: await newest(CaseFileKind.OPPOSING_ARCH),
+          },
+        });
+        qcRunId = run.id;
         await tx.case.update({
           where: { id: caseId },
           data: { qcError: null },
         });
       },
     );
-    await this.send(caseId);
+    await this.send({ caseId, qcRunId });
+    return { qcRunId };
   }
 
-  /** Re-enqueues a QC_RUNNING case whose job failed for good (qcError set). No transition. */
+  /**
+   * Re-sends the latest run's job for a QC_RUNNING case whose job failed for
+   * good or was swept as stuck (qcError set). No transition.
+   */
   async resend(caseId: string): Promise<void> {
     const { count } = await this.prisma.case.updateMany({
       where: {
@@ -72,23 +74,27 @@ export class QcQueue implements OnModuleInit, OnModuleDestroy {
       },
       data: { qcError: null },
     });
-    if (count === 0) {
+    const run = await this.prisma.qcRun.findFirst({
+      where: { caseId },
+      orderBy: { attempt: 'desc' },
+      select: { id: true },
+    });
+    if (count === 0 || !run) {
       throw new ConflictException(
         `Case ${caseId} is not QC_RUNNING with a recorded QC error`,
       );
     }
-    await this.send(caseId);
+    await this.send({ caseId, qcRunId: run.id });
   }
 
-  private async send(caseId: string): Promise<void> {
-    const data: QcJobData = { caseId };
+  private async send(data: QcJobData): Promise<void> {
     try {
-      await this.boss.send(QC_QUEUE, data);
+      await this.boss.send(QUEUES.qcClearance, data);
     } catch (err) {
-      // Without a job the case would sit in QC_RUNNING forever; record the
-      // error so it surfaces with a retry (resend) instead.
+      // Without a job the case would sit in QC_RUNNING; record the error so it
+      // surfaces with a retry (resend) instead.
       await this.prisma.case.update({
-        where: { id: caseId },
+        where: { id: data.caseId },
         data: { qcError: `failed to enqueue QC job: ${String(err)}` },
       });
       throw err;
