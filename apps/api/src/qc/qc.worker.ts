@@ -71,11 +71,12 @@ export class QcWorker implements OnApplicationBootstrap {
     });
     if (c.status !== CaseStatus.QC_RUNNING) return 'skipped';
 
-    const keyOf = (kind: CaseFileKind) => {
+    const fileOf = (kind: CaseFileKind) => {
       const file = c.files.find((f) => f.kind === kind);
       if (!file) throw new Error(`Case ${caseId} has no ${kind} file`);
-      return file.storageKey;
+      return file;
     };
+    const keyOf = (kind: CaseFileKind) => fileOf(kind).storageKey;
     const res = await this.engine.clearance({
       prep_key: keyOf(CaseFileKind.PREP_ARCH),
       opposing_key: keyOf(CaseFileKind.OPPOSING_ARCH),
@@ -99,7 +100,7 @@ export class QcWorker implements OnApplicationBootstrap {
         'system',
         payload,
         async (tx) => {
-          await tx.caseFile.create({
+          const heatmap = await tx.caseFile.create({
             data: {
               caseId,
               kind: CaseFileKind.HEATMAP,
@@ -110,10 +111,27 @@ export class QcWorker implements OnApplicationBootstrap {
               sha256: res.input_hash,
             },
           });
+          const attempt = (await tx.qcRun.count({ where: { caseId } })) + 1;
+          const run = await tx.qcRun.create({
+            data: {
+              caseId,
+              attempt,
+              prepFileId: fileOf(CaseFileKind.PREP_ARCH).id,
+              opposingFileId: fileOf(CaseFileKind.OPPOSING_ARCH).id,
+              clearanceDoneAt: new Date(),
+              minClearanceMm: res.min_clearance_mm,
+              minPoint: res.min_point,
+              inputHash: res.input_hash,
+              heatmapFileId: heatmap.id,
+              warnings: res.warnings,
+              engineElapsedMs: res.elapsed_ms,
+            },
+          });
           if (!flagged) return;
           await tx.qcFinding.create({
             data: {
               caseId,
+              qcRunId: run.id,
               type: QcFindingType.CLEARANCE,
               measuredMm: res.min_clearance_mm,
               thresholdMm: threshold,

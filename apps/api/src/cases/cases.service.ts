@@ -96,19 +96,25 @@ export class CasesService {
     const clearance = c.findings.find((f) => f.type === 'CLEARANCE');
 
     return Object.assign(toSummary(c, latestResult), {
-      findings: c.findings.map((f) => ({
-        id: f.id,
-        type: f.type,
-        measuredMm: f.measuredMm,
-        thresholdMm: f.thresholdMm,
-        severity: f.severity,
-        point: pointOf(f.location),
-      })),
+      findings: c.findings.flatMap((f) =>
+        f.measuredMm === null || f.thresholdMm === null || f.location === null
+          ? []
+          : [
+              {
+                id: f.id,
+                type: f.type,
+                measuredMm: f.measuredMm,
+                thresholdMm: f.thresholdMm,
+                severity: f.severity,
+                point: pointOf(f.location),
+              },
+            ],
+      ),
       heatmapUrl: await presign(heatmap),
       heatmapFileId: heatmap?.id ?? null,
       opposingUrl: await presign(opposing),
       opposingFileId: opposing?.id ?? null,
-      minPoint: clearance ? pointOf(clearance.location) : null,
+      minPoint: clearance?.location ? pointOf(clearance.location) : null,
       events: c.events.map((e): CaseEventDto => ({
         seq: e.seq,
         fromStatus: e.fromStatus,

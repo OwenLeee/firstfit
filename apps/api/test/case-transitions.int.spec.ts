@@ -5,6 +5,11 @@ import {
   CaseTransitionsService,
   IllegalTransitionError,
 } from '../src/cases/case-transitions.service.js';
+import {
+  REFERENCE_IDS,
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 const ROI = {
@@ -26,9 +31,8 @@ describe('CaseTransitionsService (integration)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "CaseEvent", "QcFinding", "CaseFile", "Case" CASCADE',
-    );
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
   });
 
   const events = (caseId: string) =>
@@ -36,9 +40,13 @@ describe('CaseTransitionsService (integration)', () => {
 
   it('creates genesis event', async () => {
     const c = await service.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
-      thresholdMm: 1,
       actor: 'tech',
     });
 
@@ -58,6 +66,11 @@ describe('CaseTransitionsService (integration)', () => {
 
   it('applies a legal transition: event appended, status updated, chain valid', async () => {
     const c = await service.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
       actor: 'tech',
@@ -81,6 +94,11 @@ describe('CaseTransitionsService (integration)', () => {
 
   it('rejects illegal transition with IllegalTransitionError and writes no event', async () => {
     const c = await service.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
       actor: 'tech',
@@ -101,6 +119,11 @@ describe('CaseTransitionsService (integration)', () => {
 
   it('20 concurrent appends all commit and chain verifies', async () => {
     const c = await service.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
       actor: 'tech',
@@ -129,6 +152,11 @@ describe('CaseTransitionsService (integration)', () => {
 
   it('apply() failure rolls back event and status', async () => {
     const c = await service.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
       actor: 'tech',

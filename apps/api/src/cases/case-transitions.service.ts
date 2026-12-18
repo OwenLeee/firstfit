@@ -31,19 +31,31 @@ export class IllegalTransitionError extends ConflictException {
 export class CaseTransitionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createCase(input: {
-    toothFdi: number;
-    roi: Roi;
-    thresholdMm?: number;
-    actor: string;
-  }): Promise<Case> {
+  async createCase(
+    input: {
+      labId: string;
+      doctorId: string;
+      toothFdi: number;
+      roi: Roi;
+      rxStructured: Record<string, unknown>;
+      rxNotes: string;
+      scanSubmittedAt: Date;
+      actor: string;
+    },
+    apply?: (tx: TxClient, created: Case) => Promise<void>,
+  ): Promise<Case> {
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.case.create({
         data: {
           status: CaseStatus.RECEIVED,
+          labId: input.labId,
+          doctorId: input.doctorId,
           toothFdi: input.toothFdi,
           roi: input.roi as unknown as Prisma.InputJsonObject,
-          thresholdMm: input.thresholdMm,
+          rxStructured: input.rxStructured as Prisma.InputJsonObject,
+          rxNotes: input.rxNotes,
+          scanSubmittedAt: input.scanSubmittedAt,
+          ingestedAt: new Date(),
         },
       });
       await this.appendEvent(
@@ -54,6 +66,7 @@ export class CaseTransitionsService {
         input.actor,
         {},
       );
+      await apply?.(tx, created);
       return created;
     });
   }

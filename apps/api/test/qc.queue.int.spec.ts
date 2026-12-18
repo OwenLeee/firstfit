@@ -4,6 +4,11 @@ import {
   IllegalTransitionError,
 } from '../src/cases/case-transitions.service.js';
 import { CaseStatus } from '../src/generated/prisma/enums.js';
+import {
+  REFERENCE_IDS,
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { QC_QUEUE, QcQueue } from '../src/qc/qc.queue.js';
 
@@ -31,13 +36,21 @@ describe('QcQueue (integration)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "CaseEvent", "QcFinding", "CaseFile", "Case" CASCADE',
-    );
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
   });
 
   const newCase = () =>
-    transitions.createCase({ toothFdi: 36, roi: ROI, actor: 'tech' });
+    transitions.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
+      toothFdi: 36,
+      roi: ROI,
+      actor: 'tech',
+    });
   const jobsFor = (caseId: string) =>
     queue.boss.findJobs(QC_QUEUE, { data: { caseId } });
   const load = (id: string) => prisma.case.findUniqueOrThrow({ where: { id } });

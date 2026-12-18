@@ -2,6 +2,11 @@ import type { components } from '@firstfit/contracts/engine';
 import { verifyChain } from '../src/cases/case-hash.js';
 import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
 import { CaseFileKind, CaseStatus } from '../src/generated/prisma/enums.js';
+import {
+  REFERENCE_IDS,
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { EngineClient } from '../src/qc/engine.client.js';
 import type { QcQueue } from '../src/qc/qc.queue.js';
@@ -43,9 +48,8 @@ describe('QcWorker (integration)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "CaseEvent", "QcFinding", "CaseFile", "Case" CASCADE',
-    );
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
     clearance = vi.fn();
     const engine = { clearance } as unknown as EngineClient;
     // handle() never touches the queue; it is only used to register with pg-boss.
@@ -55,6 +59,11 @@ describe('QcWorker (integration)', () => {
   /** A case in QC_RUNNING with both arches attached, as QcQueue.start leaves it. */
   async function runningCase(): Promise<string> {
     const c = await transitions.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
       actor: 'tech',
@@ -136,10 +145,18 @@ describe('QcWorker (integration)', () => {
 
   it('uses the case threshold when one is set', async () => {
     const c = await transitions.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
-      thresholdMm: 0.5,
       actor: 'tech',
+    });
+    await prisma.case.update({
+      where: { id: c.id },
+      data: { thresholdMm: 0.5 },
     });
     await prisma.caseFile.createMany({
       data: [

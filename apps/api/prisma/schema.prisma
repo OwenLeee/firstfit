@@ -33,25 +33,159 @@ enum CaseFileKind {
 
 enum QcFindingType {
   CLEARANCE
+  RX_MISSING
+  RX_CONFLICT
+  RX_LOW_CONFIDENCE
 }
 
 enum Severity {
+  LOW
   MEDIUM
   HIGH
 }
 
+enum Material {
+  ZIRCONIA
+  LITHIUM_DISILICATE
+  PFM
+  FULL_METAL
+  OTHER
+}
+
+enum FieldSource {
+  STRUCTURED
+  LLM
+  TECHNICIAN
+}
+
+enum GuaranteeStatus {
+  NOT_APPLICABLE
+  ELIGIBLE
+  EXCLUDED
+}
+
+enum ApprovalMode {
+  AUTO_POLICY
+  TECHNICIAN
+}
+
+enum DecisionStatus {
+  DRAFTING
+  DRAFT_READY
+  SENT
+  DECIDED
+  EXPIRED
+}
+
+enum DecisionChoice {
+  RESCAN
+  PROCEED
+  CALL_ME
+}
+
+enum DecidedBy {
+  DENTIST
+  ASSISTANT
+}
+
+enum RxExtractionStatus {
+  DONE
+  FAILED
+}
+
+enum IntakeKind {
+  NEW
+  RESCAN
+}
+
+model Lab {
+  id         String           @id @default(uuid()) @db.Uuid
+  name       String
+  thresholds LabThreshold[]
+  doctors    Doctor[]
+  policies   AutoSendPolicy[]
+  cases      Case[]
+}
+
+model LabThreshold {
+  id            String   @id @default(uuid()) @db.Uuid
+  labId         String   @db.Uuid
+  lab           Lab      @relation(fields: [labId], references: [id], onDelete: Cascade)
+  material      Material
+  minOcclusalMm Float
+
+  @@unique([labId, material])
+}
+
+model Doctor {
+  id          String  @id @default(uuid()) @db.Uuid
+  labId       String  @db.Uuid
+  lab         Lab     @relation(fields: [labId], references: [id], onDelete: Cascade)
+  displayName String
+  language    String  @default("en")
+  prefersCall Boolean @default(false)
+  cases       Case[]
+}
+
+model AutoSendPolicy {
+  id              String        @id @default(uuid()) @db.Uuid
+  labId           String        @db.Uuid
+  lab             Lab           @relation(fields: [labId], references: [id], onDelete: Cascade)
+  number          Int
+  name            String
+  findingType     QcFindingType
+  material        Material
+  maxSeverity     Severity
+  enabled         Boolean
+  templateId      String
+  templateVersion Int
+  language        String
+  approvedBy      String
+  approvedAt      DateTime      @db.Timestamptz(3)
+
+  @@unique([labId, number])
+}
+
+model IntakeSubmission {
+  id              String     @id @default(uuid()) @db.Uuid
+  kind            IntakeKind
+  caseId          String?    @db.Uuid
+  rawPayload      Json
+  scanSubmittedAt DateTime   @db.Timestamptz(3)
+  receivedAt      DateTime   @default(now()) @db.Timestamptz(3)
+  processedAt     DateTime?  @db.Timestamptz(3)
+}
+
 model Case {
-  id          String      @id @default(uuid()) @db.Uuid
-  status      CaseStatus  @default(RECEIVED)
-  toothFdi    Int
-  roi         Json
-  thresholdMm Float?
-  qcError     String?
-  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
-  files       CaseFile[]
-  findings    QcFinding[]
-  events      CaseEvent[]
+  id                         String          @id @default(uuid()) @db.Uuid
+  status                     CaseStatus      @default(RECEIVED)
+  labId                      String          @db.Uuid
+  lab                        Lab             @relation(fields: [labId], references: [id], onDelete: Restrict)
+  doctorId                   String          @db.Uuid
+  doctor                     Doctor          @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  toothFdi                   Int
+  roi                        Json
+  thresholdMm                Float?
+  rxStructured               Json
+  rxNotes                    String
+  material                   Material?
+  materialSource             FieldSource?
+  guaranteeStatus            GuaranteeStatus @default(NOT_APPLICABLE)
+  guaranteeExcludedFindingId String?         @db.Uuid
+  qcError                    String?
+  scanSubmittedAt            DateTime        @db.Timestamptz(3)
+  ingestedAt                 DateTime        @db.Timestamptz(3)
+  qcDoneAt                   DateTime?       @db.Timestamptz(3)
+  notifiedAt                 DateTime?       @db.Timestamptz(3)
+  decidedAt                  DateTime?       @db.Timestamptz(3)
+  createdAt                  DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime        @updatedAt @db.Timestamptz(3)
+  files                      CaseFile[]
+  findings                   QcFinding[]
+  events                     CaseEvent[]
+  qcRuns                     QcRun[]
+  rxExtraction               RxExtraction?
+  decisions                  Decision[]
 }
 
 model CaseFile {
@@ -63,19 +197,92 @@ model CaseFile {
   sha256     String
   createdAt  DateTime     @default(now()) @db.Timestamptz(3)
 
+  @@unique([caseId, storageKey])
   @@index([caseId])
+}
+
+model QcRun {
+  id              String      @id @default(uuid()) @db.Uuid
+  caseId          String      @db.Uuid
+  case            Case        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  attempt         Int
+  prepFileId      String      @db.Uuid
+  opposingFileId  String      @db.Uuid
+  startedAt       DateTime    @default(now()) @db.Timestamptz(3)
+  clearanceDoneAt DateTime?   @db.Timestamptz(3)
+  minClearanceMm  Float?
+  minPoint        Json?
+  inputHash       String?
+  heatmapFileId   String?     @db.Uuid
+  warnings        Json?
+  engineElapsedMs Int?
+  findings        QcFinding[]
+  decisions       Decision[]
+
+  @@unique([caseId, attempt])
 }
 
 model QcFinding {
   id          String        @id @default(uuid()) @db.Uuid
   caseId      String        @db.Uuid
   case        Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  qcRunId     String        @db.Uuid
+  qcRun       QcRun         @relation(fields: [qcRunId], references: [id], onDelete: Cascade)
   type        QcFindingType
-  measuredMm  Float
-  thresholdMm Float
-  location    Json
+  measuredMm  Float?
+  thresholdMm Float?
+  location    Json?
+  /// { field, message } for Rx findings.
+  detail      Json?
   severity    Severity
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([caseId])
+  @@index([qcRunId])
+}
+
+model RxExtraction {
+  id           String             @id @default(uuid()) @db.Uuid
+  caseId       String             @unique @db.Uuid
+  case         Case               @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  status       RxExtractionStatus
+  mode         String
+  model        String?
+  /// Engine RxExtractResponse, verbatim.
+  response     Json
+  latencyMs    Int
+  inputTokens  Int?
+  outputTokens Int?
+  confirmedBy  String?
+  confirmedAt  DateTime?          @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+}
+
+model Decision {
+  id              String          @id @default(uuid()) @db.Uuid
+  caseId          String          @db.Uuid
+  case            Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  qcRunId         String          @db.Uuid
+  qcRun           QcRun           @relation(fields: [qcRunId], references: [id], onDelete: Cascade)
+  status          DecisionStatus
+  approvalMode    ApprovalMode
+  findingIds      String[]
+  policyId        String?         @db.Uuid
+  templateId      String?
+  templateVersion Int?
+  language        String
+  aiDraft         Json?
+  draftError      String?
+  finalMessage    Json?
+  reviewedBy      String?
+  tokenHash       String?         @unique
+  tokenExpiresAt  DateTime?       @db.Timestamptz(3)
+  tokenConsumedAt DateTime?       @db.Timestamptz(3)
+  choice          DecisionChoice?
+  decidedBy       DecidedBy?
+  decidedAt       DateTime?       @db.Timestamptz(3)
+  hash            String?
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
 
   @@index([caseId])
 }

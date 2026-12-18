@@ -17,6 +17,10 @@ import {
 } from '../src/cases/case-transitions.service.js';
 import { CaseFileKind } from '../src/generated/prisma/enums.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import {
+  REFERENCE_IDS,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { StorageService } from '../src/storage/storage.service.js';
 
@@ -58,11 +62,17 @@ async function main(): Promise<void> {
   const queue = new QcQueue(prisma, transitions);
   await queue.onModuleInit();
   try {
+    await seedReferenceData(prisma);
     for (const dir of await caseDirs()) {
       const meta = JSON.parse(
         await readFile(new URL('case.json', dir), 'utf8'),
       ) as CaseMeta;
       const c = await transitions.createCase({
+        labId: REFERENCE_IDS.lab,
+        doctorId: REFERENCE_IDS.doctorLee,
+        rxStructured: {},
+        rxNotes: '',
+        scanSubmittedAt: new Date(),
         toothFdi: meta.toothFdi,
         roi: meta.roi,
         actor: 'seed',

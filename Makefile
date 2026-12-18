@@ -1,4 +1,4 @@
-.PHONY: up down test dev-engine dev-api dev-web seed
+.PHONY: up down test reset dev-engine dev-api dev-web seed
 
 up:
 	docker compose up -d
@@ -9,6 +9,9 @@ down:
 test:
 	cd services/engine && uv run pytest
 	pnpm -r test
+
+reset:
+	pnpm --filter api exec prisma migrate reset --force
 
 dev-engine:
 	cd services/engine && uv run --env-file ../../.env uvicorn engine.main:app --reload --port 8000

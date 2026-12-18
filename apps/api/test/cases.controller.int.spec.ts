@@ -6,6 +6,11 @@ import type { App } from 'supertest/types.js';
 import { CasesApiModule } from '../src/cases/cases-api.module.js';
 import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
 import { CaseFileKind, CaseStatus } from '../src/generated/prisma/enums.js';
+import {
+  REFERENCE_IDS,
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { EngineClient } from '../src/qc/engine.client.js';
 import { QC_QUEUE, QcQueue } from '../src/qc/qc.queue.js';
@@ -60,9 +65,8 @@ describe('CasesController (integration)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.$executeRawUnsafe(
-      'TRUNCATE TABLE "CaseEvent", "QcFinding", "CaseFile", "Case" CASCADE',
-    );
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
   });
 
   const http = () => request(app.getHttpServer());
@@ -70,6 +74,11 @@ describe('CasesController (integration)', () => {
   /** A case in QC_RUNNING with both arches attached, as QcQueue.start leaves it. */
   async function runningCase(): Promise<string> {
     const c = await transitions.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 36,
       roi: ROI,
       actor: 'tech',
@@ -179,11 +188,19 @@ describe('CasesController (integration)', () => {
     await runQc(flagged, 0.6);
     const passed = await runningCase();
     await runQc(passed, 1.2);
-    const fresh = await transitions.createCase({
+    const created = await transitions.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
       toothFdi: 11,
       roi: ROI,
-      thresholdMm: 0.8,
       actor: 'tech',
+    });
+    const fresh = await prisma.case.update({
+      where: { id: created.id },
+      data: { thresholdMm: 0.8 },
     });
 
     const res = await http().get('/cases').expect(200);
