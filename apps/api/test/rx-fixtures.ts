@@ -168,8 +168,8 @@ export function harness(prisma: PrismaService): Harness {
   const router: DecisionRouter = { route };
   const queue = new QcQueue(prisma, transitions, boss);
   const decider = new QcDecider(transitions, router);
-  const qcWorker = new QcWorker(prisma, engine, decider, boss);
-  const rxWorker = new RxWorker(prisma, engine, decider, boss);
+  const qcWorker = new QcWorker(prisma, engine, decider, boss, transitions);
+  const rxWorker = new RxWorker(prisma, engine, decider, boss, transitions);
   return {
     transitions,
     send,

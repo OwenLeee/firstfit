@@ -71,6 +71,7 @@ describe('Sweeper (integration)', () => {
       engine,
       new QcDecider(transitions, new NoopDecisionRouter()),
       boss,
+      transitions,
     );
   });
 

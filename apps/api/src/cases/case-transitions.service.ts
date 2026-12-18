@@ -2,6 +2,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -39,6 +40,8 @@ export class IllegalTransitionError extends ConflictException {
 /** The only writer of Case.status; every change is recorded in the hash-chained CaseEvent log. */
 @Injectable()
 export class CaseTransitionsService {
+  private readonly logger = new Logger(CaseTransitionsService.name);
+
   // Injected explicitly: scripts run under tsx, without decorator metadata.
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
@@ -89,6 +92,26 @@ export class CaseTransitionsService {
       status: created.status,
     });
     return created;
+  }
+
+  /**
+   * Tells open lab pages the case changed without a status change (a QC
+   * error, a draft, a new link), with the status it has now. Call it after the
+   * write has committed. A failed read is logged, never thrown: the write it
+   * announces has already happened.
+   */
+  async publishCurrentStatus(caseId: string): Promise<void> {
+    if (!this.live) return;
+    try {
+      const c = await this.prisma.case.findUnique({
+        where: { id: caseId },
+        select: { status: true },
+      });
+      if (c)
+        this.live.publish({ type: 'case.updated', caseId, status: c.status });
+    } catch (err) {
+      this.logger.warn(`live update for case ${caseId} failed: ${String(err)}`);
+    }
   }
 
   /** Moves the case to a fixed target status. See transitionWith. */

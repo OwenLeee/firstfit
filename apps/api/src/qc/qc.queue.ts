@@ -114,6 +114,7 @@ export class QcQueue {
         `Case ${caseId} is not QC_RUNNING with a recorded QC error`,
       );
     }
+    await this.transitions.publishCurrentStatus(caseId);
     await this.send(QUEUES.qcClearance, { caseId, qcRunId: run.id });
     if (await needsRx(this.prisma, caseId)) {
       await this.send(QUEUES.rxExtract, { caseId });
@@ -133,6 +134,7 @@ export class QcQueue {
         where: { id: data.caseId },
         data: { qcError: `failed to enqueue ${queue} job: ${String(err)}` },
       });
+      await this.transitions.publishCurrentStatus(data.caseId);
       throw err;
     }
   }

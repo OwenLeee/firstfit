@@ -187,6 +187,7 @@ export class Sweeper implements OnApplicationBootstrap {
         },
         data: { qcError: QC_STUCK_ERROR },
       });
+      if (count > 0) await this.transitions.publishCurrentStatus(c.id);
       marked += count;
     }
     return marked;

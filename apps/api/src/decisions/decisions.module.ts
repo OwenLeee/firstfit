@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { EventsModule } from '../events/events.module.js';
 import { CasesModule } from '../cases/cases.module.js';
 import { JobsModule } from '../jobs/jobs.module.js';
 import { PoliciesController } from '../policies/policies.controller.js';
@@ -16,7 +15,7 @@ import { DraftWorker } from './draft.worker.js';
  * provides its own EngineClient rather than importing QcModule back.
  */
 @Module({
-  imports: [CasesModule, JobsModule, EventsModule],
+  imports: [CasesModule, JobsModule],
   controllers: [PoliciesController, DecisionsController],
   providers: [
     EngineClient,

@@ -140,7 +140,7 @@ describe('CasesController (integration)', () => {
     const engine = {
       clearance: vi.fn().mockResolvedValue(engineResponse(minMm)),
     } as unknown as EngineClient;
-    const worker = new QcWorker(prisma, engine, decider, boss);
+    const worker = new QcWorker(prisma, engine, decider, boss, transitions);
     const run = await prisma.qcRun.findFirstOrThrow({
       where: { caseId: id },
       orderBy: { attempt: 'desc' },

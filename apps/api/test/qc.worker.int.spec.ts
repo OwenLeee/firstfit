@@ -76,6 +76,7 @@ describe('QcWorker (integration)', () => {
       { clearance } as unknown as EngineClient,
       decider,
       boss,
+      transitions,
     );
   });
 

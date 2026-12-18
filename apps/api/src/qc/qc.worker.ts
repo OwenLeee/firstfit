@@ -1,6 +1,9 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import type { JobWithMetadata } from 'pg-boss';
-import type { Roi } from '../cases/case-transitions.service.js';
+import {
+  CaseTransitionsService,
+  type Roi,
+} from '../cases/case-transitions.service.js';
 import type { QcRun } from '../generated/prisma/client.js';
 import { CaseFileKind, CaseStatus } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
@@ -25,6 +28,7 @@ export class QcWorker implements OnApplicationBootstrap {
     private readonly engine: EngineClient,
     private readonly decider: QcDecider,
     private readonly boss: BossService,
+    private readonly transitions: CaseTransitionsService,
   ) {}
 
   // After every onModuleInit, so BossService has started pg-boss and created the queues.
@@ -145,9 +149,10 @@ export class QcWorker implements OnApplicationBootstrap {
    * given a dead-end error, and a deleted case is a no-op rather than P2025.
    */
   async onFinalFailure(caseId: string, error: string): Promise<void> {
-    await this.prisma.case.updateMany({
+    const { count } = await this.prisma.case.updateMany({
       where: { id: caseId, status: CaseStatus.QC_RUNNING },
       data: { qcError: error },
     });
+    if (count > 0) await this.transitions.publishCurrentStatus(caseId);
   }
 }
