@@ -53,14 +53,15 @@ export class QcQueue {
    * RECEIVED | ON_HOLD -> QC_RUNNING with a new QC run on the newest prep and
    * opposing arches, then enqueues its clearance job (and the Rx extraction
    * job, when one is needed; see prepareRx) once the transition has committed.
+   * `actor` is who the event is logged under.
    */
-  async start(caseId: string): Promise<{ qcRunId: string }> {
+  async start(caseId: string, actor = 'system'): Promise<{ qcRunId: string }> {
     let qcRunId = '';
     let rx = false;
     await this.transitions.transition(
       caseId,
       CaseStatus.QC_RUNNING,
-      'system',
+      actor,
       {},
       async (tx) => {
         const newest = async (kind: CaseFileKind) => {

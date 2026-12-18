@@ -268,6 +268,15 @@ describe('portal intake (integration)', () => {
     );
     expect(runs[1]!.prepFileId).toBe(prep2!.id);
     expect(runs[0]!.prepFileId).not.toBe(prep2!.id);
+    // The rescan came in through the portal, like the first scan.
+    const started = await prisma.caseEvent.findFirstOrThrow({
+      where: {
+        caseId: caseId!,
+        fromStatus: CaseStatus.ON_HOLD,
+        toStatus: CaseStatus.QC_RUNNING,
+      },
+    });
+    expect(started.actor).toBe('portal');
   });
 
   async function onHoldCase() {
