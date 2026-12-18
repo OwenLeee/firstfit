@@ -21,9 +21,9 @@ export const QC_STUCK_ERROR = 'QC did not finish; retry';
  */
 export const ROUTE_STALE_AFTER_MS = 30_000;
 /**
- * A decision still DRAFTING this long after it was created lost its draft job
- * (the process died before sending it). The job's own retries finish well
- * within this.
+ * A decision still DRAFTING this long after its draft job was asked for lost
+ * that job (the process died before sending it). The job's own retries finish
+ * well within this.
  */
 export const DRAFT_STALE_AFTER_MS = 5 * 60_000;
 
@@ -136,13 +136,18 @@ export class Sweeper implements OnApplicationBootstrap {
   }
 
   /**
-   * Re-sends the draft job of decisions still DRAFTING. The draft worker skips
-   * a decision that is no longer DRAFTING, so a duplicate job is harmless.
+   * Re-sends the draft job of decisions still DRAFTING long after their job
+   * was asked for (a redraft asks again, so it is not re-sent at once). The
+   * queue holds one waiting or running job per decision, so a job still
+   * queued is not doubled; the worker skips a decision no longer DRAFTING.
    */
   private async resendStaleDrafts(now: Date): Promise<number> {
     const cutoff = new Date(now.getTime() - DRAFT_STALE_AFTER_MS);
     const drafting = await this.prisma.decision.findMany({
-      where: { status: DecisionStatus.DRAFTING, createdAt: { lt: cutoff } },
+      where: {
+        status: DecisionStatus.DRAFTING,
+        draftRequestedAt: { lt: cutoff },
+      },
       select: { id: true },
     });
     for (const { id } of drafting) {
@@ -151,6 +156,10 @@ export class Sweeper implements OnApplicationBootstrap {
         { decisionId: id },
         { singletonKey: id },
       );
+      await this.prisma.decision.updateMany({
+        where: { id, status: DecisionStatus.DRAFTING },
+        data: { draftRequestedAt: now },
+      });
     }
     return drafting.length;
   }

@@ -259,7 +259,11 @@ export class DecisionsService {
             status: DecisionStatus.DRAFT_READY,
             case: { status: CaseStatus.PENDING_REVIEW },
           },
-          data: { status: DecisionStatus.DRAFTING, draftError: null },
+          data: {
+            status: DecisionStatus.DRAFTING,
+            draftError: null,
+            draftRequestedAt: new Date(),
+          },
         })
       : { count: 0 };
     if (!d || count === 0) {

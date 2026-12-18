@@ -261,32 +261,34 @@ model RxExtraction {
 }
 
 model Decision {
-  id              String          @id @default(uuid()) @db.Uuid
-  caseId          String          @db.Uuid
-  case            Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  qcRunId         String          @db.Uuid
-  qcRun           QcRun           @relation(fields: [qcRunId], references: [id], onDelete: Cascade)
-  status          DecisionStatus
-  approvalMode    ApprovalMode
-  findingIds      String[]
-  policyId        String?         @db.Uuid
-  templateId      String?
-  templateVersion Int?
-  language        String
-  aiDraft         Json?
-  draftError      String?
-  finalMessage    Json?
-  reviewedBy      String?
+  id               String          @id @default(uuid()) @db.Uuid
+  caseId           String          @db.Uuid
+  case             Case            @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  qcRunId          String          @db.Uuid
+  qcRun            QcRun           @relation(fields: [qcRunId], references: [id], onDelete: Cascade)
+  status           DecisionStatus
+  approvalMode     ApprovalMode
+  findingIds       String[]
+  policyId         String?         @db.Uuid
+  templateId       String?
+  templateVersion  Int?
+  language         String
+  aiDraft          Json?
+  draftError       String?
+  /// When a draft job was last asked for; the sweep re-sends a job only once this is old
+  draftRequestedAt DateTime?       @db.Timestamptz(3)
+  finalMessage     Json?
+  reviewedBy       String?
   /// When the request was sent; part of the decision hash
-  sentAt          DateTime?       @db.Timestamptz(3)
-  tokenHash       String?         @unique
-  tokenExpiresAt  DateTime?       @db.Timestamptz(3)
-  tokenConsumedAt DateTime?       @db.Timestamptz(3)
-  choice          DecisionChoice?
-  decidedBy       DecidedBy?
-  decidedAt       DateTime?       @db.Timestamptz(3)
-  hash            String?
-  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+  sentAt           DateTime?       @db.Timestamptz(3)
+  tokenHash        String?         @unique
+  tokenExpiresAt   DateTime?       @db.Timestamptz(3)
+  tokenConsumedAt  DateTime?       @db.Timestamptz(3)
+  choice           DecisionChoice?
+  decidedBy        DecidedBy?
+  decidedAt        DateTime?       @db.Timestamptz(3)
+  hash             String?
+  createdAt        DateTime        @default(now()) @db.Timestamptz(3)
 
   @@index([caseId])
 }

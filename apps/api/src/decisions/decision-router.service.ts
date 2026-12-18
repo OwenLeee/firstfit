@@ -319,6 +319,7 @@ function toReview(
           ...base,
           status: DecisionStatus.DRAFTING,
           approvalMode: ApprovalMode.TECHNICIAN,
+          draftRequestedAt: new Date(),
         },
       });
     },
