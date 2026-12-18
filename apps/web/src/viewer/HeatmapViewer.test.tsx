@@ -1,9 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { Group, PerspectiveCamera } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const loader = vi.hoisted(() => ({ fail: false }))
+const loader = vi.hoisted(() => ({
+  fail: false,
+  heatmap: 'ready' as 'ready' | 'pending',
+  finish: () => {},
+}))
 
 // The 3D canvas is replaced by a plain container; the scene components run for real.
 vi.mock('@react-three/fiber', () => ({
@@ -20,7 +24,17 @@ vi.mock('@react-three/fiber', () => ({
 vi.mock('@react-three/drei', () => ({
   Html: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   OrbitControls: () => null,
-  useGLTF: () => ({ scene: new Group() }),
+  useGLTF: () => {
+    if (loader.heatmap === 'pending') {
+      throw new Promise<void>((resolve) => {
+        loader.finish = () => {
+          loader.heatmap = 'ready'
+          resolve()
+        }
+      })
+    }
+    return { scene: new Group() }
+  },
 }))
 vi.mock('three/examples/jsm/loaders/STLLoader.js', () => ({ STLLoader: class {} }))
 
@@ -39,6 +53,7 @@ const props = {
 describe('HeatmapViewer opposing arch', () => {
   beforeEach(() => {
     loader.fail = false
+    loader.heatmap = 'ready'
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
@@ -61,5 +76,27 @@ describe('HeatmapViewer opposing arch', () => {
     loader.fail = true
     render(<HeatmapViewer {...props} showOpposing={false} />)
     expect(screen.queryByText('The opposing arch could not load.')).toBeNull()
+  })
+})
+
+describe('HeatmapViewer loading state', () => {
+  beforeEach(() => {
+    loader.fail = false
+    loader.heatmap = 'ready'
+  })
+
+  it('says the 3D view is loading until the prep mesh arrives', async () => {
+    loader.heatmap = 'pending'
+    render(<HeatmapViewer {...props} showOpposing={false} />)
+    expect(screen.getByText('Loading 3D view…')).toBeTruthy()
+    expect(screen.queryByText('0.31 mm')).toBeNull()
+    await act(async () => loader.finish())
+    expect(screen.queryByText('Loading 3D view…')).toBeNull()
+    expect(screen.getByText('0.31 mm')).toBeTruthy()
+  })
+
+  it('shows no loading text once the mesh is there', () => {
+    render(<HeatmapViewer {...props} showOpposing={false} />)
+    expect(screen.queryByText('Loading 3D view…')).toBeNull()
   })
 })

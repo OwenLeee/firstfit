@@ -1,6 +1,6 @@
 import { Html, OrbitControls, useGLTF } from '@react-three/drei'
 import { Canvas, useLoader, useThree } from '@react-three/fiber'
-import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   type BufferGeometry,
   Mesh,
@@ -39,6 +39,9 @@ const FOV_DEG = 35
 export function HeatmapViewer(props: HeatmapViewerProps) {
   // The URL that failed, so a fresh URL after a reload is tried again.
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  // True from mount until the prep arch is in the scene.
+  const [loading, setLoading] = useState(true)
+  const onReady = useCallback(() => setLoading(false), [])
   const opposingFailed =
     props.showOpposing && !!props.opposingUrl && props.opposingUrl === failedUrl
   return (
@@ -46,6 +49,11 @@ export function HeatmapViewer(props: HeatmapViewerProps) {
       {opposingFailed && (
         <p className="viewer-notice" role="status">
           The opposing arch could not load.
+        </p>
+      )}
+      {loading && (
+        <p className="viewer-loading" role="status">
+          Loading 3D view…
         </p>
       )}
       <Canvas
@@ -56,12 +64,24 @@ export function HeatmapViewer(props: HeatmapViewerProps) {
         <hemisphereLight args={['#ffffff', '#8a8f99', 1.6]} />
         <directionalLight position={[20, -40, 60]} intensity={1.6} />
         {/* An <Html> fallback here would unmount its own React root mid-render. */}
-        <Suspense fallback={null}>
-          <Scene {...props} onOpposingError={setFailedUrl} />
+        <Suspense fallback={<Loading onLoading={setLoading} />}>
+          <Scene
+            {...props}
+            onOpposingError={setFailedUrl}
+            onReady={onReady}
+          />
         </Suspense>
       </Canvas>
     </div>
   )
+}
+
+/** Tells the overlay the prep arch is still loading, for as long as it is mounted. */
+function Loading({ onLoading }: { onLoading: (loading: boolean) => void }) {
+  useEffect(() => {
+    onLoading(true)
+  }, [onLoading])
+  return null
 }
 
 function Scene({
@@ -74,7 +94,11 @@ function Scene({
   toothFdi,
   minClearanceMm,
   onOpposingError,
-}: HeatmapViewerProps & { onOpposingError: (url: string) => void }) {
+  onReady,
+}: HeatmapViewerProps & {
+  onOpposingError: (url: string) => void
+  onReady: () => void
+}) {
   // Presigned MinIO URLs; the engine never Draco/meshopt-compresses, so skip
   // those decoders (drei would otherwise fetch the Draco decoder from a CDN).
   const { scene } = useGLTF(heatmapUrl, false, false)
@@ -104,6 +128,10 @@ function Scene({
     },
     [materials],
   )
+
+  useEffect(() => {
+    onReady()
+  }, [onReady, scene])
 
   // Recolour in place on every threshold change; the meshes are not refetched.
   useLayoutEffect(() => {
