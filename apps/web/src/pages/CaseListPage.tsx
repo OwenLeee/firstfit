@@ -72,30 +72,40 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
     <table className="cases">
       <thead>
         <tr>
+          <th>Case</th>
           <th>Status</th>
           <th>Doctor</th>
           <th>Tooth (FDI)</th>
           <th>Guarantee</th>
           <th>Min clearance</th>
           <th>Threshold</th>
+          <th>Created</th>
           <th>Updated</th>
         </tr>
       </thead>
       <tbody>
         {cases.map((c) => (
-          <tr key={c.id}>
+          <tr key={c.id} className="case-row">
             <td>
-              <Link to={`/lab/cases/${c.id}`}>
-                <span className={`status status-${c.status}`}>
-                  {formatStatus(c.status)}
-                </span>
+              {/* Stretched over the whole row by CSS, so the row is one link. */}
+              <Link to={`/lab/cases/${c.id}`} className="row-link">
+                {c.id.slice(0, 8)}
               </Link>
+            </td>
+            <td>
+              <span className={`status status-${c.status}`}>
+                {formatStatus(c.status)}
+              </span>
               {c.qcError && <span className="error"> QC error</span>}
             </td>
             <td>{c.doctorName}</td>
             <td>{c.toothFdi}</td>
             <td>
-              <GuaranteeBadge status={c.guaranteeStatus} toothFdi={c.toothFdi} />
+              <GuaranteeBadge
+                status={c.guaranteeStatus}
+                toothFdi={c.toothFdi}
+                compact
+              />
             </td>
             <td
               className={
@@ -107,6 +117,7 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
               {formatMm(c.minClearanceMm)}
             </td>
             <td>{formatMm(c.thresholdMm)}</td>
+            <td className="muted">{new Date(c.createdAt).toLocaleString()}</td>
             <td className="muted">{new Date(c.updatedAt).toLocaleString()}</td>
           </tr>
         ))}

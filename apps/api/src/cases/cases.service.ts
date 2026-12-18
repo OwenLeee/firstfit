@@ -54,6 +54,7 @@ function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
     thresholdMm: c.thresholdMm ?? DEFAULT_THRESHOLD_MM,
     qcError: c.qcError,
     approvalMode: c.decisions[0]?.approvalMode ?? null,
+    createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
   };
 }

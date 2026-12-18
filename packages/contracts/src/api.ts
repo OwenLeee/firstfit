@@ -274,6 +274,8 @@ export interface components {
             /** @description How the latest decision request was approved; null if none */
             approvalMode: components["schemas"]["ApprovalMode"] | null;
             /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
             updatedAt: string;
         };
         /** @enum {string} */
@@ -474,6 +476,8 @@ export interface components {
             qcError: string | null;
             /** @description How the latest decision request was approved; null if none */
             approvalMode: components["schemas"]["ApprovalMode"] | null;
+            /** Format: date-time */
+            createdAt: string;
             /** Format: date-time */
             updatedAt: string;
             material: components["schemas"]["Material"] | null;

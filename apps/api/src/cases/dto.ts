@@ -66,6 +66,9 @@ export class CaseSummaryDto {
   approvalMode: ApprovalMode | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
 }
 

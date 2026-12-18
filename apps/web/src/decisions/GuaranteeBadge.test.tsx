@@ -20,4 +20,12 @@ describe('GuaranteeBadge', () => {
   it('shows nothing when NOT_APPLICABLE', () => {
     expect(text('NOT_APPLICABLE')).toBe('')
   })
+  it('uses short wording and a dash in a table cell', () => {
+    const cell = (status: Parameters<typeof GuaranteeBadge>[0]['status']) =>
+      renderToStaticMarkup(
+        <GuaranteeBadge status={status} toothFdi={36} compact />,
+      )
+    expect(cell('PENDING_RX')).toContain('>Pending Rx confirmation<')
+    expect(cell('NOT_APPLICABLE')).toContain('—')
+  })
 })

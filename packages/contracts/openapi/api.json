@@ -684,6 +684,10 @@
               }
             ]
           },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -699,6 +703,7 @@
           "thresholdMm",
           "qcError",
           "approvalMode",
+          "createdAt",
           "updatedAt"
         ]
       },
@@ -1476,6 +1481,10 @@
               }
             ]
           },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -1596,6 +1605,7 @@
           "thresholdMm",
           "qcError",
           "approvalMode",
+          "createdAt",
           "updatedAt",
           "material",
           "materialSource",

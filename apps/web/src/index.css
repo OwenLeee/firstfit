@@ -465,3 +465,18 @@ code {
   color: #5b6270;
   pointer-events: none;
 }
+
+.cases .case-row {
+  position: relative;
+}
+
+.cases .case-row:hover {
+  background: #f4f5f7;
+}
+
+/* One link per row: its hit area covers the whole row. */
+.row-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
