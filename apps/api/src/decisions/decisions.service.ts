@@ -286,7 +286,9 @@ export class DecisionsService {
       await this.transitions.lockCase(tx, caseId);
       const d = await this.latestDecision(tx, caseId);
       if (!d || d.status !== DecisionStatus.SENT) {
-        throw new ConflictException('The case has no sent request to relink');
+        throw new ConflictException(
+          'No request is out with the dentist, so there is no link to renew',
+        );
       }
       if (d.tokenExpiresAt === null || d.tokenExpiresAt < now) {
         throw new ConflictException('The dentist link has already expired');

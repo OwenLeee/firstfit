@@ -3,7 +3,10 @@ export const QUEUES = {
   qcClearance: 'qc.clearance',
   rxExtract: 'rx.extract',
   intake: 'intake.process',
-  messageDraft: 'message.draft',
+  // Its own name: it was made with the exclusive policy, which pg-boss cannot
+  // add to an existing queue. Jobs left in the old `message.draft` queue are
+  // never read; the sweep re-sends drafts still waiting.
+  messageDraft: 'message.draft-single',
   sweep: 'ops.sweep',
 } as const;
 

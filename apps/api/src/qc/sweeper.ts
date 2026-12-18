@@ -146,7 +146,11 @@ export class Sweeper implements OnApplicationBootstrap {
     const drafting = await this.prisma.decision.findMany({
       where: {
         status: DecisionStatus.DRAFTING,
-        draftRequestedAt: { lt: cutoff },
+        OR: [
+          { draftRequestedAt: { lt: cutoff } },
+          // Rows from before the request time was recorded.
+          { draftRequestedAt: null, createdAt: { lt: cutoff } },
+        ],
       },
       select: { id: true },
     });

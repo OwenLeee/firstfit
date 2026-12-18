@@ -166,7 +166,40 @@ describe('Draft jobs (integration)', () => {
     expect(await queuedJobs(decisionId)).toHaveLength(1);
   });
 
+  it('a drafting decision whose job is gone gets a new one', async () => {
+    const { decisionId } = await drafting();
+    // The job was lost (say it sat in a queue no worker reads any more).
+    await boss.boss.deleteAllJobs(QUEUES.messageDraft);
+    expect(await queuedJobs(decisionId)).toHaveLength(0);
+
+    await expect(
+      sweeper.sweep(new Date(Date.now() + DRAFT_STALE_AFTER_MS + 1_000)),
+    ).resolves.toMatchObject({ redrafted: 1 });
+
+    expect(await queuedJobs(decisionId)).toHaveLength(1);
+    expect(await runWorker()).toBe(1);
+    expect(draftMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('a redraft while the last job is still queued says so', async () => {
+    const { id, decisionId } = await drafting();
+    // The draft landed, but its job has not been marked finished yet.
+    await prisma.decision.update({
+      where: { id: decisionId },
+      data: { status: DecisionStatus.DRAFT_READY },
+    });
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+
+    await decisions.redraft(id);
+
+    expect(await queuedJobs(decisionId)).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(decisionId));
+  });
+
   it('only the draft queue holds one job per key', async () => {
+    expect(QUEUES.messageDraft).toBe('message.draft-single');
     const queues = await boss.boss.getQueues(Object.values(QUEUES));
     const policies = Object.fromEntries(queues.map((q) => [q.name, q.policy]));
     expect(policies).toEqual({

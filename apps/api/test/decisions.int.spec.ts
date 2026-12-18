@@ -432,6 +432,37 @@ describe('Decisions (integration)', () => {
     expect((await load(id)).status).toBe(CaseStatus.FOLLOW_UP);
   });
 
+  it('expiry waits for a link rotation that holds the case lock', async () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const { id, decisionId } = await sentLink(expiresAt);
+    const transitions = app.get(CaseTransitionsService);
+    const lockCase = transitions.lockCase.bind(transitions);
+    let expiry: Promise<number> | undefined;
+    // The rotation holds the lock when the sweep, which has already read the
+    // decision as due, tries to expire it.
+    vi.spyOn(transitions, 'lockCase').mockImplementationOnce(
+      async (tx, caseId) => {
+        await lockCase(tx, caseId);
+        expiry = expirySweeper().expireDecisions(
+          new Date(expiresAt.getTime() + 1_000),
+        );
+        await new Promise((r) => setTimeout(r, 300));
+      },
+    );
+
+    const res = await post(id, 'link').expect(200);
+
+    await expect(expiry!).resolves.toBe(0);
+    const token = (res.body.dentistUrl as string).split('/d/')[1];
+    const d = await prisma.decision.findUniqueOrThrow({
+      where: { id: decisionId },
+    });
+    expect(d.status).toBe(DecisionStatus.SENT);
+    expect(d.tokenHash).toBe(hashToken(token));
+    expect(d.tokenExpiresAt!.toISOString()).toBe(res.body.expiresAt);
+    expect((await load(id)).status).toBe(CaseStatus.AWAITING_DECISION);
+  });
+
   it('link rotation and expiry at once: one of them wins cleanly', async () => {
     for (let i = 0; i < 5; i++) {
       const expiresAt = new Date(Date.now() + 60_000);

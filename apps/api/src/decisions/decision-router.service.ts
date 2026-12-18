@@ -230,13 +230,23 @@ export class DecisionRouterService implements DecisionRouter {
     }
   }
 
-  /** Queues the draft for a review decision; one job per decision. */
-  sendDraftJob(decisionId: string): Promise<string | null> {
-    return this.boss.send(
+  /**
+   * Queues the draft for a review decision; one job per decision. Null when a
+   * job for it is still queued or running (the queue holds one per key): that
+   * job drafts it if it is still DRAFTING, else the sweep re-sends later.
+   */
+  async sendDraftJob(decisionId: string): Promise<string | null> {
+    const id = await this.boss.send(
       QUEUES.messageDraft,
       { decisionId },
       { singletonKey: decisionId },
     );
+    if (id === null) {
+      this.logger.warn(
+        `draft job for decision ${decisionId} not sent: one is still queued or running`,
+      );
+    }
+    return id;
   }
 }
 

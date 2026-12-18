@@ -16,11 +16,14 @@ export const SWEEP_CRON = '* * * * *';
 /**
  * Queues that need more than pg-boss's standard policy. `exclusive` allows one
  * waiting-or-running job per singletonKey (a retry keeps its slot); once that
- * job has finished, the same key can be sent again.
+ * job has finished, the same key can be sent again. A policy is fixed when a
+ * queue is created, so changing one here needs a new queue name.
  */
 const QUEUE_POLICIES: Partial<Record<QueueName, QueuePolicy>> = {
   // One draft job per decision: the sweep re-sending while the worker is
-  // down, or a redraft, never queues a second one.
+  // down, or a redraft, never queues a second one. Every send to this queue
+  // must pass `singletonKey: decisionId`; without a key, exclusive allows one
+  // job for the whole queue.
   [QUEUES.messageDraft]: 'exclusive',
 };
 
@@ -41,13 +44,11 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
       const policy = QUEUE_POLICIES[name] ?? 'standard';
       const existing = await this.boss.getQueue(name);
       if (existing && existing.policy !== policy) {
-        // pg-boss fixes a queue's policy when it is created, so a queue made
-        // before its policy changed is made again. Its waiting jobs go with
-        // it; the sweep re-sends what they were for.
+        // Never deleted here: that would drop running jobs and race another
+        // process starting up. Give the queue a new name instead.
         this.logger.warn(
-          `recreating queue ${name}: policy ${existing.policy} -> ${policy}`,
+          `queue ${name} has policy ${existing.policy}, expected ${policy}; left as it is`,
         );
-        await this.boss.deleteQueue(name);
       }
       await this.boss.createQueue(name, {
         policy,

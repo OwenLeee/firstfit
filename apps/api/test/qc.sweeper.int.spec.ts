@@ -322,6 +322,27 @@ describe('Sweeper (integration)', () => {
     });
   });
 
+  it('re-sends a stale DRAFTING decision that has no request time', async () => {
+    const id = await flaggedCase();
+    await router.route(id);
+    const d = await prisma.decision.findFirstOrThrow({ where: { caseId: id } });
+    // A row from before the request time was recorded: its age counts.
+    await prisma.decision.update({
+      where: { id: d.id },
+      data: { draftRequestedAt: null },
+    });
+    send.mockClear();
+
+    await expect(sweeper.sweep()).resolves.toMatchObject({ redrafted: 0 });
+    const later = new Date(Date.now() + DRAFT_STALE_AFTER_MS + 1_000);
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({
+      redrafted: 1,
+    });
+    expect(draftSends()).toEqual([
+      [QUEUES.messageDraft, { decisionId: d.id }, { singletonKey: d.id }],
+    ]);
+  });
+
   /** A case awaiting the dentist with a sent request whose link ends at `expiresAt`. */
   async function awaitingCase(expiresAt: Date) {
     const id = await flaggedCase();
