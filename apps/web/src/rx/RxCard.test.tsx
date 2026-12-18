@@ -7,7 +7,7 @@ import { RxCard, type RxCase } from './RxCard'
 
 // api.ts builds its client from window.location, which node has not got.
 vi.mock('../api', () => ({
-  useConfirmMaterial: () => ({ isPending: false, error: null, mutate: vi.fn() }),
+  useConfirmRx: () => ({ isPending: false, error: null, mutate: vi.fn() }),
 }))
 
 const field = {
@@ -45,6 +45,10 @@ function caseWith(
       model: 'mock',
       latencyMs: 0,
       confirmedBy: null,
+      confirmedFields: null,
+      // As the API asks: in Rx review the material too.
+      confirmFields: status === 'RX_REVIEW' ? ['material', 'shade'] : ['shade'],
+      teeth: [36, 46],
       materialNames: MATERIAL_NAMES,
       materialMentions: [
         {
@@ -68,6 +72,7 @@ function caseWith(
             field: 'shade',
             detail: 'shade not found',
             text: 'No shade was found on the form or in the notes.',
+            settled: false,
           },
         ],
       },
@@ -85,12 +90,12 @@ const render = (c: RxCase) =>
 describe('RxCard confirm action', () => {
   it('is offered in RX_REVIEW', () => {
     expect(render(caseWith('RX_REVIEW', 'NOT_APPLICABLE'))).toContain(
-      'Confirm material',
+      'Confirm Rx',
     )
   })
   it('is offered for a passed case whose guarantee waits on the Rx', () => {
     expect(render(caseWith('QC_PASSED', 'PENDING_RX'))).toContain(
-      'Confirm material',
+      'Confirm Rx',
     )
   })
   it.each([
@@ -98,7 +103,7 @@ describe('RxCard confirm action', () => {
     ['QC_FLAGGED', 'NOT_APPLICABLE'],
     ['QC_RUNNING', 'NOT_APPLICABLE'],
   ] as const)('is not offered for %s with guarantee %s', (status, guarantee) => {
-    expect(render(caseWith(status, guarantee))).not.toContain('Confirm material')
+    expect(render(caseWith(status, guarantee))).not.toContain('Confirm Rx')
   })
 })
 

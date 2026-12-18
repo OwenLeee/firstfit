@@ -337,11 +337,19 @@ code {
   font-weight: 600;
 }
 
-.confirm-material,
+.confirm-rx,
 .actions {
   display: flex;
   gap: 12px;
   align-items: center;
+}
+
+.confirm-rx {
+  flex-wrap: wrap;
+}
+
+.confirm-rx input {
+  width: 10ch;
 }
 
 .review-editor {

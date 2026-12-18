@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import {
   type CaseDetail,
   type Material,
+  type RxConfirmFields,
   type RxMaterialName,
-  useConfirmMaterial,
+  useConfirmRx,
 } from '../api'
 import { DiscardConfirm } from '../decisions/DiscardConfirm'
 import { useDraftEdited } from '../decisions/draft-edits'
@@ -36,8 +37,11 @@ const MATERIALS: { value: Material; mergeName: RxMaterialName }[] = [
   { value: 'OTHER', mergeName: 'other' },
 ]
 
-/** Who set the material when a technician confirmed it. */
+/** Who set a field when a technician confirmed it. */
 const TECHNICIAN = 'Technician'
+
+/** The API's cap on a confirmed shade (ConfirmRxDto.shade maxLength). */
+const SHADE_MAX_LENGTH = 16
 
 function chipFor(
   field: MergedField,
@@ -61,7 +65,7 @@ const WAITING: CaseDetail['status'][] = [
 const RECORD_ONLY: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
 
 /**
- * Whether the latest material confirm was made while the message was
+ * Whether the latest Rx confirm was made while the message was
  * already with the dentist and no message has been sent since, so the
  * message the dentist has does not include it.
  */
@@ -85,19 +89,15 @@ function RecordOnlyNote() {
 }
 
 /**
- * Whether the technician can confirm the material now: in Rx review, on a
- * passed case whose guarantee waits on the Rx, or while the case waits and
- * its Rx still has an open material question.
+ * Whether the technician can confirm the Rx now: in Rx review, on a passed
+ * case whose guarantee waits on the Rx, or while the case waits, as long as
+ * the Rx has a field the API asks a confirm for.
  */
 function canConfirm(c: RxCase): boolean {
+  if (!c.rx || c.rx.confirmFields.length === 0) return false
   if (c.status === 'RX_REVIEW') return true
   if (c.status === 'QC_PASSED') return c.guaranteeStatus === 'PENDING_RX'
-  if (!WAITING.includes(c.status) || !c.rx) return false
-  return (
-    c.rx.confirmedBy === null &&
-    c.materialSource !== 'TECHNICIAN' &&
-    c.rx.merge.issues.some((i) => i.field === 'material')
-  )
+  return WAITING.includes(c.status)
 }
 
 /** A merged material value as a dentist reads it; null when unresolved. */
@@ -121,6 +121,7 @@ export function RxCard({ c }: { c: RxCase }) {
     )
   }
   const { merge } = rx
+  const confirmed = rx.confirmedFields ?? {}
   const technicianMaterial = c.materialSource === 'TECHNICIAN'
   const materialValue =
     technicianMaterial && c.material
@@ -138,8 +139,17 @@ export function RxCard({ c }: { c: RxCase }) {
       tech: technicianMaterial,
       value: materialValue,
     },
-    { name: 'Shade', field: merge.shade, tech: false },
-    { name: 'Tooth (FDI)', field: merge.fdi, tech: false },
+    confirmed.shade === undefined
+      ? { name: 'Shade', field: merge.shade, tech: false }
+      : { name: 'Shade', field: merge.shade, tech: true, value: confirmed.shade },
+    confirmed.toothFdi === undefined
+      ? { name: 'Tooth (FDI)', field: merge.fdi, tech: false }
+      : {
+          name: 'Tooth (FDI)',
+          field: merge.fdi,
+          tech: true,
+          value: String(confirmed.toothFdi),
+        },
   ]
   const spans = fields.flatMap((f) =>
     f.field.evidence_span ? [f.field.evidence_span] : [],
@@ -165,8 +175,8 @@ export function RxCard({ c }: { c: RxCase }) {
           )
         })}
       </dl>
-      {/* After a confirm the control is gone; the note stays under Material. */}
-      {technicianMaterial &&
+      {/* After a confirm the control is gone; the note stays under the fields. */}
+      {rx.confirmedBy !== null &&
         RECORD_ONLY.includes(c.status) &&
         confirmedAfterSend(c) && (
         <RecordOnlyNote />
@@ -187,20 +197,15 @@ export function RxCard({ c }: { c: RxCase }) {
       </p>
       {merge.issues.length > 0 && (
         <ul className="rx-issues">
-          {merge.issues.map((issue, i) =>
-            issue.field === 'material' && technicianMaterial ? (
-              <li key={i} className="resolved">
-                Confirmed: {materialValue} · {TECHNICIAN}
-              </li>
-            ) : (
-              <li key={i} className="error">
-                {issue.text}
-              </li>
-            ),
-          )}
+          {/* The API words a settled issue as what was confirmed. */}
+          {merge.issues.map((issue, i) => (
+            <li key={i} className={issue.settled ? 'resolved' : 'error'}>
+              {issue.text}
+            </li>
+          ))}
         </ul>
       )}
-      {canConfirm(c) && <ConfirmMaterial c={c} rx={rx} />}
+      {canConfirm(c) && <ConfirmRx c={c} rx={rx} />}
     </section>
   )
 }
@@ -227,10 +232,16 @@ function MentionMark({ text, tooltip }: { text: string; tooltip: string }) {
   )
 }
 
-function ConfirmMaterial({ c, rx }: { c: RxCase; rx: Rx }) {
-  const confirm = useConfirmMaterial(c.id)
+/**
+ * One confirm for every open question on the Rx: an input for each field the
+ * API asks for, and one button that sends them together.
+ */
+function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
+  const confirm = useConfirmRx(c.id)
   const draftEdited = useDraftEdited()
   const [asking, setAsking] = useState(false)
+  const ids = { material: useId(), tooth: useId(), shade: useId() }
+  const open = rx.confirmFields
   const names = rx.materialNames
   const candidates = rx.merge.candidate_materials
   const options =
@@ -241,34 +252,93 @@ function ConfirmMaterial({ c, rx }: { c: RxCase; rx: Rx }) {
   const [material, setMaterial] = useState<Material | ''>(
     c.status === 'QC_PASSED' && c.material ? c.material : '',
   )
+  const [tooth, setTooth] = useState('')
+  const [shade, setShade] = useState('')
+
+  /** The confirm's fields, or null while an open one is still empty. */
+  function fields(): RxConfirmFields | null {
+    const out: RxConfirmFields = {}
+    if (open.includes('material')) {
+      if (!material) return null
+      out.material = material
+    }
+    if (open.includes('fdi')) {
+      if (!tooth) return null
+      out.toothFdi = Number(tooth)
+    }
+    if (open.includes('shade')) {
+      if (!shade.trim()) return null
+      out.shade = shade.trim()
+    }
+    return out
+  }
+  const ready = fields()
+
   // In review the confirm redrafts the message, replacing unsaved edits.
   const asksFirst = c.status === 'PENDING_REVIEW' && draftEdited
+  const onlyMaterial = open.length === 1 && open[0] === 'material'
   return (
-    <div className="confirm-material">
+    <div className="confirm-rx">
       {c.status === 'RX_REVIEW' && (
-        <p className="rx-prompt">Confirm the material to finish QC.</p>
+        <p className="rx-prompt">
+          {onlyMaterial
+            ? 'Confirm the material to finish QC.'
+            : 'Confirm the Rx to finish QC.'}
+        </p>
       )}
-      <label>
-        Material{' '}
-        <select
-          value={material}
-          onChange={(e) => setMaterial(e.target.value as Material)}
-        >
-          <option value="">Select…</option>
-          {options.map((m) => (
-            <option key={m.value} value={m.value}>
-              {names[m.value]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {open.includes('material') && (
+        <span>
+          <label htmlFor={ids.material}>Material</label>{' '}
+          <select
+            id={ids.material}
+            value={material}
+            onChange={(e) => setMaterial(e.target.value as Material)}
+          >
+            <option value="">Select…</option>
+            {options.map((m) => (
+              <option key={m.value} value={m.value}>
+                {names[m.value]}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
+      {open.includes('fdi') && (
+        <span>
+          <label htmlFor={ids.tooth}>Tooth</label>{' '}
+          <select
+            id={ids.tooth}
+            value={tooth}
+            onChange={(e) => setTooth(e.target.value)}
+          >
+            <option value="">Select…</option>
+            {rx.teeth.map((t) => (
+              <option key={t} value={String(t)}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
+      {open.includes('shade') && (
+        <span>
+          <label htmlFor={ids.shade}>Shade</label>{' '}
+          <input
+            id={ids.shade}
+            type="text"
+            value={shade}
+            maxLength={SHADE_MAX_LENGTH}
+            onChange={(e) => setShade(e.target.value)}
+          />
+        </span>
+      )}
       {asking ? (
         <DiscardConfirm
-          question="Confirming the material redrafts the message. Discard your edits?"
+          question="Confirming the Rx redrafts the message. Discard your edits?"
           confirmLabel="Discard and confirm"
           onConfirm={() => {
             setAsking(false)
-            if (material) confirm.mutate(material)
+            if (ready) confirm.mutate(ready)
           }}
           onCancel={() => setAsking(false)}
           disabled={confirm.isPending}
@@ -276,14 +346,14 @@ function ConfirmMaterial({ c, rx }: { c: RxCase; rx: Rx }) {
       ) : (
         <button
           type="button"
-          disabled={material === '' || confirm.isPending}
+          disabled={ready === null || confirm.isPending}
           onClick={() => {
-            if (!material) return
+            if (!ready) return
             if (asksFirst) setAsking(true)
-            else confirm.mutate(material)
+            else confirm.mutate(ready)
           }}
         >
-          {confirm.isPending ? 'Confirming…' : 'Confirm material'}
+          {confirm.isPending ? 'Confirming…' : 'Confirm Rx'}
         </button>
       )}
       {RECORD_ONLY.includes(c.status) && <RecordOnlyNote />}

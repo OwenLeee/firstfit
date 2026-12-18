@@ -7,10 +7,12 @@ import { useReportDraftEdited } from '../decisions/draft-edits'
 
 const net = vi.hoisted(() => ({
   posts: [] as string[],
+  bodies: [] as unknown[],
   reply: { status: 200, body: {} as object },
 }))
 globalThis.fetch = (async (input: Request) => {
   net.posts.push(`${input.method} ${new URL(input.url).pathname}`)
+  net.bodies.push(await input.clone().json())
   return new Response(JSON.stringify(net.reply.body), {
     status: net.reply.status,
     headers: { 'content-type': 'application/json' },
@@ -35,6 +37,8 @@ const MATERIAL_NAMES = {
   OTHER: 'another material',
 }
 
+const TEETH = [11, 12, 36, 46]
+
 /** A case whose form and notes disagree on the material. */
 function conflictCase(
   status: CaseDetail['status'],
@@ -56,6 +60,9 @@ function conflictCase(
       model: 'mock',
       latencyMs: 0,
       confirmedBy: null,
+      confirmedFields: null,
+      confirmFields: ['material'],
+      teeth: TEETH,
       materialNames: MATERIAL_NAMES,
       materialMentions: [
         {
@@ -80,6 +87,7 @@ function conflictCase(
             detail:
               "structured material 'zirconia' differs from notes 'lithium_disilicate'",
             text: 'The form says zirconia but the notes say lithium disilicate (e.max).',
+            settled: false,
           },
         ],
       },
@@ -169,24 +177,37 @@ const CONFIRMED_IN: Record<string, () => CaseEvent[]> = {
 }
 
 /**
- * The same case once a technician confirmed the material; by default the
- * confirm was the last thing that happened in the status it is in now.
+ * The same case, with the shade missing too, once a technician confirmed the
+ * material and the shade; by default the confirm was the last thing that
+ * happened in the status it is in now. The API words each settled issue.
  */
 function confirmedCase(
   status: Status,
   events: CaseEvent[] = CONFIRMED_IN[status]?.() ?? [],
 ): RxCase {
-  const c = conflictCase(status, { confirmedBy: 'J. Park' })
+  const c = conflictCase(status, {
+    confirmedBy: 'J. Park',
+    confirmedFields: { material: 'LITHIUM_DISILICATE', shade: 'A2' },
+    confirmFields: [],
+  })
   c.events = events
   c.material = 'LITHIUM_DISILICATE'
   c.materialName = 'lithium disilicate (e.max)'
   c.materialSource = 'TECHNICIAN'
-  c.rx!.merge.issues.push({
-    type: 'rx_missing',
-    field: 'shade',
-    detail: 'shade not found',
-    text: 'No shade was found on the form or in the notes.',
-  })
+  c.rx!.merge.issues = [
+    {
+      ...c.rx!.merge.issues[0],
+      text: 'Confirmed: lithium disilicate (e.max) · Technician',
+      settled: true,
+    },
+    {
+      type: 'rx_missing',
+      field: 'shade',
+      detail: 'shade not found',
+      text: 'Confirmed: shade A2 · Technician',
+      settled: true,
+    },
+  ]
   return c
 }
 
@@ -246,7 +267,7 @@ describe('RxCard findings', () => {
     ).toBe('lithium disilicate (e.max)Technician')
   })
 
-  it('shows the material issue as resolved once a technician confirmed it', () => {
+  it('shows each issue the confirm settled as resolved, in the API words', () => {
     renderCard(confirmedCase('AWAITING_DECISION'))
     const [material, shade] = within(screen.getByRole('list')).getAllByRole(
       'listitem',
@@ -254,12 +275,21 @@ describe('RxCard findings', () => {
     expect(material.textContent).toBe(
       'Confirmed: lithium disilicate (e.max) · Technician',
     )
-    expect(material.className).toContain('resolved')
-    expect(material.className).not.toContain('error')
-    expect(shade.textContent).toBe(
-      'No shade was found on the form or in the notes.',
-    )
-    expect(shade.className).toContain('error')
+    expect(shade.textContent).toBe('Confirmed: shade A2 · Technician')
+    for (const li of [material, shade]) {
+      expect(li.className).toContain('resolved')
+      expect(li.className).not.toContain('error')
+    }
+  })
+
+  it('shows a confirmed shade and tooth in their rows, as the technician set them', () => {
+    const c = confirmedCase('AWAITING_DECISION')
+    c.rx!.confirmedFields = { toothFdi: 36, shade: 'A2' }
+    renderCard(c)
+    const row = (name: string) =>
+      screen.getByText(name, { selector: 'dt' }).nextElementSibling?.textContent
+    expect(row('Shade')).toBe('A2Technician')
+    expect(row('Tooth (FDI)')).toBe('36Technician')
   })
 })
 
@@ -270,7 +300,7 @@ describe('RxCard in Rx review', () => {
     renderCard(conflictCase('RX_REVIEW'))
     expect(screen.getAllByText(RX_REVIEW_PROMPT)).toHaveLength(1)
     expect(
-      screen.getByRole('button', { name: 'Confirm material' }).parentElement,
+      screen.getByRole('button', { name: 'Confirm Rx' }).parentElement,
     ).toBe(screen.getByText(RX_REVIEW_PROMPT).parentElement)
   })
 
@@ -298,7 +328,7 @@ describe('RxCard material confirm while the case waits', () => {
       renderCard(conflictCase(status))
       expect(screen.getByRole('combobox')).toBeTruthy()
       expect(
-        screen.getByRole('button', { name: 'Confirm material' }),
+        screen.getByRole('button', { name: 'Confirm Rx' }),
       ).toBeTruthy()
     },
   )
@@ -324,7 +354,7 @@ describe('RxCard material confirm while the case waits', () => {
           </DraftEditsProvider>
         </QueryClientProvider>,
       )
-      expect(screen.queryByRole('button', { name: 'Confirm material' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Confirm Rx' })).toBeNull()
       expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
     },
   )
@@ -386,11 +416,14 @@ describe('RxCard material confirm while the case waits', () => {
   ] as const)('does not offer it in %s', (status) => {
     renderCard(conflictCase(status))
     expect(screen.queryByRole('combobox')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Confirm material' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm Rx' })).toBeNull()
   })
 
   it('does not offer it once the Rx is confirmed', () => {
-    renderCard(conflictCase('PENDING_REVIEW', { confirmedBy: 'J. Park' }))
+    // The API asks for no field once the Rx is confirmed.
+    renderCard(
+      conflictCase('PENDING_REVIEW', { confirmedBy: 'J. Park', confirmFields: [] }),
+    )
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
@@ -403,27 +436,27 @@ describe('RxCard material confirm while the case waits', () => {
     }
     renderCard(conflictCase('PENDING_REVIEW'))
     choose('LITHIUM_DISILICATE')
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm material' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
 
     expect(await screen.findByText(reason)).toBeTruthy()
     expect(screen.queryByText(/HTTP 409/)).toBeNull()
   })
 
-  it('shows that the material is already confirmed', async () => {
+  it('shows that the Rx is already confirmed', async () => {
     net.reply = {
       status: 409,
       body: {
         statusCode: 409,
-        message: 'The material is already confirmed.',
+        message: 'The prescription is already confirmed.',
         error: 'Conflict',
       },
     }
     renderCard(conflictCase('AWAITING_DECISION'))
     choose('ZIRCONIA')
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm material' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
 
     expect(
-      await screen.findByText('The material is already confirmed.'),
+      await screen.findByText('The prescription is already confirmed.'),
     ).toBeTruthy()
   })
 
@@ -431,11 +464,11 @@ describe('RxCard material confirm while the case waits', () => {
     it('asks before the redraft replaces them, and sends nothing yet', () => {
       renderCard(conflictCase('PENDING_REVIEW'), { draftEdited: true })
       choose('ZIRCONIA')
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm material' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
 
       expect(
         screen.getByText(
-          'Confirming the material redrafts the message. Discard your edits?',
+          'Confirming the Rx redrafts the message. Discard your edits?',
         ),
       ).toBeTruthy()
       expect(net.posts).toEqual([])
@@ -444,19 +477,19 @@ describe('RxCard material confirm while the case waits', () => {
     it('keeps the edits when the technician keeps editing', () => {
       renderCard(conflictCase('PENDING_REVIEW'), { draftEdited: true })
       choose('ZIRCONIA')
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm material' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
       fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
 
       expect(net.posts).toEqual([])
       expect(
-        screen.getByRole('button', { name: 'Confirm material' }),
+        screen.getByRole('button', { name: 'Confirm Rx' }),
       ).toBeTruthy()
     })
 
     it('confirms once the technician discards them', async () => {
       renderCard(conflictCase('PENDING_REVIEW'), { draftEdited: true })
       choose('ZIRCONIA')
-      fireEvent.click(screen.getByRole('button', { name: 'Confirm material' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
       fireEvent.click(
         screen.getByRole('button', { name: 'Discard and confirm' }),
       )
@@ -470,7 +503,7 @@ describe('RxCard material confirm while the case waits', () => {
   it('confirms straight away without edits', async () => {
     renderCard(conflictCase('PENDING_REVIEW'))
     choose('ZIRCONIA')
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm material' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
 
     await vi.waitFor(() =>
       expect(net.posts).toEqual(['POST /api/cases/case-1/rx/confirm']),
@@ -480,10 +513,136 @@ describe('RxCard material confirm while the case waits', () => {
   it('confirms straight away with edits outside PENDING_REVIEW', async () => {
     renderCard(conflictCase('AWAITING_DECISION'), { draftEdited: true })
     choose('ZIRCONIA')
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm material' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
 
     await vi.waitFor(() =>
       expect(net.posts).toEqual(['POST /api/cases/case-1/rx/confirm']),
     )
+  })
+})
+
+describe('RxCard confirm of every open field', () => {
+  beforeEach(() => {
+    net.posts = []
+    net.bodies = []
+    net.reply = {
+      status: 200,
+      body: { status: 'QC_PASSED', material: 'ZIRCONIA', thresholdMm: 1 },
+    }
+  })
+
+  /** A passed case waiting on the Rx, with open questions on `fields`. */
+  function pendingCase(
+    confirmFields: NonNullable<RxCase['rx']>['confirmFields'],
+    status: Status = 'QC_PASSED',
+  ): RxCase {
+    const c = conflictCase(status, { confirmFields })
+    c.guaranteeStatus = 'PENDING_RX'
+    return c
+  }
+
+  const toothSelect = () => screen.getByRole('combobox', { name: 'Tooth' })
+  const shadeInput = () => screen.getByRole('textbox', { name: 'Shade' })
+  const confirmButton = () => screen.getByRole('button', { name: 'Confirm Rx' })
+
+  it('shows only a tooth select, from the teeth the API gives, when only the tooth is open', () => {
+    renderCard(pendingCase(['fdi']))
+    expect(screen.getAllByRole('combobox')).toEqual([toothSelect()])
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(
+      within(toothSelect())
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Select…', '11', '12', '36', '46'])
+    expect(screen.getAllByRole('button')).toEqual([confirmButton()])
+  })
+
+  it('sends the tooth alone', async () => {
+    renderCard(pendingCase(['fdi']))
+    expect(confirmButton()).toHaveProperty('disabled', true)
+    fireEvent.change(toothSelect(), { target: { value: '36' } })
+    fireEvent.click(confirmButton())
+
+    await vi.waitFor(() =>
+      expect(net.bodies).toEqual([
+        { toothFdi: 36, confirmedBy: 'Lab technician' },
+      ]),
+    )
+  })
+
+  it('shows only a shade input when only the shade is open, and sends it trimmed', async () => {
+    renderCard(pendingCase(['shade']))
+    expect(screen.queryByRole('combobox')).toBeNull()
+    fireEvent.change(shadeInput(), { target: { value: '   ' } })
+    expect(confirmButton()).toHaveProperty('disabled', true)
+    fireEvent.change(shadeInput(), { target: { value: ' A2 ' } })
+    fireEvent.click(confirmButton())
+
+    await vi.waitFor(() =>
+      expect(net.bodies).toEqual([{ shade: 'A2', confirmedBy: 'Lab technician' }]),
+    )
+  })
+
+  it('caps the shade at the length the API takes', () => {
+    renderCard(pendingCase(['shade']))
+    expect(shadeInput()).toHaveProperty('maxLength', 16)
+  })
+
+  it('needs every open field before it confirms, then sends them together', async () => {
+    renderCard(pendingCase(['material', 'shade'], 'PENDING_REVIEW'))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Material' }), {
+      target: { value: 'ZIRCONIA' },
+    })
+    expect(confirmButton()).toHaveProperty('disabled', true)
+    fireEvent.change(shadeInput(), { target: { value: 'A3' } })
+    fireEvent.click(confirmButton())
+
+    await vi.waitFor(() =>
+      expect(net.bodies).toEqual([
+        { material: 'ZIRCONIA', shade: 'A3', confirmedBy: 'Lab technician' },
+      ]),
+    )
+  })
+
+  it('shows why the API refused the fields (400), as text', async () => {
+    const reason =
+      'The confirm must give the shade: the prescription has an open question about it.'
+    net.reply = {
+      status: 400,
+      body: { statusCode: 400, message: reason, error: 'Bad Request' },
+    }
+    renderCard(pendingCase(['fdi']))
+    fireEvent.change(toothSelect(), { target: { value: '36' } })
+    fireEvent.click(confirmButton())
+
+    expect(await screen.findByText(reason)).toBeTruthy()
+    expect(screen.queryByText(/HTTP 400/)).toBeNull()
+  })
+
+  it('asks for the material in Rx review when only the material is open', () => {
+    renderCard(conflictCase('RX_REVIEW'))
+    expect(screen.getByText('Confirm the material to finish QC.')).toBeTruthy()
+  })
+
+  it('asks for the Rx in Rx review when more than the material is open', () => {
+    renderCard(conflictCase('RX_REVIEW', { confirmFields: ['material', 'shade'] }))
+    expect(screen.getByText('Confirm the Rx to finish QC.')).toBeTruthy()
+    expect(screen.queryByText('Confirm the material to finish QC.')).toBeNull()
+  })
+
+  it('does not offer a confirm while the case waits with nothing open', () => {
+    renderCard(conflictCase('PENDING_REVIEW', { confirmFields: [] }))
+    expect(screen.queryByRole('button', { name: 'Confirm Rx' })).toBeNull()
+  })
+
+  it('keeps the record-only note after a tooth-only confirm', () => {
+    const c = conflictCase('AWAITING_DECISION', {
+      confirmedBy: 'J. Park',
+      confirmedFields: { toothFdi: 36 },
+      confirmFields: [],
+    })
+    c.events = CONFIRMED_IN.AWAITING_DECISION()
+    renderCard(c)
+    expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
   })
 })

@@ -119,22 +119,26 @@ export function useSimulateRescan() {
   })
 }
 
-export function useConfirmMaterial(caseId: string) {
+/** What an Rx confirm gives: a value for each field with an open question. */
+export type RxConfirmFields = Omit<
+  components['schemas']['ConfirmRxDto'],
+  'confirmedBy'
+>
+
+export function useConfirmRx(caseId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (material: Material) => {
+    mutationFn: async (fields: RxConfirmFields) => {
       const { error, response } = await api.POST('/cases/{id}/rx/confirm', {
         params: { path: { id: caseId } },
-        body: { material, confirmedBy: TECHNICIAN },
+        body: { ...fields, confirmedBy: TECHNICIAN },
       })
-      // A 409 carries a plain reason (already confirmed, or the scan and the
-      // material don't fit the case's state).
-      if (response.status === 409) {
-        throw new Error(
-          apiMessage(error, "The material can't be confirmed now."),
-        )
+      // A 409 or 400 carries a plain reason (already confirmed, a field left
+      // out, or the scan and the Rx don't fit the case's state).
+      if (response.status === 409 || response.status === 400) {
+        throw new Error(apiMessage(error, "The Rx can't be confirmed now."))
       }
-      if (!response.ok) throw failed('Confirming the material', response)
+      if (!response.ok) throw failed('Confirming the Rx', response)
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
   })
