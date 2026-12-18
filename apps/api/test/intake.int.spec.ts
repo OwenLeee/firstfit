@@ -261,6 +261,64 @@ describe('portal intake (integration)', () => {
     expect(runs[0]!.prepFileId).not.toBe(prep2!.id);
   });
 
+  async function onHoldCase() {
+    const sub = await submitNew(await uploadMeshes('v1'));
+    await worker.handle(sub.id);
+    const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    await h.transitions.transition(
+      caseId!,
+      CaseStatus.QC_FLAGGED,
+      'system',
+      {},
+    );
+    await putOnHold(h, caseId!);
+    return caseId!;
+  }
+
+  async function rescanSubmission(caseId: string, tag: string) {
+    return prisma.intakeSubmission.create({
+      data: {
+        kind: IntakeKind.RESCAN,
+        caseId,
+        scanSubmittedAt: new Date(),
+        rawPayload: { meshPrefix: await uploadMeshes(tag) },
+      },
+    });
+  }
+
+  it('rescan retry after QC moved on does not start again', async () => {
+    const caseId = await onHoldCase();
+    const rescan = await rescanSubmission(caseId, 'v2');
+    expect(await worker.handle(rescan.id)).toBe('processed');
+    // Crash before processedAt, then the run reaches a result.
+    await prisma.intakeSubmission.update({
+      where: { id: rescan.id },
+      data: { processedAt: null },
+    });
+    await h.transitions.transition(caseId, CaseStatus.QC_PASSED, 'system', {});
+
+    expect(await worker.handle(rescan.id)).toBe('processed');
+    expect(await prisma.qcRun.count({ where: { caseId } })).toBe(2);
+    expect(
+      (await prisma.case.findUniqueOrThrow({ where: { id: caseId } })).status,
+    ).toBe(CaseStatus.QC_PASSED);
+  });
+
+  it('a superseded rescan is recorded without starting QC', async () => {
+    const caseId = await onHoldCase();
+    const first = await rescanSubmission(caseId, 'v2');
+    const second = await rescanSubmission(caseId, 'v3');
+    expect(await worker.handle(first.id)).toBe('processed');
+    expect(await worker.handle(second.id)).toBe('processed');
+    expect(await prisma.qcRun.count({ where: { caseId } })).toBe(2);
+    const done = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: second.id },
+    });
+    expect(done.processedAt).not.toBeNull();
+  });
+
   it('processing a submission twice is skipped', async () => {
     const sub = await submitNew(await uploadMeshes('a'));
     expect(await worker.handle(sub.id)).toBe('processed');

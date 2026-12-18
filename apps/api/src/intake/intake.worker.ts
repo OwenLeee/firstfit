@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import type { Job } from 'pg-boss';
 import {
   CaseTransitionsService,
@@ -30,6 +30,8 @@ interface Payload {
 /** Turns an intake submission into a case (or a rescan of one) and starts QC. */
 @Injectable()
 export class IntakeWorker implements OnApplicationBootstrap {
+  private readonly logger = new Logger(IntakeWorker.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: CaseTransitionsService,
@@ -160,7 +162,6 @@ export class IntakeWorker implements OnApplicationBootstrap {
       select: { status: true },
     });
     if (kind === IntakeKind.NEW) return c.status === CaseStatus.RECEIVED;
-    if (c.status !== CaseStatus.QC_RUNNING) return true;
     const [run, file] = await Promise.all([
       this.prisma.qcRun.findFirst({
         where: { caseId },
@@ -172,6 +173,13 @@ export class IntakeWorker implements OnApplicationBootstrap {
         select: { id: true },
       }),
     ]);
-    return run?.prepFileId !== file?.id;
+    // An earlier attempt already started the run on these files.
+    if (run && run.prepFileId === file?.id) return false;
+    if (c.status === CaseStatus.ON_HOLD) return true;
+    // The case moved on through another submission: record this one only.
+    this.logger.warn(
+      `Rescan for case ${caseId} arrived while it is ${c.status}; QC not started`,
+    );
+    return false;
   }
 }
