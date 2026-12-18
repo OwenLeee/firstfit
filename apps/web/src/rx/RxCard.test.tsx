@@ -17,6 +17,14 @@ const field = {
   confidence: null,
 } as const
 
+const MATERIAL_NAMES = {
+  ZIRCONIA: 'zirconia',
+  LITHIUM_DISILICATE: 'lithium disilicate (e.max)',
+  PFM: 'PFM',
+  FULL_METAL: 'full-metal',
+  OTHER: 'another material',
+}
+
 function caseWith(
   status: CaseDetail['status'],
   guaranteeStatus: CaseDetail['guaranteeStatus'],
@@ -36,6 +44,7 @@ function caseWith(
       model: 'mock',
       latencyMs: 0,
       confirmedBy: null,
+      materialNames: MATERIAL_NAMES,
       materialMentions: [
         {
           material: 'zirconia',

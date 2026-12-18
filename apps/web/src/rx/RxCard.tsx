@@ -7,7 +7,6 @@ import {
 } from '../api'
 import { DiscardConfirm } from '../decisions/DiscardConfirm'
 import { useDraftEdited } from '../decisions/draft-edits'
-import { formatStatus } from '../format'
 import { highlightSpans } from './highlight'
 
 /** The parts of a case the Rx card reads. */
@@ -83,6 +82,16 @@ function canConfirm(c: RxCase): boolean {
   )
 }
 
+/** A merged material value as a dentist reads it; null when unresolved. */
+function mergedMaterialName(
+  value: string | null,
+  names: Rx['materialNames'],
+): string | null {
+  if (value === null) return null
+  const known = MATERIALS.find((m) => m.mergeName === value)
+  return known ? names[known.value] : value.replace(/_/g, ' ')
+}
+
 export function RxCard({ c }: { c: RxCase }) {
   const rx = c.rx
   if (!rx) {
@@ -95,8 +104,22 @@ export function RxCard({ c }: { c: RxCase }) {
   }
   const { merge } = rx
   const technicianMaterial = c.materialSource === 'TECHNICIAN'
-  const fields: { name: string; field: MergedField; tech: boolean }[] = [
-    { name: 'Material', field: merge.material, tech: technicianMaterial },
+  const materialValue =
+    technicianMaterial && c.material
+      ? rx.materialNames[c.material]
+      : mergedMaterialName(merge.material.value, rx.materialNames)
+  const fields: {
+    name: string
+    field: MergedField
+    tech: boolean
+    value?: string | null
+  }[] = [
+    {
+      name: 'Material',
+      field: merge.material,
+      tech: technicianMaterial,
+      value: materialValue,
+    },
     { name: 'Shade', field: merge.shade, tech: false },
     { name: 'Tooth (FDI)', field: merge.fdi, tech: false },
   ]
@@ -111,12 +134,8 @@ export function RxCard({ c }: { c: RxCase }) {
         <p className="error">AI extraction failed; showing the form fields only.</p>
       )}
       <dl className="rx-fields">
-        {fields.map(({ name, field, tech }) => {
+        {fields.map(({ name, field, tech, value = field.value }) => {
           const chip = chipFor(field, tech)
-          const value =
-            name === 'Material' && technicianMaterial && c.material
-              ? formatStatus(c.material)
-              : field.value
           return (
             <div key={name}>
               <dt>{name}</dt>
@@ -150,7 +169,7 @@ export function RxCard({ c }: { c: RxCase }) {
           {merge.issues.map((issue, i) =>
             issue.field === 'material' && technicianMaterial ? (
               <li key={i} className="resolved">
-                Confirmed: {c.materialName ?? 'material'} · {TECHNICIAN}
+                Confirmed: {materialValue} · {TECHNICIAN}
               </li>
             ) : (
               <li key={i} className="error">
@@ -160,7 +179,7 @@ export function RxCard({ c }: { c: RxCase }) {
           )}
         </ul>
       )}
-      {canConfirm(c) && <ConfirmMaterial c={c} />}
+      {canConfirm(c) && <ConfirmMaterial c={c} rx={rx} />}
     </section>
   )
 }
@@ -206,11 +225,12 @@ function MentionMark({ text, tooltip }: { text: string; tooltip: string }) {
   )
 }
 
-function ConfirmMaterial({ c }: { c: RxCase }) {
+function ConfirmMaterial({ c, rx }: { c: RxCase; rx: Rx }) {
   const confirm = useConfirmMaterial(c.id)
   const draftEdited = useDraftEdited()
   const [asking, setAsking] = useState(false)
-  const candidates = c.rx?.merge.candidate_materials ?? []
+  const names = rx.materialNames
+  const candidates = rx.merge.candidate_materials
   const options =
     candidates.length > 0
       ? MATERIALS.filter((m) => candidates.includes(m.mergeName))
@@ -235,7 +255,7 @@ function ConfirmMaterial({ c }: { c: RxCase }) {
           <option value="">Select…</option>
           {options.map((m) => (
             <option key={m.value} value={m.value}>
-              {formatStatus(m.value)}
+              {names[m.value]}
             </option>
           ))}
         </select>

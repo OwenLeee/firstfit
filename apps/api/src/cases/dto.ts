@@ -335,6 +335,24 @@ export class RxMaterialMentionDto {
   end: number;
 }
 
+/** Each material as a dentist reads it, from the engine's vocabulary. */
+export class MaterialNamesDto {
+  @ApiProperty({ type: String })
+  ZIRCONIA: string;
+
+  @ApiProperty({ type: String })
+  LITHIUM_DISILICATE: string;
+
+  @ApiProperty({ type: String })
+  PFM: string;
+
+  @ApiProperty({ type: String })
+  FULL_METAL: string;
+
+  @ApiProperty({ type: String })
+  OTHER: string;
+}
+
 export class CaseRxDto {
   @ApiProperty({ type: String, description: 'Free-text Rx notes as submitted' })
   notes: string;
@@ -371,6 +389,13 @@ export class CaseRxDto {
       "Every term in the notes that names a material, in order, from the engine's material vocabulary",
   })
   materialMentions: RxMaterialMentionDto[];
+
+  @ApiProperty({
+    type: MaterialNamesDto,
+    description:
+      'Every material as a dentist reads it, e.g. LITHIUM_DISILICATE is "lithium disilicate (e.max)", for naming merged values and confirm choices',
+  })
+  materialNames: MaterialNamesDto;
 
   @ApiProperty({
     type: String,

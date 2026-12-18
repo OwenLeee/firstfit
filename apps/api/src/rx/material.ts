@@ -96,3 +96,10 @@ const ABBREVIATIONS = new Map(
 export function mentionTooltip(text: string, material: EngineMaterial): string {
   return ABBREVIATIONS.get(text.toLowerCase()) ?? DISPLAY_NAMES[material];
 }
+
+/** Every material as a dentist reads it, keyed by the database enum. */
+export function materialNames(): Record<Material, string> {
+  return Object.fromEntries(
+    Object.values(Material).map((m) => [m, displayMaterial(m)]),
+  ) as Record<Material, string>;
+}

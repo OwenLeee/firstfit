@@ -51,7 +51,7 @@ function CaseDetailView({
         </h1>
         <p className="muted">
           {c.doctorName}
-          {c.material ? ` · ${formatStatus(c.material)}` : ''}
+          {c.materialName ? ` · ${c.materialName}` : ''}
         </p>
         <p>
           Min clearance <strong>{formatMm(c.minClearanceMm)}</strong> ·

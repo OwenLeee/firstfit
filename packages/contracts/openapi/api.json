@@ -944,6 +944,33 @@
           "end"
         ]
       },
+      "MaterialNamesDto": {
+        "type": "object",
+        "properties": {
+          "ZIRCONIA": {
+            "type": "string"
+          },
+          "LITHIUM_DISILICATE": {
+            "type": "string"
+          },
+          "PFM": {
+            "type": "string"
+          },
+          "FULL_METAL": {
+            "type": "string"
+          },
+          "OTHER": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ZIRCONIA",
+          "LITHIUM_DISILICATE",
+          "PFM",
+          "FULL_METAL",
+          "OTHER"
+        ]
+      },
       "CaseRxDto": {
         "type": "object",
         "properties": {
@@ -989,6 +1016,14 @@
               "$ref": "#/components/schemas/RxMaterialMentionDto"
             }
           },
+          "materialNames": {
+            "description": "Every material as a dentist reads it, e.g. LITHIUM_DISILICATE is \"lithium disilicate (e.max)\", for naming merged values and confirm choices",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MaterialNamesDto"
+              }
+            ]
+          },
           "confirmedBy": {
             "type": "string",
             "nullable": true,
@@ -1004,6 +1039,7 @@
           "latencyMs",
           "merge",
           "materialMentions",
+          "materialNames",
           "confirmedBy"
         ]
       },

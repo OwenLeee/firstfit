@@ -27,6 +27,14 @@ const none = {
   confidence: null,
 } as const
 
+const MATERIAL_NAMES = {
+  ZIRCONIA: 'zirconia',
+  LITHIUM_DISILICATE: 'lithium disilicate (e.max)',
+  PFM: 'PFM',
+  FULL_METAL: 'full-metal',
+  OTHER: 'another material',
+}
+
 /** A case whose form and notes disagree on the material. */
 function conflictCase(
   status: CaseDetail['status'],
@@ -47,6 +55,7 @@ function conflictCase(
       model: 'mock',
       latencyMs: 0,
       confirmedBy: null,
+      materialNames: MATERIAL_NAMES,
       materialMentions: [
         {
           material: 'lithium_disilicate',
@@ -129,10 +138,50 @@ describe('RxCard findings', () => {
     expect(items[0].className).toContain('error')
   })
 
-  it('has no field or engine names in the findings', () => {
+  /** The same conflict once the AI read the material from the notes. */
+  function aiReadCase(status: CaseDetail['status']): RxCase {
+    const c = conflictCase(status)
+    c.rx!.merge.material = {
+      value: 'lithium_disilicate',
+      source: 'llm',
+      evidence_span: 'emax',
+      confidence: 0.6,
+    }
+    c.rx!.merge.candidate_materials = ['full_metal', 'lithium_disilicate']
+    return c
+  }
+
+  it.each([
+    ['unconfirmed', () => aiReadCase('PENDING_REVIEW')],
+    ['confirmed', () => confirmedCase('AWAITING_DECISION')],
+    ['in Rx review', () => aiReadCase('RX_REVIEW')],
+  ] as const)(
+    'has no field or engine names anywhere on the card when %s',
+    (_, make) => {
+      const { container } = renderCard(make())
+      const options = [...container.querySelectorAll('option')].map(
+        (o) => o.textContent,
+      )
+      const text = [container.textContent, ...options].join(' ')
+      expect(text).not.toMatch(/_|\bfdi\b|material:|structured/)
+    },
+  )
+
+  it('names the material row and the confirm choices as a dentist reads them', () => {
+    renderCard(aiReadCase('PENDING_REVIEW'))
+    expect(
+      screen.getByText('Material', { selector: 'dt' }).nextElementSibling?.textContent,
+    ).toBe('lithium disilicate (e.max)AI')
+    expect(
+      screen.getAllByRole('option').map((o) => o.textContent),
+    ).toEqual(['Select…', 'lithium disilicate (e.max)', 'full-metal'])
+  })
+
+  it('names a confirmed material the same way in the row and the finding', () => {
     renderCard(confirmedCase('AWAITING_DECISION'))
-    const text = screen.getByRole('list').textContent ?? ''
-    expect(text).not.toMatch(/_|\bfdi\b|material:|structured/)
+    expect(
+      screen.getByText('Material', { selector: 'dt' }).nextElementSibling?.textContent,
+    ).toBe('lithium disilicate (e.max)Technician')
   })
 
   it('shows the material issue as resolved once a technician confirmed it', () => {

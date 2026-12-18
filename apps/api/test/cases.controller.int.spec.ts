@@ -494,6 +494,21 @@ describe('CasesController (integration)', () => {
     ]);
   });
 
+  it('GET /cases/:id names every material for the Rx card', async () => {
+    const id = await runningCase();
+    await storeRx(id, storylineRx());
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect((res.body as CaseDetail).rx?.materialNames).toEqual({
+      ZIRCONIA: 'zirconia',
+      LITHIUM_DISILICATE: 'lithium disilicate (e.max)',
+      PFM: 'PFM',
+      FULL_METAL: 'full-metal',
+      OTHER: 'another material',
+    });
+  });
+
   it('GET /cases/:id names the case material as a dentist reads it', async () => {
     const id = await runningCase();
     await prisma.case.update({

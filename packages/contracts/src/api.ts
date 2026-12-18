@@ -347,6 +347,13 @@ export interface components {
             /** @description Offset after the last character, in Unicode code points */
             end: number;
         };
+        MaterialNamesDto: {
+            ZIRCONIA: string;
+            LITHIUM_DISILICATE: string;
+            PFM: string;
+            FULL_METAL: string;
+            OTHER: string;
+        };
         CaseRxDto: {
             /** @description Free-text Rx notes as submitted */
             notes: string;
@@ -363,6 +370,8 @@ export interface components {
             merge: components["schemas"]["RxMergeDto"];
             /** @description Every term in the notes that names a material, in order, from the engine's material vocabulary */
             materialMentions: components["schemas"]["RxMaterialMentionDto"][];
+            /** @description Every material as a dentist reads it, e.g. LITHIUM_DISILICATE is "lithium disilicate (e.max)", for naming merged values and confirm choices */
+            materialNames: components["schemas"]["MaterialNamesDto"];
             /** @description Technician who confirmed the material, if one did */
             confirmedBy: string | null;
         };

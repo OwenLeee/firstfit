@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { issueText } from '../rx/issue-text.js';
 import {
   displayMaterial,
+  materialNames,
   mentionTooltip,
   toPrismaMaterial,
 } from '../rx/material.js';
@@ -153,6 +154,7 @@ export class CasesService {
               materialName: displayMaterial(toPrismaMaterial(m.material)),
               tooltip: mentionTooltip(m.text, m.material),
             })),
+            materialNames: materialNames(),
             confirmedBy: rx.confirmedBy,
           }
         : null,
