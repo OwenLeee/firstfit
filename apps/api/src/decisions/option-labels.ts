@@ -34,6 +34,11 @@ export function optionLabel(key: OptionKey): string {
   return LABELS[key];
 }
 
+/** Every option's fixed label, keyed by option. */
+export function optionLabels(): OptionLabels {
+  return { ...LABELS };
+}
+
 type Option = { key: OptionKey; label: string; consequence: string };
 
 /**

@@ -86,6 +86,18 @@ export class DecisionPolicyDto {
   approvedAt: string;
 }
 
+/** The fixed label a dentist sees on each option, from the engine. */
+export class OptionLabelsDto {
+  @ApiProperty({ type: String })
+  rescan: string;
+
+  @ApiProperty({ type: String })
+  proceed: string;
+
+  @ApiProperty({ type: String })
+  call_me: string;
+}
+
 /** The latest decision request of a case. */
 export class CaseDecisionDto {
   @ApiProperty({ type: String, format: 'uuid' })
@@ -111,6 +123,13 @@ export class CaseDecisionDto {
     description: 'The AI draft; null while drafting or when drafting failed',
   })
   aiDraft: AiDraftDto | null;
+
+  @ApiProperty({
+    type: OptionLabelsDto,
+    description:
+      'The fixed label of each option; the technician edits only the consequence',
+  })
+  optionLabels: OptionLabelsDto;
 
   @ApiProperty({ type: String, nullable: true })
   draftError: string | null;

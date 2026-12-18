@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { DEFAULT_THRESHOLD_MM } from '../config.js';
 import type { AiDraftDto, DecisionDraftDto } from '../decisions/dto.js';
-import { withOptionLabels } from '../decisions/option-labels.js';
+import { optionLabels, withOptionLabels } from '../decisions/option-labels.js';
 import type {
   Case,
   Decision,
@@ -198,6 +198,7 @@ export class CasesService {
                 }
               : null,
             aiDraft: aiDraftWithLabels(decision.aiDraft as AiDraftDto | null),
+            optionLabels: optionLabels(),
             draftError: decision.draftError,
             finalMessage: withOptionLabels(
               decision.finalMessage as DecisionDraftDto | null,

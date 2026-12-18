@@ -315,6 +315,11 @@ describe('Decisions (integration)', () => {
     );
     const detail = await http().get(`/cases/${id}`).expect(200);
     expect(detail.body.decision.finalMessage.options).toEqual(pinned);
+    expect(detail.body.decision.optionLabels).toEqual({
+      rescan: 'Rescan now',
+      proceed: 'Proceed as is',
+      call_me: 'Call me',
+    });
   });
 
   it('a draft stored with other labels reads and sends with the fixed labels', async () => {

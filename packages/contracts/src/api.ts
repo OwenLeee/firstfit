@@ -444,6 +444,11 @@ export interface components {
             source: components["schemas"]["DraftSource"];
             guardrail: components["schemas"]["GuardrailDto"];
         };
+        OptionLabelsDto: {
+            rescan: string;
+            proceed: string;
+            call_me: string;
+        };
         /** @enum {string} */
         DecisionChoice: "RESCAN" | "PROCEED" | "CALL_ME";
         /** @enum {string} */
@@ -457,6 +462,8 @@ export interface components {
             policy: components["schemas"]["DecisionPolicyDto"] | null;
             /** @description The AI draft; null while drafting or when drafting failed */
             aiDraft: components["schemas"]["AiDraftDto"] | null;
+            /** @description The fixed label of each option; the technician edits only the consequence */
+            optionLabels: components["schemas"]["OptionLabelsDto"];
             draftError: string | null;
             /** @description The message as sent to the dentist */
             finalMessage: components["schemas"]["DecisionDraftDto"] | null;

@@ -1328,6 +1328,25 @@
           "guardrail"
         ]
       },
+      "OptionLabelsDto": {
+        "type": "object",
+        "properties": {
+          "rescan": {
+            "type": "string"
+          },
+          "proceed": {
+            "type": "string"
+          },
+          "call_me": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rescan",
+          "proceed",
+          "call_me"
+        ]
+      },
       "DecisionChoice": {
         "type": "string",
         "enum": [
@@ -1384,6 +1403,14 @@
               }
             ]
           },
+          "optionLabels": {
+            "description": "The fixed label of each option; the technician edits only the consequence",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OptionLabelsDto"
+              }
+            ]
+          },
           "draftError": {
             "type": "string",
             "nullable": true
@@ -1435,6 +1462,7 @@
           "approvalMode",
           "policy",
           "aiDraft",
+          "optionLabels",
           "draftError",
           "finalMessage",
           "reviewedBy",
