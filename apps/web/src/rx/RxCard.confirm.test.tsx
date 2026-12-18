@@ -151,6 +151,26 @@ describe('RxCard findings', () => {
   })
 })
 
+const RX_REVIEW_PROMPT = 'Confirm the material to finish QC.'
+
+describe('RxCard in Rx review', () => {
+  it('asks once for the material, next to the confirm control', () => {
+    renderCard(conflictCase('RX_REVIEW'))
+    expect(screen.getAllByText(RX_REVIEW_PROMPT)).toHaveLength(1)
+    expect(
+      screen.getByRole('button', { name: 'Confirm material' }).parentElement,
+    ).toBe(screen.getByText(RX_REVIEW_PROMPT).parentElement)
+  })
+
+  it.each(['PENDING_REVIEW', 'AWAITING_DECISION', 'QC_PASSED'] as const)(
+    'does not ask in %s',
+    (status) => {
+      renderCard(conflictCase(status))
+      expect(screen.queryByText(RX_REVIEW_PROMPT)).toBeNull()
+    },
+  )
+})
+
 describe('RxCard material confirm while the case waits', () => {
   beforeEach(() => {
     net.posts = []

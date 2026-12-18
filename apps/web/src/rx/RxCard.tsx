@@ -169,6 +169,9 @@ function ConfirmMaterial({ c }: { c: RxCase }) {
   const asksFirst = c.status === 'PENDING_REVIEW' && draftEdited
   return (
     <div className="confirm-material">
+      {c.status === 'RX_REVIEW' && (
+        <p className="rx-prompt">Confirm the material to finish QC.</p>
+      )}
       <label>
         Material{' '}
         <select

@@ -299,6 +299,11 @@ code {
   color: #6b7180;
 }
 
+.rx-prompt {
+  margin: 0;
+  font-weight: 600;
+}
+
 .confirm-material,
 .actions {
   display: flex;
