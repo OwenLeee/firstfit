@@ -1,10 +1,13 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Case, CaseEvent, Prisma } from '../generated/prisma/client.js';
 import { CaseStatus } from '../generated/prisma/enums.js';
+import { LiveEvents } from '../events/live-events.service.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import { computeEventHash, GENESIS_HASH } from './case-hash.js';
 import { canTransition } from './case-state.js';
@@ -36,7 +39,11 @@ export class IllegalTransitionError extends ConflictException {
 /** The only writer of Case.status; every change is recorded in the hash-chained CaseEvent log. */
 @Injectable()
 export class CaseTransitionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  // Injected explicitly: scripts run under tsx, without decorator metadata.
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional() @Inject(LiveEvents) private readonly live?: LiveEvents,
+  ) {}
 
   async createCase(
     input: {
@@ -51,7 +58,7 @@ export class CaseTransitionsService {
     },
     apply?: (tx: TxClient, created: Case) => Promise<void>,
   ): Promise<Case> {
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const created = await tx.case.create({
         data: {
           status: CaseStatus.RECEIVED,
@@ -76,6 +83,12 @@ export class CaseTransitionsService {
       await apply?.(tx, created);
       return created;
     });
+    this.live?.publish({
+      type: 'case.updated',
+      caseId: created.id,
+      status: created.status,
+    });
+    return created;
   }
 
   /** Moves the case to a fixed target status. See transitionWith. */
@@ -111,7 +124,7 @@ export class CaseTransitionsService {
     actor: string,
     plan: (tx: TxClient, current: Case) => Promise<PlannedTransition | null>,
   ): Promise<CaseEvent | null> {
-    return this.prisma.$transaction(async (tx) => {
+    const done = await this.prisma.$transaction(async (tx) => {
       await this.lockCase(tx, caseId);
       const current = await tx.case.findUniqueOrThrow({
         where: { id: caseId },
@@ -135,8 +148,16 @@ export class CaseTransitionsService {
         data: { status: planned.to },
       });
       await planned.apply?.(tx);
-      return event;
+      return { event, to: planned.to };
     });
+    if (!done) return null;
+    // After commit, so a listener that refetches sees the new status.
+    this.live?.publish({
+      type: 'case.updated',
+      caseId,
+      status: done.to,
+    });
+    return done.event;
   }
 
   /**

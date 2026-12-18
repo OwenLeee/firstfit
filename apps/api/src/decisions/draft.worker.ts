@@ -2,11 +2,13 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import type { JobWithMetadata } from 'pg-boss';
 import { Prisma } from '../generated/prisma/client.js';
 import { DecisionStatus } from '../generated/prisma/enums.js';
+import { LiveEvents } from '../events/live-events.service.js';
 import { BossService } from '../jobs/boss.service.js';
 import { type DraftJobData, QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -33,6 +35,7 @@ export class DraftWorker implements OnApplicationBootstrap {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(EngineClient) private readonly engine: EngineClient,
     @Inject(BossService) private readonly boss: BossService,
+    @Optional() @Inject(LiveEvents) private readonly live?: LiveEvents,
   ) {}
 
   // After every onModuleInit, so BossService has started pg-boss and created the queues.
@@ -98,7 +101,7 @@ export class DraftWorker implements OnApplicationBootstrap {
       },
     });
     if (count === 0) return 'skipped';
-    this.publishDraftReady(d.caseId, decisionId);
+    await this.publishDraftReady(d.caseId);
     return 'drafted';
   }
 
@@ -122,12 +125,22 @@ export class DraftWorker implements OnApplicationBootstrap {
       where: { id: decisionId },
       select: { caseId: true },
     });
-    if (d) this.publishDraftReady(d.caseId, decisionId);
+    if (d) await this.publishDraftReady(d.caseId);
   }
 
-  /**
-   * Live-update hook: tells open lab pages that a decision's draft is ready.
-   * No-op until the live event stream exists.
-   */
-  private publishDraftReady(_caseId: string, _decisionId: string): void {}
+  /** Tells open lab pages that a decision's draft is ready. A failure here must not fail the job. */
+  private async publishDraftReady(caseId: string): Promise<void> {
+    if (!this.live) return;
+    try {
+      const c = await this.prisma.case.findUnique({
+        where: { id: caseId },
+        select: { status: true },
+      });
+      if (c) {
+        this.live.publish({ type: 'case.updated', caseId, status: c.status });
+      }
+    } catch (err) {
+      this.logger.warn(`live update for case ${caseId} failed: ${String(err)}`);
+    }
+  }
 }

@@ -1,12 +1,15 @@
 import {
   Injectable,
+  Inject,
   Logger,
+  Optional,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import type { JobWithMetadata } from 'pg-boss';
 import { Prisma } from '../generated/prisma/client.js';
 import { CaseStatus, RxExtractionStatus } from '../generated/prisma/enums.js';
 import { config } from '../config.js';
+import { LiveEvents } from '../events/live-events.service.js';
 import { BossService } from '../jobs/boss.service.js';
 import { QUEUES, type RxJobData } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -73,10 +76,11 @@ export class RxWorker implements OnApplicationBootstrap {
   private readonly logger = new Logger(RxWorker.name);
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly engine: EngineClient,
-    private readonly decider: QcDecider,
-    private readonly boss: BossService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(EngineClient) private readonly engine: EngineClient,
+    @Inject(QcDecider) private readonly decider: QcDecider,
+    @Inject(BossService) private readonly boss: BossService,
+    @Optional() @Inject(LiveEvents) private readonly live?: LiveEvents,
   ) {}
 
   // After every onModuleInit, so BossService has started pg-boss and created the queues.
@@ -168,6 +172,11 @@ export class RxWorker implements OnApplicationBootstrap {
           inputTokens: res.input_tokens,
           outputTokens: res.output_tokens,
         },
+      });
+      this.live?.publish({
+        type: 'case.updated',
+        caseId,
+        status: CaseStatus.QC_RUNNING,
       });
     } catch (err) {
       if (

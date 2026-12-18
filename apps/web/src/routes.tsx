@@ -1,16 +1,23 @@
 import { createBrowserRouter, Navigate } from 'react-router'
+import { LabLayout } from './LabLayout'
 import { CaseListPage } from './pages/CaseListPage'
 
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/lab/cases" replace /> },
-  { path: '/lab/cases', element: <CaseListPage /> },
   {
-    path: '/lab/cases/:id',
-    // three.js is only needed here, so the case list loads without it.
-    lazy: async () => ({
-      Component: (await import('./pages/CaseDetailPage')).CaseDetailPage,
-    }),
-    // Shown while that chunk loads on a direct visit.
-    hydrateFallbackElement: <p className="page muted">Loading…</p>,
+    // Only these routes open the live event stream; /d/:token must not.
+    element: <LabLayout />,
+    children: [
+    { path: '/lab/cases', element: <CaseListPage /> },
+    {
+      path: '/lab/cases/:id',
+      // three.js is only needed here, so the case list loads without it.
+      lazy: async () => ({
+        Component: (await import('./pages/CaseDetailPage')).CaseDetailPage,
+      }),
+      // Shown while that chunk loads on a direct visit.
+      hydrateFallbackElement: <p className="page muted">Loading…</p>,
+    },
+    ],
   },
 ])

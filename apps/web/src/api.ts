@@ -24,8 +24,6 @@ export function useCases() {
       if (!data) throw failed('Loading cases', response)
       return data
     },
-    // Polling until server-sent events replace it.
-    refetchInterval: 2000,
   })
 }
 
@@ -39,16 +37,8 @@ export function useCase(id: string) {
       if (!data) throw failed('Loading the case', response)
       return data
     },
-    // Poll only while a QC job is actually running. With qcError set nothing
-    // changes until the user retries (which invalidates this query). The
-    // re-signed mesh URLs in each response are kept stable by file id on the
-    // detail page, so polling does not reload the viewer.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    refetchInterval: (query) => {
-      const c = query.state.data
-      return c?.status === 'QC_RUNNING' && c.qcError === null ? 2000 : false
-    },
   })
 }
 

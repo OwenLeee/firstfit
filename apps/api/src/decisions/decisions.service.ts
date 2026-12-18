@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { canonicalJson } from '../cases/case-hash.js';
@@ -20,6 +21,7 @@ import {
   CaseStatus,
   DecisionStatus,
 } from '../generated/prisma/enums.js';
+import { LiveEvents } from '../events/live-events.service.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import { type DecisionDraft, EngineClient } from '../qc/engine.client.js';
 import { computeDecisionHash } from './decision-hash.js';
@@ -93,6 +95,7 @@ export class DecisionsService {
     @Inject(EngineClient) private readonly engine: EngineClient,
     @Inject(DecisionRouterService)
     private readonly router: DecisionRouterService,
+    @Optional() @Inject(LiveEvents) private readonly live?: LiveEvents,
   ) {}
 
   private async latestDecision(
@@ -282,6 +285,13 @@ export class DecisionsService {
     });
     if (count === 0) {
       throw new ConflictException('The case has no sent request to relink');
+    }
+    const c = await this.prisma.case.findUnique({
+      where: { id: caseId },
+      select: { status: true },
+    });
+    if (c) {
+      this.live?.publish({ type: 'case.updated', caseId, status: c.status });
     }
     return {
       dentistUrl: dentistUrl(token),
