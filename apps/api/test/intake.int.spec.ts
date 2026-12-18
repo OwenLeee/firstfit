@@ -1,0 +1,304 @@
+import { randomUUID } from 'node:crypto';
+import {
+  DeleteObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
+import {
+  CaseFileKind,
+  CaseStatus,
+  IntakeKind,
+} from '../src/generated/prisma/enums.js';
+import { config } from '../src/config.js';
+import { IntakeWorker } from '../src/intake/intake.worker.js';
+import { SCENARIOS } from '../src/intake/scenarios.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { DECISION_ROUTER } from '../src/qc/decision-router.js';
+import { QcWorker } from '../src/qc/qc.worker.js';
+import { Sweeper } from '../src/qc/sweeper.js';
+import {
+  REFERENCE_IDS,
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
+import { RxWorker } from '../src/rx/rx.worker.js';
+import { StorageService } from '../src/storage/storage.service.js';
+import { QcQueue } from '../src/qc/qc.queue.js';
+import { harness, putOnHold, ROI, type Harness } from './rx-fixtures.js';
+
+const s3 = config.s3;
+const client = new S3Client({
+  endpoint: s3.endpoint,
+  region: 'us-east-1',
+  forcePathStyle: true,
+  credentials: { accessKeyId: s3.accessKey, secretAccessKey: s3.secretKey },
+});
+
+describe('portal intake (integration)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let storage: StorageService;
+  let h: Harness;
+  let worker: IntakeWorker;
+  const keys: string[] = [];
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(QcWorker)
+      .useValue({})
+      .overrideProvider(RxWorker)
+      .useValue({})
+      .overrideProvider(IntakeWorker)
+      .useValue({})
+      .overrideProvider(Sweeper)
+      .useValue({})
+      .overrideProvider(DECISION_ROUTER)
+      .useValue({ route: vi.fn() })
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    await app.init();
+    prisma = app.get(PrismaService);
+    storage = app.get(StorageService, { strict: false });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
+    h = harness(prisma);
+    worker = makeWorker(storage);
+  });
+
+  afterEach(async () => {
+    const files = await prisma.caseFile.findMany({
+      select: { storageKey: true },
+    });
+    for (const k of [...keys.splice(0), ...files.map((f) => f.storageKey)]) {
+      await client.send(new DeleteObjectCommand({ Bucket: s3.bucket, Key: k }));
+    }
+  });
+
+  function makeWorker(st: Pick<StorageService, 'getObject' | 'copyObject'>) {
+    return new IntakeWorker(
+      prisma,
+      new CaseTransitionsService(prisma),
+      new QcQueue(prisma, new CaseTransitionsService(prisma), {
+        send: h.send,
+      } as never),
+      st as StorageService,
+      {} as never,
+    );
+  }
+
+  /** Uploads a small mesh set under a unique prefix and returns the prefix. */
+  async function uploadMeshes(tag: string): Promise<string> {
+    const prefix = `test-intake/${randomUUID()}/`;
+    const put = async (name: string, body: string) => {
+      keys.push(prefix + name);
+      await client.send(
+        new PutObjectCommand({
+          Bucket: s3.bucket,
+          Key: prefix + name,
+          Body: body,
+        }),
+      );
+    };
+    await put('prep.stl', `prep ${tag}`);
+    await put('opposing.stl', `opposing ${tag}`);
+    await put('case.json', JSON.stringify({ roi: ROI, toothFdi: 36 }));
+    return prefix;
+  }
+
+  async function submitNew(
+    meshPrefix: string,
+    scenario = SCENARIOS['fcz-auto'],
+  ) {
+    return prisma.intakeSubmission.create({
+      data: {
+        kind: IntakeKind.NEW,
+        scanSubmittedAt: new Date('2026-12-01T09:00:00Z'),
+        rawPayload: {
+          scenario: 'fcz-auto',
+          doctorId: scenario.doctorId,
+          meshPrefix,
+          rxStructured: scenario.rxStructured,
+          rxNotes: scenario.rxNotes,
+        },
+      },
+    });
+  }
+
+  const http = () => request(app.getHttpServer());
+
+  it('simulate creates a case with scanSubmittedAt and ingestedAt', async () => {
+    const res = await http()
+      .post('/intake/simulate')
+      .send({ scenario: 'rx-conflict' })
+      .expect(202);
+    const sub = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: res.body.submissionId },
+    });
+    expect(sub.kind).toBe(IntakeKind.NEW);
+    expect(sub.caseId).toBeNull();
+
+    // Process it against test meshes (the scenario's own prefix is seeded elsewhere).
+    const prefix = await uploadMeshes('a');
+    const payload = sub.rawPayload as Record<string, unknown>;
+    await prisma.intakeSubmission.update({
+      where: { id: sub.id },
+      data: { rawPayload: { ...payload, meshPrefix: prefix } },
+    });
+    expect(await worker.handle(sub.id)).toBe('processed');
+
+    const done = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    const c = await prisma.case.findUniqueOrThrow({
+      where: { id: done.caseId! },
+      include: { files: true },
+    });
+    expect(done.processedAt).not.toBeNull();
+    expect(c.status).toBe(CaseStatus.QC_RUNNING);
+    expect(c.doctorId).toBe(REFERENCE_IDS.doctorNovak);
+    expect(c.scanSubmittedAt).toEqual(sub.scanSubmittedAt);
+    expect(c.ingestedAt.getTime()).toBeGreaterThanOrEqual(
+      sub.receivedAt.getTime(),
+    );
+    expect(c.rxNotes).toBe('#36 zirc crown, shade A3');
+    expect(c.files.map((f) => f.kind).sort()).toEqual([
+      CaseFileKind.OPPOSING_ARCH,
+      CaseFileKind.PREP_ARCH,
+    ]);
+    expect(await prisma.qcRun.count({ where: { caseId: c.id } })).toBe(1);
+  });
+
+  it('lists the scenarios with the doctor names', async () => {
+    const res = await http().get('/intake/scenarios').expect(200);
+    expect(res.body).toEqual([
+      expect.objectContaining({ key: 'fcz-auto', doctorName: 'Dr. A. Lee' }),
+      expect.objectContaining({
+        key: 'rx-conflict',
+        doctorName: 'Dr. M. Novak',
+      }),
+    ]);
+  });
+
+  it('rejects an unknown scenario', async () => {
+    await http()
+      .post('/intake/simulate')
+      .send({ scenario: 'nope' })
+      .expect(400);
+  });
+
+  it('rescan of a non-ON_HOLD case is 409', async () => {
+    const sub = await submitNew(await uploadMeshes('a'));
+    await worker.handle(sub.id);
+    const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    const before = await prisma.intakeSubmission.count();
+    await http().post('/intake/simulate/rescan').send({ caseId }).expect(409);
+    expect(await prisma.intakeSubmission.count()).toBe(before);
+    await http()
+      .post('/intake/simulate/rescan')
+      .send({ caseId: randomUUID() })
+      .expect(404);
+  });
+
+  it('rescan attaches new files and starts run 2', async () => {
+    const sub = await submitNew(await uploadMeshes('v1'));
+    await worker.handle(sub.id);
+    const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    await h.transitions.transition(
+      caseId!,
+      CaseStatus.QC_FLAGGED,
+      'system',
+      {},
+    );
+    await putOnHold(h, caseId!);
+
+    const res = await http()
+      .post('/intake/simulate/rescan')
+      .send({ caseId })
+      .expect(202);
+    const rescan = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: res.body.submissionId },
+    });
+    expect(rescan.kind).toBe(IntakeKind.RESCAN);
+    expect(rescan.caseId).toBe(caseId);
+    await prisma.intakeSubmission.update({
+      where: { id: rescan.id },
+      data: { rawPayload: { meshPrefix: await uploadMeshes('v2') } },
+    });
+
+    expect(await worker.handle(rescan.id)).toBe('processed');
+    const c = await prisma.case.findUniqueOrThrow({ where: { id: caseId! } });
+    const runs = await prisma.qcRun.findMany({
+      where: { caseId: caseId! },
+      orderBy: { attempt: 'asc' },
+    });
+    const files = await prisma.caseFile.findMany({
+      where: { caseId: caseId! },
+    });
+    expect(c.status).toBe(CaseStatus.QC_RUNNING);
+    expect(runs.map((r) => r.attempt)).toEqual([1, 2]);
+    expect(files).toHaveLength(4);
+    const prep2 = files.find((f) =>
+      f.storageKey.startsWith(`cases/${caseId}/${rescan.id}/prep`),
+    );
+    expect(runs[1]!.prepFileId).toBe(prep2!.id);
+    expect(runs[0]!.prepFileId).not.toBe(prep2!.id);
+  });
+
+  it('processing a submission twice is skipped', async () => {
+    const sub = await submitNew(await uploadMeshes('a'));
+    expect(await worker.handle(sub.id)).toBe('processed');
+    expect(await worker.handle(sub.id)).toBe('skipped');
+    expect(await prisma.case.count()).toBe(1);
+    expect(await prisma.qcRun.count()).toBe(1);
+  });
+
+  it('retry after partial processing reuses the case', async () => {
+    const sub = await submitNew(await uploadMeshes('a'));
+    const failing = {
+      getObject: storage.getObject.bind(storage),
+      copyObject: vi.fn().mockRejectedValue(new Error('storage down')),
+    };
+    await expect(makeWorker(failing).handle(sub.id)).rejects.toThrow(
+      'storage down',
+    );
+    const mid = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    expect(mid.caseId).not.toBeNull();
+    expect(mid.processedAt).toBeNull();
+    expect(await prisma.case.count()).toBe(1);
+
+    expect(await worker.handle(sub.id)).toBe('processed');
+    // A third delivery after a crash between QC start and processedAt.
+    await prisma.intakeSubmission.update({
+      where: { id: sub.id },
+      data: { processedAt: null },
+    });
+    expect(await worker.handle(sub.id)).toBe('processed');
+
+    expect(await prisma.case.count()).toBe(1);
+    expect(await prisma.caseFile.count()).toBe(2);
+    expect(await prisma.qcRun.count()).toBe(1);
+    const c = await prisma.case.findUniqueOrThrow({
+      where: { id: mid.caseId! },
+    });
+    expect(c.status).toBe(CaseStatus.QC_RUNNING);
+  });
+});

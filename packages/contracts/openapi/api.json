@@ -128,6 +128,84 @@
           "cases"
         ]
       }
+    },
+    "/intake/scenarios": {
+      "get": {
+        "operationId": "IntakeController_scenarios",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScenarioDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "intake"
+        ]
+      }
+    },
+    "/intake/simulate": {
+      "post": {
+        "operationId": "IntakeController_simulate",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeAcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown scenario"
+          }
+        },
+        "tags": [
+          "intake"
+        ]
+      }
+    },
+    "/intake/simulate/rescan": {
+      "post": {
+        "operationId": "IntakeController_rescan",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeAcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "caseId is not a uuid"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The case is not ON_HOLD"
+          }
+        },
+        "tags": [
+          "intake"
+        ]
+      }
     }
   },
   "info": {
@@ -882,6 +960,41 @@
           "status",
           "material",
           "thresholdMm"
+        ]
+      },
+      "ScenarioDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "fcz-auto",
+              "rx-conflict"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "doctorName"
+        ]
+      },
+      "IntakeAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "submissionId"
         ]
       }
     }

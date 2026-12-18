@@ -1,0 +1,177 @@
+import { createHash } from 'node:crypto';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import type { Job } from 'pg-boss';
+import {
+  CaseTransitionsService,
+  type Roi,
+} from '../cases/case-transitions.service.js';
+import {
+  CaseFileKind,
+  CaseStatus,
+  IntakeKind,
+} from '../generated/prisma/enums.js';
+import { BossService } from '../jobs/boss.service.js';
+import { QUEUES, type IntakeJobData } from '../jobs/queues.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { QcQueue } from '../qc/qc.queue.js';
+import { StorageService } from '../storage/storage.service.js';
+import type { StructuredRx } from './scenarios.js';
+
+export type IntakeHandleResult = 'skipped' | 'processed';
+
+/** What the portal recorded for a submission (IntakeSubmission.rawPayload). */
+interface Payload {
+  meshPrefix: string;
+  doctorId?: string;
+  rxStructured?: StructuredRx;
+  rxNotes?: string;
+}
+
+/** Turns an intake submission into a case (or a rescan of one) and starts QC. */
+@Injectable()
+export class IntakeWorker implements OnApplicationBootstrap {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly transitions: CaseTransitionsService,
+    private readonly queue: QcQueue,
+    private readonly storage: StorageService,
+    private readonly boss: BossService,
+  ) {}
+
+  // After every onModuleInit, so BossService has started pg-boss and created the queues.
+  async onApplicationBootstrap(): Promise<void> {
+    await this.boss.boss.work(
+      QUEUES.intake,
+      async ([job]: Job<IntakeJobData>[]) => this.handle(job.data.submissionId),
+    );
+  }
+
+  /**
+   * Safe to run again after a failure at any point: the case is created in the
+   * same transaction that links it to the submission, the copies land on the
+   * same keys, file rows are inserted once, and QC is started only when a
+   * previous attempt has not already done it.
+   */
+  async handle(submissionId: string): Promise<IntakeHandleResult> {
+    const sub = await this.prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: submissionId },
+    });
+    if (sub.processedAt) return 'skipped';
+    const payload = sub.rawPayload as unknown as Payload;
+
+    let caseId = sub.caseId;
+    if (sub.kind === IntakeKind.NEW) {
+      caseId ??= await this.createCase(
+        submissionId,
+        sub.scanSubmittedAt,
+        payload,
+      );
+    }
+    if (!caseId) throw new Error(`Submission ${submissionId} has no case`);
+
+    const prepKey = await this.copyMesh(
+      payload.meshPrefix,
+      'prep.stl',
+      caseId,
+      submissionId,
+      CaseFileKind.PREP_ARCH,
+    );
+    await this.copyMesh(
+      payload.meshPrefix,
+      'opposing.stl',
+      caseId,
+      submissionId,
+      CaseFileKind.OPPOSING_ARCH,
+    );
+
+    if (await this.needsStart(sub.kind, caseId, prepKey)) {
+      await this.queue.start(caseId);
+    }
+    await this.prisma.intakeSubmission.update({
+      where: { id: submissionId },
+      data: { processedAt: new Date() },
+    });
+    return 'processed';
+  }
+
+  private async createCase(
+    submissionId: string,
+    scanSubmittedAt: Date,
+    payload: Payload,
+  ): Promise<string> {
+    const doctor = await this.prisma.doctor.findUniqueOrThrow({
+      where: { id: payload.doctorId },
+      select: { id: true, labId: true },
+    });
+    const meta = JSON.parse(
+      Buffer.from(
+        await this.storage.getObject(`${payload.meshPrefix}case.json`),
+      ).toString('utf8'),
+    ) as { roi: Roi; toothFdi: number };
+    const created = await this.transitions.createCase(
+      {
+        labId: doctor.labId,
+        doctorId: doctor.id,
+        toothFdi: meta.toothFdi,
+        roi: meta.roi,
+        rxStructured: { ...payload.rxStructured },
+        rxNotes: payload.rxNotes ?? '',
+        scanSubmittedAt,
+        actor: 'portal',
+      },
+      async (tx, c) => {
+        await tx.intakeSubmission.update({
+          where: { id: submissionId },
+          data: { caseId: c.id },
+        });
+      },
+    );
+    return created.id;
+  }
+
+  /** Copies one mesh to this submission's own key and records it once. */
+  private async copyMesh(
+    prefix: string,
+    name: string,
+    caseId: string,
+    submissionId: string,
+    kind: CaseFileKind,
+  ): Promise<string> {
+    const from = `${prefix}${name}`;
+    const to = `cases/${caseId}/${submissionId}/${name}`;
+    const sha256 = createHash('sha256')
+      .update(await this.storage.getObject(from))
+      .digest('hex');
+    await this.storage.copyObject(from, to);
+    await this.prisma.caseFile.createMany({
+      data: [{ caseId, kind, storageKey: to, sha256 }],
+      skipDuplicates: true,
+    });
+    return to;
+  }
+
+  private async needsStart(
+    kind: IntakeKind,
+    caseId: string,
+    prepKey: string,
+  ): Promise<boolean> {
+    const c = await this.prisma.case.findUniqueOrThrow({
+      where: { id: caseId },
+      select: { status: true },
+    });
+    if (kind === IntakeKind.NEW) return c.status === CaseStatus.RECEIVED;
+    if (c.status !== CaseStatus.QC_RUNNING) return true;
+    const [run, file] = await Promise.all([
+      this.prisma.qcRun.findFirst({
+        where: { caseId },
+        orderBy: { attempt: 'desc' },
+        select: { prepFileId: true },
+      }),
+      this.prisma.caseFile.findUnique({
+        where: { caseId_storageKey: { caseId, storageKey: prepKey } },
+        select: { id: true },
+      }),
+    ]);
+    return run?.prepFileId !== file?.id;
+  }
+}

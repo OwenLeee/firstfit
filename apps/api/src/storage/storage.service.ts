@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -43,6 +44,25 @@ export class StorageService {
         Key: key,
         Body: body,
         ContentType: contentType,
+      }),
+    );
+  }
+
+  async getObject(key: string): Promise<Uint8Array> {
+    const res = await this.internal.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+    if (!res.Body) throw new Error(`Object ${key} has no body`);
+    return res.Body.transformToByteArray();
+  }
+
+  /** Copies within the bucket; the same destination key is simply overwritten. */
+  async copyObject(fromKey: string, toKey: string): Promise<void> {
+    await this.internal.send(
+      new CopyObjectCommand({
+        Bucket: this.bucket,
+        Key: toKey,
+        CopySource: `${this.bucket}/${encodeURI(fromKey)}`,
       }),
     );
   }
