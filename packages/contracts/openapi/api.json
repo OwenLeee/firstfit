@@ -694,6 +694,21 @@
         ],
         "description": "How the latest decision request was approved; null if none"
       },
+      "ThresholdRangeDto": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ]
+      },
       "CaseSummaryDto": {
         "type": "object",
         "properties": {
@@ -752,6 +767,16 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "thresholdRangeMm": {
+            "nullable": true,
+            "description": "While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThresholdRangeDto"
+              }
+            ]
           }
         },
         "required": [
@@ -765,22 +790,8 @@
           "qcError",
           "approvalMode",
           "createdAt",
-          "updatedAt"
-        ]
-      },
-      "ThresholdRangeDto": {
-        "type": "object",
-        "properties": {
-          "min": {
-            "type": "number"
-          },
-          "max": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "min",
-          "max"
+          "updatedAt",
+          "thresholdRangeMm"
         ]
       },
       "Material": {

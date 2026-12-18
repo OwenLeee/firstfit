@@ -589,6 +589,19 @@ describe('CasesController (integration)', () => {
     expect(await rangeOf(withoutRx)).toEqual({ min: 1.0, max: 2.0 });
   });
 
+  it('GET /cases gives the same threshold range as the case detail', async () => {
+    const unresolved = await unresolvedCase(conflictRx());
+    const set = await runningCase();
+
+    const list = (await http().get('/cases').expect(200)).body as CaseDetail[];
+    const rangeIn = (id: string) =>
+      list.find((c) => c.id === id)?.thresholdRangeMm;
+
+    expect(rangeIn(unresolved)).toEqual({ min: 1.0, max: 1.5 });
+    expect(rangeIn(unresolved)).toEqual(await rangeOf(unresolved));
+    expect(rangeIn(set)).toBeNull();
+  });
+
   it('GET /cases/:id has no threshold range once the material is known', async () => {
     const set = await runningCase();
     const resolved = await unresolvedCase(storylineRx());
@@ -740,6 +753,7 @@ describe('CasesController (integration)', () => {
       approvalMode: null,
       createdAt: fresh.createdAt.toISOString(),
       updatedAt: fresh.updatedAt.toISOString(),
+      thresholdRangeMm: null,
     });
   });
 

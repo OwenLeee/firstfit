@@ -257,6 +257,10 @@ export interface components {
          * @enum {string}
          */
         ApprovalMode: "AUTO_POLICY" | "TECHNICIAN";
+        ThresholdRangeDto: {
+            min: number;
+            max: number;
+        };
         CaseSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -277,10 +281,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
-        };
-        ThresholdRangeDto: {
-            min: number;
-            max: number;
+            /** @description While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise */
+            thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
         };
         /** @enum {string} */
         Material: "ZIRCONIA" | "LITHIUM_DISILICATE" | "PFM" | "FULL_METAL" | "OTHER";

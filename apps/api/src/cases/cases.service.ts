@@ -62,7 +62,13 @@ const doctorName = { doctor: { select: { displayName: true } } } as const;
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 
-function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
+type ThresholdRange = CaseSummaryDto['thresholdRangeMm'];
+
+function toSummary(
+  c: CaseWithDoctor,
+  run: LatestRun,
+  thresholdRangeMm: ThresholdRange,
+): CaseSummaryDto {
   return {
     id: c.id,
     status: c.status,
@@ -75,7 +81,31 @@ function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
     approvalMode: c.decisions[0]?.approvalMode ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
+    thresholdRangeMm,
   };
+}
+
+/** Each lab's threshold (mm) per material. */
+type LabThresholds = Map<
+  string,
+  Partial<Record<Case['material'] & string, number>>
+>;
+
+/**
+ * While the material is unresolved and QC has applied no threshold, the range
+ * of thresholds the candidate materials (or every material) could still take.
+ */
+function unresolvedThresholdRange(
+  c: Pick<Case, 'labId' | 'material' | 'thresholdMm'>,
+  merge: RxExtractResponse['merge'] | null,
+  thresholds: LabThresholds,
+): ThresholdRange {
+  if (c.thresholdMm !== null) return null;
+  if (c.material !== null || merge?.resolved_material) return null;
+  return thresholdRange(
+    (merge?.candidate_materials ?? []).map(toPrismaMaterial),
+    thresholds.get(c.labId) ?? {},
+  );
 }
 
 /**
@@ -138,9 +168,21 @@ export class CasesService {
         ...doctorName,
         decisions: { ...latestDecision, select: { approvalMode: true } },
         qcRuns: { ...latestRun, select: { minClearanceMm: true } },
+        rxExtraction: { select: { response: true } },
       },
     });
-    return cases.map((c) => toSummary(c, c.qcRuns[0]));
+    const thresholds = await this.labThresholds();
+    return cases.map((c) =>
+      toSummary(
+        c,
+        c.qcRuns[0],
+        unresolvedThresholdRange(
+          c,
+          c.rxExtraction ? mergeOf(c.rxExtraction) : null,
+          thresholds,
+        ),
+      ),
+    );
   }
 
   async get(id: string): Promise<CaseDetailDto> {
@@ -171,11 +213,12 @@ export class CasesService {
           where: { id: decision.policyId },
         })
       : null;
-    return Object.assign(toSummary(c, run), {
-      thresholdRangeMm: await this.unresolvedThresholdRange(
-        c,
-        rx ? mergeOf(rx) : null,
-      ),
+    const range = unresolvedThresholdRange(
+      c,
+      rx ? mergeOf(rx) : null,
+      await this.labThresholds(c.labId),
+    );
+    return Object.assign(toSummary(c, run, range), {
       material: c.material,
       materialName: c.material ? materialLabel(c.material) : null,
       materialSource: c.materialSource,
@@ -279,19 +322,16 @@ export class CasesService {
    * threshold (Rx review, or QC still running for such a case), the range of
    * the lab's thresholds it could still be measured against; null otherwise.
    */
-  private async unresolvedThresholdRange(
-    c: Pick<Case, 'labId' | 'material' | 'thresholdMm'>,
-    merge: RxExtractResponse['merge'] | null,
-  ): Promise<{ min: number; max: number } | null> {
-    if (c.thresholdMm !== null) return null;
-    if (c.material !== null || merge?.resolved_material) return null;
+  /** Lab thresholds per material, for one lab or every lab. */
+  private async labThresholds(labId?: string): Promise<LabThresholds> {
     const rows = await this.prisma.labThreshold.findMany({
-      where: { labId: c.labId },
+      where: labId ? { labId } : {},
     });
-    return thresholdRange(
-      (merge?.candidate_materials ?? []).map(toPrismaMaterial),
-      Object.fromEntries(rows.map((r) => [r.material, r.minOcclusalMm])),
-    );
+    const out: LabThresholds = new Map();
+    for (const r of rows) {
+      out.set(r.labId, { ...out.get(r.labId), [r.material]: r.minOcclusalMm });
+    }
+    return out;
   }
 
   /** Re-enqueues QC for a case whose job failed for good (qcError set). */

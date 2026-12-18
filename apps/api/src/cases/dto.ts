@@ -25,6 +25,15 @@ export const point3: ApiPropertyOptions = {
   description: 'x, y, z in millimetres, in the prep mesh frame',
 };
 
+/** The lowest and highest threshold (mm) a material could still take. */
+export class ThresholdRangeDto {
+  @ApiProperty({ type: Number })
+  min: number;
+
+  @ApiProperty({ type: Number })
+  max: number;
+}
+
 export class CaseSummaryDto {
   @ApiProperty({ type: String, format: 'uuid' })
   id: string;
@@ -75,6 +84,14 @@ export class CaseSummaryDto {
 
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
+
+  @ApiProperty({
+    type: ThresholdRangeDto,
+    nullable: true,
+    description:
+      "While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise",
+  })
+  thresholdRangeMm: ThresholdRangeDto | null;
 }
 
 export class RxFindingDetailDto {
@@ -517,24 +534,7 @@ export class RxConfirmResultDto {
   thresholdMm: number | null;
 }
 
-/** The lowest and highest threshold (mm) a material could still take. */
-export class ThresholdRangeDto {
-  @ApiProperty({ type: Number })
-  min: number;
-
-  @ApiProperty({ type: Number })
-  max: number;
-}
-
 export class CaseDetailDto extends CaseSummaryDto {
-  @ApiProperty({
-    type: ThresholdRangeDto,
-    nullable: true,
-    description:
-      "While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise",
-  })
-  thresholdRangeMm: ThresholdRangeDto | null;
-
   @ApiProperty({ enum: Material, enumName: 'Material', nullable: true })
   material: Material | null;
 
