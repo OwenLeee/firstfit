@@ -178,10 +178,16 @@ export function useRedraft(caseId: string) {
 export function useDentistLink(caseId: string) {
   return useMutation({
     mutationFn: async () => {
-      const { data, response } = await api.POST(
+      const { data, error, response } = await api.POST(
         '/cases/{id}/decision-request/link',
         { params: { path: { id: caseId } } },
       )
+      // A 409 carries a plain reason (no request out, or its link expired).
+      if (response.status === 409) {
+        throw new Error(
+          linkMessage(error, 'There is no dentist request to issue a link for.'),
+        )
+      }
       if (!data) throw failed('Creating the dentist link', response)
       return data
     },

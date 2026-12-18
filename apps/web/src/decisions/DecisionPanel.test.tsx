@@ -3,9 +3,21 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CaseDecision, CaseDetail } from '../api'
 
-const net = vi.hoisted(() => ({ posts: [] as string[] }))
+const net = vi.hoisted(() => ({
+  posts: [] as string[],
+  // A one-off reply for the next request, e.g. an API refusal.
+  next: null as { status: number; body: object } | null,
+}))
 globalThis.fetch = (async (input: Request) => {
   net.posts.push(`${input.method} ${new URL(input.url).pathname}`)
+  const next = net.next
+  net.next = null
+  if (next) {
+    return new Response(JSON.stringify(next.body), {
+      status: next.status,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
   return new Response(
     JSON.stringify({
       dentistUrl: 'https://lab.test/d/new-token',
@@ -57,6 +69,7 @@ describe('DecisionPanel dentist link', () => {
   const writeText = vi.fn(async () => {})
   beforeEach(() => {
     net.posts = []
+    net.next = null
     writeText.mockClear()
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText },
@@ -88,6 +101,24 @@ describe('DecisionPanel dentist link', () => {
       expect(writeText).toHaveBeenCalledWith('https://lab.test/d/new-token'),
     )
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()
+  })
+
+  it('shows why the API refused a new link, in plain words', async () => {
+    net.next = {
+      status: 409,
+      body: {
+        statusCode: 409,
+        message: 'The dentist link has already expired',
+        error: 'Conflict',
+      },
+    }
+    renderPanel(caseWith({}))
+    fireEvent.click(screen.getByRole('button', { name: 'Issue new dentist link' }))
+    expect(
+      await screen.findByText('The dentist link has already expired'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/Creating the dentist link failed/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open link' })).toBeNull()
   })
 })
 
