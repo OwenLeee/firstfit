@@ -30,8 +30,9 @@ export type PlannedTransition = {
 export type TransitionOptions = {
   /**
    * Lets the plan record a same-status event for a technician's Rx confirm
-   * (payload `kind: "rx_confirmed"`) while the case waits: PENDING_REVIEW,
-   * AWAITING_DECISION, ON_HOLD, or QC_PASSED with the guarantee PENDING_RX.
+   * (payload `kind: "rx_confirmed"`) while the case waits or once the
+   * dentist has answered: PENDING_REVIEW, AWAITING_DECISION, ON_HOLD,
+   * READY_FOR_DESIGN, FOLLOW_UP, or QC_PASSED with the guarantee PENDING_RX.
    * The status is left as it is. Every other same-status move is still
    * rejected.
    */
@@ -44,6 +45,8 @@ const RX_CONFIRM_IN_PLACE = new Set<CaseStatus>([
   CaseStatus.PENDING_REVIEW,
   CaseStatus.AWAITING_DECISION,
   CaseStatus.ON_HOLD,
+  CaseStatus.READY_FOR_DESIGN,
+  CaseStatus.FOLLOW_UP,
 ]);
 
 /** Whether `planned` is an Rx confirm the case records in place. */

@@ -535,6 +535,104 @@ describe('Rx confirm while the case waits (integration)', () => {
     },
   );
 
+  describe.each([
+    [CaseStatus.READY_FOR_DESIGN, 'PROCEED'],
+    [CaseStatus.FOLLOW_UP, 'CALL_ME'],
+  ] as const)('in %s (the dentist chose %s)', (status, choice) => {
+    /** Sent with the material still in question, then the dentist's choice. */
+    async function decided() {
+      const c = await awaiting();
+      const link = await http()
+        .post(`/cases/${c.id}/decision-request/link`)
+        .expect(200);
+      const token = (link.body.dentistUrl as string).split('/d/')[1]!;
+      await http()
+        .post(`/d/${token}/decision`)
+        .send({ choice, decidedBy: 'DENTIST' })
+        .expect(200);
+      expect((await load(c.id)).status).toBe(status);
+      send.mockClear();
+      return c;
+    }
+
+    it('records the confirm only: the decision, threshold and finding stay as they were', async () => {
+      const { id, qcRunId } = await decided();
+      const before = await load(id);
+      const findings = await prisma.qcFinding.findMany({ where: { qcRunId } });
+
+      const res = await confirm(id, Material.LITHIUM_DISILICATE).expect(200);
+
+      expect(res.body).toEqual({
+        status,
+        material: Material.LITHIUM_DISILICATE,
+        thresholdMm: before.thresholdMm,
+      });
+      const after = await load(id);
+      expectUnmoved(before, after);
+      expect(after.events.at(-1)!.payload).toEqual({
+        kind: 'rx_confirmed',
+        fields: { material: Material.LITHIUM_DISILICATE },
+        material: Material.LITHIUM_DISILICATE,
+      });
+      // The decision row, with the message the dentist has, byte for byte.
+      expect(JSON.stringify(after.decisions)).toBe(
+        JSON.stringify(before.decisions),
+      );
+      expect(after).toMatchObject({
+        material: Material.LITHIUM_DISILICATE,
+        materialSource: FieldSource.TECHNICIAN,
+        thresholdMm: before.thresholdMm,
+        guaranteeStatus: before.guaranteeStatus,
+        guaranteeExcludedFindingId: before.guaranteeExcludedFindingId,
+        rxExtraction: { confirmedBy: 'J. Park' },
+      });
+      expect(await prisma.qcFinding.findMany({ where: { qcRunId } })).toEqual(
+        findings,
+      );
+      expect(send).not.toHaveBeenCalled();
+      expect(engine.draftMessage).not.toHaveBeenCalled();
+
+      const detail = (await http().get(`/cases/${id}`).expect(200)).body;
+      expect(detail.status).toBe(status);
+      expect(detail.rx.confirmFields).toEqual([]);
+      expect(
+        detail.rx.merge.issues.map((i: { settled: boolean }) => i.settled),
+      ).toEqual([true]);
+    });
+
+    it('keeps the guarantee as the dentist left it', async () => {
+      const { id } = await decided();
+      const before = await load(id);
+      if (status === CaseStatus.READY_FOR_DESIGN) {
+        expect(before.guaranteeStatus).toBe(GuaranteeStatus.EXCLUDED);
+      }
+
+      await confirm(id, Material.LITHIUM_DISILICATE).expect(200);
+
+      expect((await load(id)).guaranteeStatus).toBe(before.guaranteeStatus);
+    });
+
+    it('a second confirm is 409 and appends nothing', async () => {
+      const { id } = await decided();
+      await confirm(id, Material.LITHIUM_DISILICATE).expect(200);
+      const before = await load(id);
+
+      const res = await confirm(id, Material.ZIRCONIA).expect(409);
+
+      expect(res.body.message).toBe('The prescription is already confirmed.');
+      expect(await load(id)).toEqual(before);
+    });
+
+    it('a material outside the Rx values is 400 and changes nothing', async () => {
+      const { id } = await decided();
+      const before = await load(id);
+
+      await confirm(id, 'unobtainium').expect(400);
+
+      expect(await load(id)).toEqual(before);
+    });
+  });
+
   it('publishes the live update after the confirm has committed', async () => {
     const { id } = await awaiting();
     const seen: Promise<unknown>[] = [];
@@ -588,8 +686,12 @@ describe('Rx confirm while the case waits (integration)', () => {
       "This case is QC flagged, so its prescription can't be confirmed now.",
     ],
     [
-      CaseStatus.READY_FOR_DESIGN,
-      "This case is ready for design, so its prescription can't be confirmed now.",
+      CaseStatus.SHIPPED,
+      "This case is shipped, so its prescription can't be confirmed now.",
+    ],
+    [
+      CaseStatus.REMAKE_REVIEW,
+      "This case is remake review, so its prescription can't be confirmed now.",
     ],
   ])('%s is 409 with a plain reason', async (status, reason) => {
     const { id, qcRunId } = await startedCase(prisma, h, {

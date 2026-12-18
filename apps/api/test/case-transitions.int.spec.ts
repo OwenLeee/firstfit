@@ -386,6 +386,8 @@ describe('CaseTransitionsService (integration)', () => {
       CaseStatus.PENDING_REVIEW,
       CaseStatus.AWAITING_DECISION,
       CaseStatus.ON_HOLD,
+      CaseStatus.READY_FOR_DESIGN,
+      CaseStatus.FOLLOW_UP,
     ])('records %s -> itself and changes nothing else', async (status) => {
       const before = await caseIn(status);
 
@@ -415,6 +417,8 @@ describe('CaseTransitionsService (integration)', () => {
       CaseStatus.PENDING_REVIEW,
       CaseStatus.AWAITING_DECISION,
       CaseStatus.ON_HOLD,
+      CaseStatus.READY_FOR_DESIGN,
+      CaseStatus.FOLLOW_UP,
     ])('rejects %s -> itself without the option', async (status) => {
       const c = await caseIn(status);
 
@@ -444,8 +448,8 @@ describe('CaseTransitionsService (integration)', () => {
       CaseStatus.RX_REVIEW,
       CaseStatus.QC_RUNNING,
       CaseStatus.QC_FLAGGED,
-      CaseStatus.FOLLOW_UP,
-      CaseStatus.READY_FOR_DESIGN,
+      CaseStatus.SHIPPED,
+      CaseStatus.REMAKE_REVIEW,
     ])('rejects %s -> itself even as an Rx confirm', async (status) => {
       const c = await caseIn(status);
 

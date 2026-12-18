@@ -323,16 +323,63 @@ describe('Rx confirm of every open field (integration)', () => {
       // The case moved on with the shade still in question.
       await prisma.case.update({
         where: { id: before.id },
-        data: { status: CaseStatus.READY_FOR_DESIGN },
+        data: { status: CaseStatus.SHIPPED },
       });
       const moved = await load(before.id);
 
       const res = await confirm(before.id, { shade: 'A2' }).expect(409);
 
       expect(res.body.message).toBe(
-        "This case is ready for design, so its prescription can't be confirmed now.",
+        "This case is shipped, so its prescription can't be confirmed now.",
       );
       expect(await load(before.id)).toEqual(moved);
+    });
+
+    it('once ready for design, the last open question settled makes it ELIGIBLE; the status stays', async () => {
+      const rx = lowToothRx();
+      rx.merge.issues.push({
+        type: 'rx_missing',
+        field: 'shade',
+        detail: 'shade not found',
+      });
+      const passed = await pendingRx(rx);
+      await confirm(passed.id, { toothFdi: 36 }).expect(200);
+      await h.transitions.transition(
+        passed.id,
+        CaseStatus.READY_FOR_DESIGN,
+        'system',
+        {},
+      );
+      const before = await load(passed.id);
+      expect(before.guaranteeStatus).toBe(GuaranteeStatus.PENDING_RX);
+
+      const res = await confirm(passed.id, { shade: 'A2' }).expect(200);
+
+      expect(res.body).toEqual({
+        status: CaseStatus.READY_FOR_DESIGN,
+        material: Material.ZIRCONIA,
+        thresholdMm: 1.0,
+      });
+      const after = await load(passed.id);
+      expect(after).toMatchObject({
+        status: CaseStatus.READY_FOR_DESIGN,
+        guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+        thresholdMm: before.thresholdMm,
+        qcDoneAt: before.qcDoneAt,
+        rxExtraction: { confirmedFields: { toothFdi: 36, shade: 'A2' } },
+      });
+      expect(after.events).toHaveLength(before.events.length + 1);
+      expect(after.events.at(-1)).toMatchObject({
+        fromStatus: CaseStatus.READY_FOR_DESIGN,
+        toStatus: CaseStatus.READY_FOR_DESIGN,
+      });
+      expect(after.events.at(-1)!.payload).toEqual({
+        kind: 'rx_confirmed',
+        fields: { shade: 'A2' },
+        guarantee: GuaranteeStatus.ELIGIBLE,
+      });
+      expect(verifyChain(after.events).valid).toBe(true);
+      expect(send).not.toHaveBeenCalled();
     });
 
     it('a confirm giving no field is 400 and changes nothing', async () => {
@@ -762,85 +809,136 @@ describe('Rx confirm of every open field (integration)', () => {
     });
   });
 
-  describe.each([CaseStatus.AWAITING_DECISION, CaseStatus.ON_HOLD])(
-    'in %s',
-    (status) => {
-      /** Flagged at 0.6 mm with `rx`'s issues, reviewed and sent, then `status`. */
-      async function waiting(rx: RxExtractResponse) {
-        const c = await decided(rx, 0.6);
-        await expect(router.route(c.id)).resolves.toBe('review');
-        const [d] = (await load(c.id)).decisions;
-        await expect(drafts.handle(d.id)).resolves.toBe('drafted');
-        await http()
-          .post(`/cases/${c.id}/decision-request/send`)
-          .send({
-            subject: DRAFT.subject,
-            body: DRAFT.body,
-            options: DRAFT.options,
-            reviewedBy: 'Dana',
-          })
-          .expect(200);
-        if (status === CaseStatus.ON_HOLD) {
-          await h.transitions.transition(
-            c.id,
-            CaseStatus.ON_HOLD,
-            'dentist',
-            {},
-          );
-        }
-        send.mockClear();
-        engine.draftMessage.mockClear();
-        return c;
+  describe.each([
+    CaseStatus.AWAITING_DECISION,
+    CaseStatus.ON_HOLD,
+    CaseStatus.READY_FOR_DESIGN,
+    CaseStatus.FOLLOW_UP,
+  ])('in %s', (status) => {
+    /** Flagged at 0.6 mm with `rx`'s issues, reviewed and sent, then `status`. */
+    async function waiting(rx: RxExtractResponse) {
+      const c = await decided(rx, 0.6);
+      await expect(router.route(c.id)).resolves.toBe('review');
+      const [d] = (await load(c.id)).decisions;
+      await expect(drafts.handle(d.id)).resolves.toBe('drafted');
+      await http()
+        .post(`/cases/${c.id}/decision-request/send`)
+        .send({
+          subject: DRAFT.subject,
+          body: DRAFT.body,
+          options: DRAFT.options,
+          reviewedBy: 'Dana',
+        })
+        .expect(200);
+      if (status !== CaseStatus.AWAITING_DECISION) {
+        await h.transitions.transition(c.id, status, 'dentist', {});
       }
+      send.mockClear();
+      engine.draftMessage.mockClear();
+      return c;
+    }
 
-      it.each([
-        ['tooth', lowToothRx, { toothFdi: 36 }],
-        ['shade', noShadeRx, { shade: 'A2' }],
-      ] as const)(
-        'records a %s-only confirm only: no job, the decision as it was',
-        async (_, rx, fields) => {
-          const { id, qcRunId } = await waiting(rx());
-          const before = await load(id);
-          expect(before.status).toBe(status);
-          const findings = await prisma.qcFinding.findMany({
-            where: { qcRunId },
-          });
+    /** Shade and tooth both in question. */
+    const toothAndShadeRx = () => {
+      const rx = lowToothRx();
+      rx.merge.issues.push({
+        type: 'rx_missing',
+        field: 'shade',
+        detail: 'shade not found',
+      });
+      return rx;
+    };
 
-          const res = await confirm(id, fields).expect(200);
+    it('settles one field at a time, then refuses a third confirm', async () => {
+      const { id } = await waiting(toothAndShadeRx());
 
-          expect(res.body).toEqual({
-            status,
-            material: Material.ZIRCONIA,
-            thresholdMm: before.thresholdMm,
-          });
-          const after = await load(id);
-          expect(after).toMatchObject({
-            status,
-            material: before.material,
-            materialSource: before.materialSource,
-            thresholdMm: before.thresholdMm,
-            notifiedAt: before.notifiedAt,
-            rxExtraction: { confirmedBy: 'J. Park', confirmedFields: fields },
-          });
-          expect(after.events).toHaveLength(before.events.length + 1);
-          expect(after.events.at(-1)).toMatchObject({
-            fromStatus: status,
-            toStatus: status,
-            payload: { kind: 'rx_confirmed', fields },
-          });
-          expect(after.events.at(-1)!.payload).toEqual({
-            kind: 'rx_confirmed',
-            fields,
-          });
-          expect(verifyChain(after.events).valid).toBe(true);
-          expect(after.decisions).toEqual(before.decisions);
-          expect(
-            await prisma.qcFinding.findMany({ where: { qcRunId } }),
-          ).toEqual(findings);
-          expect(send).not.toHaveBeenCalled();
-          expect(engine.draftMessage).not.toHaveBeenCalled();
-        },
+      await confirm(id, { toothFdi: 36 }).expect(200);
+      expect((await detail(id)).rx!.confirmFields).toEqual(['shade']);
+      await confirm(id, { shade: 'A2' }).expect(200);
+
+      const after = await load(id);
+      expect(after.status).toBe(status);
+      expect(after.rxExtraction?.confirmedFields).toEqual({
+        toothFdi: 36,
+        shade: 'A2',
+      });
+      expect((await detail(id)).rx!.confirmFields).toEqual([]);
+      expect(verifyChain(after.events).valid).toBe(true);
+      const res = await confirm(id, { shade: 'A3' }).expect(409);
+      expect(res.body.message).toBe(ALREADY_CONFIRMED);
+    });
+
+    it('a tooth other than the scanned tooth is 400 and changes nothing', async () => {
+      const { id } = await waiting(otherToothRx());
+      const before = await load(id);
+
+      const res = await confirm(id, { toothFdi: 46 }).expect(400);
+
+      expect(res.body.message).toBe(
+        "The scan is of tooth 36, so the prescription can't be confirmed for tooth 46. Check the tooth with the dentist.",
       );
-    },
-  );
+      expect(await load(id)).toEqual(before);
+    });
+
+    it('a field with no open question is 400 and changes nothing', async () => {
+      const { id } = await waiting(noShadeRx());
+      const before = await load(id);
+
+      const res = await confirm(id, { toothFdi: 36 }).expect(400);
+
+      expect(res.body.message).toBe(
+        "The prescription has no open question about the tooth, so the confirm can't give one.",
+      );
+      expect(await load(id)).toEqual(before);
+    });
+
+    it.each([
+      ['tooth', lowToothRx, { toothFdi: 36 }],
+      ['shade', noShadeRx, { shade: 'A2' }],
+    ] as const)(
+      'records a %s-only confirm only: no job, the decision as it was',
+      async (_, rx, fields) => {
+        const { id, qcRunId } = await waiting(rx());
+        const before = await load(id);
+        expect(before.status).toBe(status);
+        const findings = await prisma.qcFinding.findMany({
+          where: { qcRunId },
+        });
+
+        const res = await confirm(id, fields).expect(200);
+
+        expect(res.body).toEqual({
+          status,
+          material: Material.ZIRCONIA,
+          thresholdMm: before.thresholdMm,
+        });
+        const after = await load(id);
+        expect(after).toMatchObject({
+          status,
+          material: before.material,
+          materialSource: before.materialSource,
+          thresholdMm: before.thresholdMm,
+          notifiedAt: before.notifiedAt,
+          rxExtraction: { confirmedBy: 'J. Park', confirmedFields: fields },
+        });
+        expect(after.events).toHaveLength(before.events.length + 1);
+        expect(after.events.at(-1)).toMatchObject({
+          fromStatus: status,
+          toStatus: status,
+          payload: { kind: 'rx_confirmed', fields },
+        });
+        expect(after.events.at(-1)!.payload).toEqual({
+          kind: 'rx_confirmed',
+          fields,
+        });
+        expect(verifyChain(after.events).valid).toBe(true);
+        expect(after.decisions).toEqual(before.decisions);
+        expect(await prisma.qcFinding.findMany({ where: { qcRunId } })).toEqual(
+          findings,
+        );
+        expect(send).not.toHaveBeenCalled();
+        expect(engine.draftMessage).not.toHaveBeenCalled();
+      },
+    );
+  });
 });
