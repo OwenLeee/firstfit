@@ -287,7 +287,9 @@ export class QcDecider {
    *
    * Outside RX_REVIEW the status stays and the log gets a same-status event
    * with kind `rx_confirmed`. In the waiting statuses a confirm needs an open
-   * material issue. Any refusal is a 409 with a plain reason.
+   * material issue. Any refusal is a 409 with a plain reason; an already
+   * confirmed material or an Rx with no material question is named before
+   * the status.
    */
   async confirmMaterial(
     caseId: string,
@@ -306,12 +308,17 @@ export class QcDecider {
           c.guaranteeStatus === GuaranteeStatus.PENDING_RX;
         const waiting = WAITING.has(c.status);
         if (c.status !== CaseStatus.RX_REVIEW && !pendingRx && !waiting) {
+          // The material's state explains a refusal better than the status:
+          // the status is the reason only while a material question is open
+          // (or the Rx is not read yet).
           throw new ConflictException(
             rx?.confirmedBy != null ||
               (c.status === CaseStatus.QC_PASSED &&
                 c.materialSource === FieldSource.TECHNICIAN)
               ? ALREADY_CONFIRMED
-              : notConfirmableIn(c.status),
+              : rx !== null && !hasOpenMaterialIssue(rx, c.materialSource)
+                ? NOTHING_TO_CONFIRM
+                : notConfirmableIn(c.status),
           );
         }
         if (waiting && !hasOpenMaterialIssue(rx, c.materialSource)) {

@@ -22,6 +22,10 @@ import {
   resetCaseData,
   seedReferenceData,
 } from '../src/reference/reference-data.js';
+import {
+  ALREADY_CONFIRMED,
+  NOTHING_TO_CONFIRM,
+} from '../src/rx/confirm-reasons.js';
 import { RxWorker } from '../src/rx/rx.worker.js';
 import {
   clearanceResponse,
@@ -31,6 +35,7 @@ import {
   type Harness,
   resultEvents,
   startedCase,
+  storylineRx,
 } from './rx-fixtures.js';
 
 // The HTTP layer runs on the real AppModule against the test database. The job
@@ -293,8 +298,9 @@ describe('RxController (integration)', () => {
       await confirm(before.id, Material.ZIRCONIA).expect(200);
       const log = await eventsOf(before.id);
 
-      await confirm(before.id, Material.FULL_METAL).expect(409);
+      const res = await confirm(before.id, Material.FULL_METAL).expect(409);
 
+      expect(res.body.message).toBe(ALREADY_CONFIRMED);
       expect(await eventsOf(before.id)).toEqual(log);
       expect((await load(before.id)).material).toBe(Material.ZIRCONIA);
     });
@@ -311,8 +317,10 @@ describe('RxController (integration)', () => {
       });
       const log = await eventsOf(c.id);
 
-      await confirm(c.id, Material.ZIRCONIA).expect(409);
+      const res = await confirm(c.id, Material.ZIRCONIA).expect(409);
 
+      // Only the shade is missing: no question about the material.
+      expect(res.body.message).toBe(NOTHING_TO_CONFIRM);
       expect(await eventsOf(c.id)).toEqual(log);
       expect((await load(c.id)).rxExtraction?.confirmedBy).toBeNull();
     });
@@ -335,6 +343,55 @@ describe('RxController (integration)', () => {
         thresholdMm: 1.0,
         rxExtraction: { confirmedBy: null },
       });
+    });
+  });
+
+  describe('refusal reasons', () => {
+    it('a passed case with no material question is NOTHING_TO_CONFIRM', async () => {
+      const c = await startedCase(prisma, h);
+      h.rxExtract.mockResolvedValue(storylineRx());
+      h.clearance.mockResolvedValue(clearanceResponse(1.2));
+      await h.rxWorker.handle(c.id);
+      await h.qcWorker.handle(c.id, c.qcRunId);
+      const before = await load(c.id);
+      expect(before).toMatchObject({
+        status: CaseStatus.QC_PASSED,
+        guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+      });
+
+      const res = await confirm(c.id, Material.ZIRCONIA).expect(409);
+
+      expect(res.body.message).toBe(NOTHING_TO_CONFIRM);
+      expect(await load(c.id)).toEqual(before);
+    });
+
+    it('a passed case confirmed in RX_REVIEW is ALREADY_CONFIRMED', async () => {
+      const { id } = await decidedConflict(1.2);
+      await confirm(id, Material.ZIRCONIA).expect(200);
+      expect((await load(id)).status).toBe(CaseStatus.QC_PASSED);
+
+      const res = await confirm(id, Material.ZIRCONIA).expect(409);
+
+      expect(res.body.message).toBe(ALREADY_CONFIRMED);
+    });
+
+    it('an open material question in QC_RUNNING gets the status reason', async () => {
+      const c = await startedCase(prisma, h, {
+        rxStructured: { material: 'zirconia' },
+        rxNotes: '#36 emax crown, A2',
+      });
+      h.rxExtract.mockResolvedValue(conflictRx());
+      await h.rxWorker.handle(c.id);
+      const before = await load(c.id);
+      expect(before.status).toBe(CaseStatus.QC_RUNNING);
+      expect(before.rxExtraction).not.toBeNull();
+
+      const res = await confirm(c.id, Material.ZIRCONIA).expect(409);
+
+      expect(res.body.message).toBe(
+        "This case is QC running, so its material can't be confirmed now.",
+      );
+      expect(await load(c.id)).toEqual(before);
     });
   });
 
