@@ -1,10 +1,20 @@
 """Evidence-span validation of LLM output against the original notes."""
 
+from typing import Literal
+
+from pydantic import BaseModel
+
 from engine.rx.schema import RxLlmOutput
 
-VALID_FDI = frozenset(
-    str(q * 10 + n) for q in (1, 2, 3, 4) for n in range(1, 9)
-)
+# Every permanent tooth in FDI notation, quadrant by quadrant: 11-18, 21-28, 31-38, 41-48.
+FDI_TEETH: tuple[int, ...] = tuple(q * 10 + n for q in (1, 2, 3, 4) for n in range(1, 9))
+VALID_FDI = frozenset(str(t) for t in FDI_TEETH)
+
+
+class FdiTeeth(BaseModel):
+    """Every tooth number the lab takes, so the set is in the OpenAPI document too."""
+
+    teeth: list[Literal[FDI_TEETH]]  # type: ignore[valid-type]
 _FIELDS = ("fdi", "restoration_type", "material", "shade")
 
 

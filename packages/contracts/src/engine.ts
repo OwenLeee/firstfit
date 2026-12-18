@@ -166,6 +166,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/rx/teeth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fdi Teeth
+         * @description Every FDI tooth number an Rx may name.
+         */
+        get: operations["fdi_teeth_v1_rx_teeth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -271,6 +291,14 @@ export interface components {
             material: components["schemas"]["MaterialField"];
             restoration_type: components["schemas"]["StrField"];
             shade: components["schemas"]["StrField"];
+        };
+        /**
+         * FdiTeeth
+         * @description Every tooth number the lab takes, so the set is in the OpenAPI document too.
+         */
+        FdiTeeth: {
+            /** Teeth */
+            teeth: (11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48)[];
         };
         /** FindingContext */
         FindingContext: {
@@ -832,6 +860,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fdi_teeth_v1_rx_teeth_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FdiTeeth"];
                 };
             };
         };

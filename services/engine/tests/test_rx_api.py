@@ -99,3 +99,22 @@ def test_failed_extraction_still_returns_material_mentions(failing):
 
 def test_empty_notes_have_no_material_mentions():
     assert client.post("/v1/rx/extract", json=_body(notes="")).json()["material_mentions"] == []
+
+
+def test_fdi_teeth_are_the_teeth_the_notes_are_checked_against():
+    from engine.rx.validate import FDI_TEETH, VALID_FDI
+
+    r = client.get("/v1/rx/teeth")
+    assert r.status_code == 200
+    assert r.json() == {"teeth": list(FDI_TEETH)}
+    assert {str(t) for t in FDI_TEETH} == VALID_FDI
+    assert len(FDI_TEETH) == 32
+    assert FDI_TEETH[0] == 11 and FDI_TEETH[-1] == 48
+
+
+def test_fdi_teeth_are_fixed_in_the_openapi_schema():
+    from engine.rx.validate import FDI_TEETH
+
+    schema = app.openapi()["components"]["schemas"]["FdiTeeth"]
+    assert schema["required"] == ["teeth"]
+    assert schema["properties"]["teeth"]["items"]["enum"] == list(FDI_TEETH)

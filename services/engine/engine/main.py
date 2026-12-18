@@ -19,6 +19,7 @@ from engine.messages.templates import UnknownTemplate, render_template
 from engine.rx.extractors import RxExtractor, extractor_from_env
 from engine.rx.schema import RxExtractRequest, RxExtractResponse
 from engine.rx.service import run_rx_extraction
+from engine.rx.validate import FDI_TEETH, FdiTeeth
 from engine.rx.vocab import (
     MATERIAL_ABBREVIATIONS,
     MATERIAL_DISPLAY_NAMES,
@@ -69,6 +70,13 @@ def material_abbreviations() -> dict[str, str]:
 def option_labels() -> dict[str, str]:
     """The label a dentist sees on each decision option."""
     return OPTION_LABELS
+
+
+# Exists so the tooth numbers are published in the OpenAPI document (and contracts).
+@app.get("/v1/rx/teeth", response_model=FdiTeeth)
+def fdi_teeth() -> dict[str, list[int]]:
+    """Every FDI tooth number an Rx may name."""
+    return {"teeth": list(FDI_TEETH)}
 
 
 @app.post("/v1/clearance", response_model=ClearanceResponse)
