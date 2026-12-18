@@ -1543,6 +1543,7 @@ input[type='radio'] {
 
 .msg strong {
   display: block;
+  text-wrap: balance;
   font-size: var(--ff-t-lead);
   font-weight: 650;
   line-height: 1.35;
@@ -2138,6 +2139,7 @@ input[type='radio'] {
 }
 
 .dentist h1 {
+  text-wrap: balance;
   font-size: 1.375rem;
   line-height: 1.25;
   font-weight: 650;
