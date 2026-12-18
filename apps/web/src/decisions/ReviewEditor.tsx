@@ -7,8 +7,18 @@ import {
   useRedraft,
   type useSendDecision,
 } from '../api'
+import { formatStatus } from '../format'
 
 const OPTION_KEYS: DecisionOptionKey[] = ['rescan', 'proceed', 'call_me']
+
+const timeFormat = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+
+/** "call_me" -> "Call me". */
+const optionName = (key: DecisionOptionKey) => formatStatus(key)
 
 const EMPTY_DRAFT: DecisionDraft = {
   subject: '',
@@ -26,10 +36,13 @@ export function ReviewEditor({
   caseId,
   decision,
   send,
+  redraftedAt = null,
 }: {
   caseId: string
   decision: CaseDecision
   send: ReturnType<typeof useSendDecision>
+  /** When a redraft last finished, so an unchanged text still shows it ran. */
+  redraftedAt?: Date | null
 }) {
   const ai = decision.aiDraft
   const [initial] = useState<DecisionDraft>(ai?.draft ?? EMPTY_DRAFT)
@@ -60,6 +73,11 @@ export function ReviewEditor({
         send.mutate(draft)
       }}
     >
+      {redraftedAt && (
+        <p className="muted redrafted">
+          Redrafted at {timeFormat.format(redraftedAt)}
+        </p>
+      )}
       {ai ? (
         <div className={ai.guardrail.passed ? 'muted' : 'error'}>
           {ai.source === 'llm' ? 'AI draft' : 'Template draft'} · guardrail{' '}
@@ -94,15 +112,16 @@ export function ReviewEditor({
         <legend>Options for the dentist</legend>
         {draft.options.map((o, i) => (
           <div key={o.key} className="option-row">
-            <code>{o.key}</code>
+            <span className="option-name">{optionName(o.key)}</span>
             <input
-              aria-label={`${o.key} label`}
+              aria-label={`${optionName(o.key)} label`}
               placeholder="Label"
               value={o.label}
               onChange={(e) => setOption(i, { label: e.target.value })}
             />
-            <input
-              aria-label={`${o.key} consequence`}
+            <textarea
+              rows={2}
+              aria-label={`${optionName(o.key)} consequence`}
               placeholder="Consequence"
               value={o.consequence}
               onChange={(e) => setOption(i, { consequence: e.target.value })}

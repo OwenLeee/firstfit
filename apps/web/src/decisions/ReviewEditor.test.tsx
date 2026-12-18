@@ -78,3 +78,24 @@ describe('ReviewEditor redraft', () => {
     expect(mutate).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('ReviewEditor options', () => {
+  it('names each option for the technician instead of its key', () => {
+    setup()
+    for (const name of ['Rescan', 'Proceed', 'Call me']) {
+      expect(screen.getByText(name, { selector: '.option-name' })).toBeTruthy()
+    }
+    expect(screen.queryByText('call_me')).toBeNull()
+    expect(screen.queryByText('rescan', { selector: 'code' })).toBeNull()
+  })
+
+  it('edits a consequence in a textarea', () => {
+    setup()
+    const field = screen.getByLabelText('Rescan consequence')
+    expect(field.tagName).toBe('TEXTAREA')
+    fireEvent.change(field, { target: { value: 'A much longer consequence' } })
+    expect((field as HTMLTextAreaElement).value).toBe(
+      'A much longer consequence',
+    )
+  })
+})

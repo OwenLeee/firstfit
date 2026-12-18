@@ -318,15 +318,26 @@ code {
 .review-editor input,
 .review-editor textarea {
   font: inherit;
+  /* The labels are bold; what is typed into them is not. */
+  font-weight: 400;
   padding: 6px 8px;
 }
 
 .option-row {
   display: grid;
-  grid-template-columns: 80px 1fr 2fr;
+  grid-template-columns: 90px 1fr 2fr;
   gap: 8px;
   margin-bottom: 6px;
-  align-items: center;
+  align-items: start;
+}
+
+.option-name {
+  padding-top: 7px;
+  font-weight: 600;
+}
+
+.option-row textarea {
+  resize: vertical;
 }
 
 .sent-message {
