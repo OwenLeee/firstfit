@@ -94,6 +94,7 @@ The first live Rx run scored 0.9333 on material: the model did not know that Kat
 - The lab API has no authentication yet. Presigned file URLs contain case ids, so opaque keys are needed before any deployment.
 - Dentist links are shown in the lab UI instead of being emailed.
 - A technician can't confirm, on a flagged case, a material whose minimum the scan already meets; the lab checks the material with the dentist instead.
+- When the lab confirms the material after the message was sent, the dentist is not notified, so the dentist page and the message can still ask about the material. A follow-up message is not built yet.
 
 ## Tests
 
