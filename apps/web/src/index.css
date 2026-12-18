@@ -1650,11 +1650,29 @@ input[type='radio'] {
 }
 
 .earlier-message summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
   cursor: pointer;
   font-size: var(--ff-t-sm);
   font-weight: 600;
   color: var(--ff-ink-2);
   min-height: 24px;
+}
+
+.earlier-message summary::-webkit-details-marker {
+  display: none;
+}
+
+.earlier-message summary .ico {
+  width: 14px;
+  height: 14px;
+  transition: transform 160ms var(--ff-ease);
+}
+
+.earlier-message[open] summary .ico {
+  transform: rotate(90deg);
 }
 
 .dentist-link {

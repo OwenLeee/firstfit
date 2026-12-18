@@ -183,7 +183,10 @@ function DecisionBody({
       )}
       {rescanClearanceMm !== null && sentMessage ? (
         <details className="earlier-message">
-          <summary>Earlier message to the dentist</summary>
+          <summary>
+            <Icon name="chevron" />
+            Earlier message to the dentist
+          </summary>
           {sentMessage}
         </details>
       ) : (
