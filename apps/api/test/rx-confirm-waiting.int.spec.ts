@@ -348,6 +348,36 @@ describe('Rx confirm while the case waits (integration)', () => {
       expect(draftRequest().findings.map((f) => f.type)).toEqual(['clearance']);
     });
 
+    it('gives up after three drafts the material kept changing under, leaving it DRAFTING', async () => {
+      const { id, decisionId } = await reviewable();
+      await prisma.decision.update({
+        where: { id: decisionId },
+        data: { status: DecisionStatus.DRAFTING },
+      });
+      const warn = vi.spyOn(Logger.prototype, 'warn');
+      // Every draft finishes after the case's material source changed.
+      let flip = false;
+      engine.draftMessage.mockImplementation(async () => {
+        flip = !flip;
+        await prisma.case.update({
+          where: { id },
+          data: { materialSource: flip ? FieldSource.TECHNICIAN : null },
+        });
+        return draftResponse();
+      });
+
+      await expect(drafts.handle(decisionId)).resolves.toBe('skipped');
+
+      expect(engine.draftMessage).toHaveBeenCalledTimes(3);
+      expect(
+        (await prisma.decision.findUniqueOrThrow({ where: { id: decisionId } }))
+          .status,
+      ).toBe(DecisionStatus.DRAFTING);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(`decision ${decisionId}`),
+      );
+    });
+
     it('a material whose minimum the scan meets is 409 with a plain reason and changes nothing', async () => {
       // Flagged at 1.5 mm (both candidates); zirconia needs only 1.0 mm.
       const { id, qcRunId } = await reviewable(1.2, ldsPfmConflictRx());

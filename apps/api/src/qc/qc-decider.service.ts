@@ -11,6 +11,7 @@ import {
   QcFindingType,
   Severity,
 } from '../generated/prisma/enums.js';
+import { markRedrafting } from '../decisions/redraft.js';
 import type { TxClient } from '../prisma/prisma.service.js';
 import {
   ALREADY_CONFIRMED,
@@ -431,14 +432,7 @@ export class QcDecider {
                 decision?.status === DecisionStatus.DRAFT_READY ||
                 decision?.status === DecisionStatus.DRAFTING
               ) {
-                await t.decision.update({
-                  where: { id: decision.id },
-                  data: {
-                    status: DecisionStatus.DRAFTING,
-                    draftError: null,
-                    draftRequestedAt: new Date(),
-                  },
-                });
+                await markRedrafting(t, decision.id);
                 redraft = decision.id;
               }
             },

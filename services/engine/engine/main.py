@@ -43,6 +43,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+# Exists so the material names are published in the OpenAPI document (and contracts).
 @app.get("/v1/materials/display-names", response_model=MaterialDisplayNames)
 def material_display_names() -> dict[str, str]:
     """How each material is named to a dentist or a technician."""

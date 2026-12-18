@@ -28,6 +28,9 @@ export type DraftJob = Pick<
 
 export const DRAFT_UNAVAILABLE_ERROR = 'draft service unavailable';
 
+/** Drafts tried in one job while the case's material keeps changing under them. */
+const MAX_DRAFT_ATTEMPTS = 3;
+
 /** Writes the AI draft of the dentist message for a decision under review. */
 @Injectable()
 export class DraftWorker implements OnApplicationBootstrap {
@@ -73,13 +76,18 @@ export class DraftWorker implements OnApplicationBootstrap {
    * job does nothing once a draft is stored. The engine gets the run's
    * findings, less a material Rx issue a technician already settled. A draft
    * written while a technician confirmed the material is not stored; the
-   * decision is drafted again from what the confirm left.
+   * decision is drafted again from what the confirm left, up to
+   * MAX_DRAFT_ATTEMPTS times. After that it stays DRAFTING for the sweep.
    */
   async handle(decisionId: string): Promise<DraftHandleResult> {
-    for (;;) {
+    for (let attempt = 1; attempt <= MAX_DRAFT_ATTEMPTS; attempt++) {
       const result = await this.draftOnce(decisionId);
       if (result !== 'material_changed') return result;
     }
+    this.logger.warn(
+      `decision ${decisionId}: the material changed during each of ${MAX_DRAFT_ATTEMPTS} drafts; left DRAFTING for the sweep`,
+    );
+    return 'skipped';
   }
 
   private async draftOnce(

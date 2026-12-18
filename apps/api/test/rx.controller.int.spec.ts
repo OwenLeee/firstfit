@@ -321,8 +321,13 @@ describe('RxController (integration)', () => {
       const before = await pendingRx();
       const log = await eventsOf(before.id);
 
-      await confirm(before.id, Material.LITHIUM_DISILICATE).expect(409);
+      const res = await confirm(before.id, Material.LITHIUM_DISILICATE).expect(
+        409,
+      );
 
+      expect(res.body.message).toBe(
+        "The scan doesn't meet the minimum for lithium disilicate (e.max), so this passed case can't take that material. Check the material with the dentist.",
+      );
       expect(await eventsOf(before.id)).toEqual(log);
       expect(await load(before.id)).toMatchObject({
         guaranteeStatus: GuaranteeStatus.PENDING_RX,

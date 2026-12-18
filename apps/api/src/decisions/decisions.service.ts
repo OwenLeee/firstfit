@@ -35,6 +35,7 @@ import type {
   SendDecisionRequestDto,
 } from './dto.js';
 import { dentistUrl, issueToken } from './magic-link.js';
+import { markRedrafting } from './redraft.js';
 
 const OPTION_KEYS = new Set(['rescan', 'proceed', 'call_me']);
 type EditedField = 'subject' | 'body' | 'options';
@@ -253,20 +254,12 @@ export class DecisionsService {
   async redraft(caseId: string): Promise<void> {
     await this.requireCase(caseId);
     const d = await this.latestDecision(this.prisma, caseId);
-    const { count } = d
-      ? await this.prisma.decision.updateMany({
-          where: {
-            id: d.id,
-            status: DecisionStatus.DRAFT_READY,
-            case: { status: CaseStatus.PENDING_REVIEW },
-          },
-          data: {
-            status: DecisionStatus.DRAFTING,
-            draftError: null,
-            draftRequestedAt: new Date(),
-          },
+    const count = d
+      ? await markRedrafting(this.prisma, d.id, {
+          status: DecisionStatus.DRAFT_READY,
+          case: { status: CaseStatus.PENDING_REVIEW },
         })
-      : { count: 0 };
+      : 0;
     if (!d || count === 0) {
       throw new ConflictException('The case has no draft to redo');
     }
