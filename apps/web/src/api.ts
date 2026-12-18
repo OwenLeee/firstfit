@@ -62,6 +62,7 @@ export type DecisionDraft = components['schemas']['DecisionDraftDto']
 export type CaseDecision = components['schemas']['CaseDecisionDto']
 export type DecisionOptionKey = components['schemas']['DecisionOptionKey']
 export type Material = components['schemas']['Material']
+export type RxMaterialName = components['schemas']['RxMaterialName']
 
 /** There is no user system yet; every lab action is attributed to this name. */
 export const TECHNICIAN = 'Lab technician'
@@ -74,10 +75,6 @@ export class GuardrailError extends Error {
     this.violations = violations
   }
 }
-
-// The generated contract declares no request bodies for these routes, so the
-// bodies are cast; the API validates them.
-const body = (value: unknown) => value as never
 
 export function useScenarios() {
   return useQuery({
@@ -96,7 +93,7 @@ export function useSimulateIntake() {
   return useMutation({
     mutationFn: async (scenario: Scenario['key']) => {
       const { response } = await api.POST('/intake/simulate', {
-        body: body({ scenario }),
+        body: { scenario },
       })
       if (!response.ok) throw failed('Submitting the scan', response)
     },
@@ -109,7 +106,7 @@ export function useSimulateRescan() {
   return useMutation({
     mutationFn: async (caseId: string) => {
       const { response } = await api.POST('/intake/simulate/rescan', {
-        body: body({ caseId }),
+        body: { caseId },
       })
       if (!response.ok) throw failed('Submitting the rescan', response)
     },
@@ -123,7 +120,7 @@ export function useConfirmMaterial(caseId: string) {
     mutationFn: async (material: Material) => {
       const { response } = await api.POST('/cases/{id}/rx/confirm', {
         params: { path: { id: caseId } },
-        body: body({ material, confirmedBy: TECHNICIAN }),
+        body: { material, confirmedBy: TECHNICIAN },
       })
       if (!response.ok) throw failed('Confirming the material', response)
     },
@@ -139,12 +136,12 @@ export function useSendDecision(caseId: string) {
         '/cases/{id}/decision-request/send',
         {
           params: { path: { id: caseId } },
-          body: body({
+          body: {
             subject: message.subject,
             body: message.body,
             options: message.options,
             reviewedBy: TECHNICIAN,
-          }),
+          },
         },
       )
       if (response.status === 422) {
@@ -225,7 +222,7 @@ export function useTogglePolicy() {
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => {
       const { response } = await api.PATCH('/policies/{id}', {
         params: { path: { id } },
-        body: body({ enabled }),
+        body: { enabled },
       })
       if (!response.ok) throw failed('Updating the policy', response)
     },

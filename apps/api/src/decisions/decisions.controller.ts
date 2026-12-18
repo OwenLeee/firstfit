@@ -10,6 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -39,6 +40,7 @@ export class DecisionsController {
   @Post('cases/:id/decision-request/send')
   @HttpCode(HttpStatus.OK)
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: SendDecisionRequestDto })
   @ApiOkResponse({ type: DentistLinkDto })
   @ApiBadRequestResponse({ description: 'The request body is malformed' })
   @ApiNotFoundResponse({ description: 'No case with this id' })

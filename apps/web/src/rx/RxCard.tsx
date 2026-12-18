@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   type CaseDetail,
   type Material,
+  type RxMaterialName,
   useConfirmMaterial,
 } from '../api'
 import { formatStatus } from '../format'
@@ -10,12 +11,13 @@ import { highlightSpans } from './highlight'
 type Rx = NonNullable<CaseDetail['rx']>
 type MergedField = Rx['merge']['material']
 
-const MATERIALS: Material[] = [
-  'ZIRCONIA',
-  'LITHIUM_DISILICATE',
-  'PFM',
-  'FULL_METAL',
-  'OTHER',
+/** Each material with the lowercase name the Rx merge uses for it. */
+const MATERIALS: { value: Material; mergeName: RxMaterialName }[] = [
+  { value: 'ZIRCONIA', mergeName: 'zirconia' },
+  { value: 'LITHIUM_DISILICATE', mergeName: 'lithium_disilicate' },
+  { value: 'PFM', mergeName: 'pfm' },
+  { value: 'FULL_METAL', mergeName: 'full_metal' },
+  { value: 'OTHER', mergeName: 'other' },
 ]
 
 function chipFor(
@@ -104,7 +106,7 @@ function ConfirmMaterial({ c }: { c: CaseDetail }) {
   const candidates = c.rx?.merge.candidate_materials ?? []
   const options =
     candidates.length > 0
-      ? MATERIALS.filter((m) => candidates.includes(m.toLowerCase() as never))
+      ? MATERIALS.filter((m) => candidates.includes(m.mergeName))
       : MATERIALS
   const [material, setMaterial] = useState<Material | ''>('')
   return (
@@ -117,8 +119,8 @@ function ConfirmMaterial({ c }: { c: CaseDetail }) {
         >
           <option value="">Select…</option>
           {options.map((m) => (
-            <option key={m} value={m}>
-              {formatStatus(m)}
+            <option key={m.value} value={m.value}>
+              {formatStatus(m.value)}
             </option>
           ))}
         </select>

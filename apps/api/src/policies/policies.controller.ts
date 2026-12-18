@@ -10,6 +10,7 @@ import {
   Patch,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiBadRequestResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -113,6 +114,7 @@ export class PoliciesController {
    */
   @Patch(':id')
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: UpdatePolicyDto })
   @ApiOkResponse({ type: PolicyDto })
   @ApiBadRequestResponse({ description: 'enabled is not a boolean' })
   @ApiNotFoundResponse({ description: 'No policy with this id' })

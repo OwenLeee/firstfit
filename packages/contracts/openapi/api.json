@@ -127,6 +127,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePolicyDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -164,6 +174,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendDecisionRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -308,6 +328,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmMaterialDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Material confirmed and the QC result recorded",
@@ -362,6 +392,16 @@
       "post": {
         "operationId": "IntakeController_simulate",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateIntakeDto"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "",
@@ -386,6 +426,16 @@
       "post": {
         "operationId": "IntakeController_rescan",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateRescanDto"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "",
@@ -1634,6 +1684,44 @@
           "approvedAt"
         ]
       },
+      "UpdatePolicyDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "SendDecisionRequestDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionOptionDto"
+            }
+          },
+          "reviewedBy": {
+            "type": "string",
+            "description": "Name of the reviewing technician"
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "options",
+          "reviewedBy"
+        ]
+      },
       "DentistLinkDto": {
         "type": "object",
         "properties": {
@@ -1711,6 +1799,26 @@
           "choice"
         ]
       },
+      "ConfirmMaterialDto": {
+        "type": "object",
+        "properties": {
+          "material": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Material"
+              }
+            ]
+          },
+          "confirmedBy": {
+            "type": "string",
+            "description": "Name of the technician"
+          }
+        },
+        "required": [
+          "material",
+          "confirmedBy"
+        ]
+      },
       "RxConfirmResultDto": {
         "type": "object",
         "properties": {
@@ -1762,6 +1870,21 @@
           "doctorName"
         ]
       },
+      "SimulateIntakeDto": {
+        "type": "object",
+        "properties": {
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "fcz-auto",
+              "rx-conflict"
+            ]
+          }
+        },
+        "required": [
+          "scenario"
+        ]
+      },
       "IntakeAcceptedDto": {
         "type": "object",
         "properties": {
@@ -1772,6 +1895,18 @@
         },
         "required": [
           "submissionId"
+        ]
+      },
+      "SimulateRescanDto": {
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "caseId"
         ]
       },
       "DentistViewState": {

@@ -10,6 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -86,6 +87,7 @@ export class IntakeController {
   @Post('simulate')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiAcceptedResponse({ type: IntakeAcceptedDto })
+  @ApiBody({ type: SimulateIntakeDto })
   @ApiBadRequestResponse({ description: 'Unknown scenario' })
   async simulate(@Body() body: SimulateIntakeDto): Promise<IntakeAcceptedDto> {
     const key = (body as unknown as Partial<Record<string, unknown>> | null)
@@ -109,6 +111,7 @@ export class IntakeController {
   @Post('simulate/rescan')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiAcceptedResponse({ type: IntakeAcceptedDto })
+  @ApiBody({ type: SimulateRescanDto })
   @ApiBadRequestResponse({ description: 'caseId is not a uuid' })
   @ApiNotFoundResponse({ description: 'No case with this id' })
   @ApiConflictResponse({ description: 'The case is not ON_HOLD' })

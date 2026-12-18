@@ -9,6 +9,7 @@ import {
   Post,
 } from '@nestjs/common';
 import {
+  ApiBody,
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiNotFoundResponse,
@@ -46,6 +47,7 @@ export class RxController {
   @Post(':id/rx/confirm')
   @HttpCode(HttpStatus.OK)
   @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ type: ConfirmMaterialDto })
   @ApiOkResponse({
     type: RxConfirmResultDto,
     description: 'Material confirmed and the QC result recorded',

@@ -53,7 +53,7 @@ export function ReviewEditor({
       }}
     >
       {ai ? (
-        <p className={ai.guardrail.passed ? 'muted' : 'error'}>
+        <div className={ai.guardrail.passed ? 'muted' : 'error'}>
           {ai.source === 'llm' ? 'AI draft' : 'Template draft'} · guardrail{' '}
           {ai.guardrail.passed ? 'passed' : 'failed'}
           {ai.guardrail.violations.length > 0 && (
@@ -63,7 +63,7 @@ export function ReviewEditor({
               ))}
             </ul>
           )}
-        </p>
+        </div>
       ) : (
         <p className="error">AI draft unavailable — write the message</p>
       )}

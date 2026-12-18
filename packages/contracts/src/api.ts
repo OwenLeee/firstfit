@@ -526,6 +526,16 @@ export interface components {
             /** Format: date-time */
             approvedAt: string;
         };
+        UpdatePolicyDto: {
+            enabled: boolean;
+        };
+        SendDecisionRequestDto: {
+            subject: string;
+            body: string;
+            options: components["schemas"]["DecisionOptionDto"][];
+            /** @description Name of the reviewing technician */
+            reviewedBy: string;
+        };
         DentistLinkDto: {
             dentistUrl: string;
             /** Format: date-time */
@@ -545,6 +555,11 @@ export interface components {
             status: components["schemas"]["DecisionStatus"];
             choice: components["schemas"]["DecisionChoice"] | null;
         };
+        ConfirmMaterialDto: {
+            material: components["schemas"]["Material"];
+            /** @description Name of the technician */
+            confirmedBy: string;
+        };
         RxConfirmResultDto: {
             status: components["schemas"]["CaseStatus"];
             material: components["schemas"]["Material"];
@@ -557,9 +572,17 @@ export interface components {
             label: string;
             doctorName: string;
         };
+        SimulateIntakeDto: {
+            /** @enum {string} */
+            scenario: "fcz-auto" | "rx-conflict";
+        };
         IntakeAcceptedDto: {
             /** Format: uuid */
             submissionId: string;
+        };
+        SimulateRescanDto: {
+            /** Format: uuid */
+            caseId: string;
         };
         /** @enum {string} */
         DentistViewState: "awaiting" | "decided";
@@ -717,7 +740,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePolicyDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -752,7 +779,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendDecisionRequestDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -898,7 +929,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmMaterialDto"];
+            };
+        };
         responses: {
             /** @description Material confirmed and the QC result recorded */
             200: {
@@ -958,7 +993,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateIntakeDto"];
+            };
+        };
         responses: {
             202: {
                 headers: {
@@ -984,7 +1023,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateRescanDto"];
+            };
+        };
         responses: {
             202: {
                 headers: {
