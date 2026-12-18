@@ -407,13 +407,7 @@ describe('RxCard material confirm while the case waits', () => {
     expect(screen.queryByText(RECORD_ONLY)).toBeNull()
   })
 
-  it.each([
-    'QC_RUNNING',
-    'QC_FLAGGED',
-    'FOLLOW_UP',
-    'READY_FOR_DESIGN',
-    'SHIPPED',
-  ] as const)('does not offer it in %s', (status) => {
+  it.each(['QC_RUNNING', 'QC_FLAGGED', 'SHIPPED'] as const)('does not offer it in %s', (status) => {
     renderCard(conflictCase(status))
     expect(screen.queryByRole('combobox')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Confirm Rx' })).toBeNull()
@@ -701,4 +695,108 @@ describe('RxCard confirm of every open field', () => {
     expect(shadeInput()).toBeTruthy()
     expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
   })
+})
+
+describe.each(['READY_FOR_DESIGN', 'FOLLOW_UP'] as const)(
+  'RxCard once the dentist has answered (%s)',
+  (status) => {
+    beforeEach(() => {
+      net.posts = []
+      net.bodies = []
+      net.reply = {
+        status: 200,
+        body: { status, material: 'LITHIUM_DISILICATE', thresholdMm: 1 },
+      }
+    })
+
+    /** The message went out, then the dentist's answer moved the case on. */
+    const answered = () =>
+      log(['PENDING_REVIEW', 'AWAITING_DECISION'], ['AWAITING_DECISION', status])
+
+    function openCase(
+      confirmFields: NonNullable<RxCase['rx']>['confirmFields'] = ['material'],
+      events: CaseEvent[] = answered(),
+    ): RxCase {
+      const c = conflictCase(status, { confirmFields })
+      c.events = events
+      return c
+    }
+
+    it.each([
+      [['material'], 'Confirm the material before design starts.'],
+      [['fdi'], 'Confirm the tooth before design starts.'],
+      [['shade'], 'Confirm the shade before design starts.'],
+      [['material', 'shade'], 'Confirm the material and shade before design starts.'],
+      [['fdi', 'shade'], 'Confirm the tooth and shade before design starts.'],
+      [
+        ['material', 'fdi', 'shade'],
+        'Confirm the material, tooth and shade before design starts.',
+      ],
+    ] as const)('with %o open asks in one line: %s', (open, line) => {
+      renderCard(openCase([...open]))
+      expect(screen.getAllByText(line)).toHaveLength(1)
+      expect(screen.getAllByText(/before design starts\./)).toHaveLength(1)
+      expect(screen.getByRole('button', { name: 'Confirm Rx' })).toBeTruthy()
+    })
+
+    it('does not ask once nothing is open', () => {
+      renderCard(openCase([]))
+      expect(screen.queryByText(/before design starts/)).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Confirm Rx' })).toBeNull()
+    })
+
+    it('offers the material select and sends the confirm', async () => {
+      renderCard(openCase())
+      choose('LITHIUM_DISILICATE')
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
+
+      await vi.waitFor(() =>
+        expect(net.bodies).toEqual([
+          { material: 'LITHIUM_DISILICATE', confirmedBy: 'Lab technician' },
+        ]),
+      )
+      expect(net.posts).toEqual(['POST /api/cases/case-1/rx/confirm'])
+    })
+
+    it('offers inputs only for the open fields', () => {
+      renderCard(openCase(['fdi', 'shade']))
+      expect(screen.queryByRole('combobox')).toBeNull()
+      expect(
+        screen.getByRole('checkbox', { name: 'Confirm tooth 36 (the scanned tooth)' }),
+      ).toBeTruthy()
+      expect(screen.getByRole('textbox', { name: 'Shade' })).toBeTruthy()
+    })
+
+    it('says the message sent to the dentist is not changed', () => {
+      renderCard(openCase())
+      expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
+    })
+
+    it('keeps saying so after the confirm', () => {
+      const events = [...answered(), ...log(['confirm', status])].map((e, i) => ({
+        ...e,
+        seq: i + 1,
+      }))
+      renderCard(confirmedCase(status, events))
+      expect(screen.queryByRole('button', { name: 'Confirm Rx' })).toBeNull()
+      expect(screen.queryByText(/before design starts/)).toBeNull()
+      expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
+    })
+
+    it('has no such note when no message was sent', () => {
+      renderCard(openCase(['material'], log(['QC_PASSED', status])))
+      expect(screen.getByRole('button', { name: 'Confirm Rx' })).toBeTruthy()
+      expect(screen.queryByText(RECORD_ONLY)).toBeNull()
+    })
+  },
+)
+
+describe('RxCard design prompt elsewhere', () => {
+  it.each(['RX_REVIEW', 'PENDING_REVIEW', 'AWAITING_DECISION', 'ON_HOLD'] as const)(
+    'is not shown in %s',
+    (status) => {
+      renderCard(conflictCase(status))
+      expect(screen.queryByText(/before design starts/)).toBeNull()
+    },
+  )
 })

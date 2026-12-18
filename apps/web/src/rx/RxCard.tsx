@@ -52,15 +52,32 @@ function chipFor(
   return null
 }
 
-/** Statuses where the case waits on review or the dentist. */
-const WAITING: CaseDetail['status'][] = [
-  'PENDING_REVIEW',
-  'AWAITING_DECISION',
-  'ON_HOLD',
-]
+/** Statuses where the case waits on the dentist; a confirm is only recorded. */
+const WITH_DENTIST: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
 
-/** A confirm there is only recorded; the request already sent stays. */
-const RECORD_ONLY: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
+/** Statuses after the dentist answered; a confirm is only recorded. */
+const ANSWERED: CaseDetail['status'][] = ['READY_FOR_DESIGN', 'FOLLOW_UP']
+
+/** A confirm there is only recorded; any request already sent stays. */
+const RECORD_ONLY: CaseDetail['status'][] = [...WITH_DENTIST, ...ANSWERED]
+
+/** Statuses where a confirm is taken without QC deciding anything. */
+const WAITING: CaseDetail['status'][] = ['PENDING_REVIEW', ...RECORD_ONLY]
+
+/** The latest event that sent a message to the dentist, if any. */
+function lastSend(c: RxCase): RxCase['events'][number] | undefined {
+  return [...c.events]
+    .reverse()
+    .find((e) => e.toStatus === 'AWAITING_DECISION' && e.fromStatus !== e.toStatus)
+}
+
+/**
+ * Whether a confirm now leaves a message already sent to the dentist as it
+ * was: while the case waits on the dentist, or once they answered one.
+ */
+function messageWasSent(c: RxCase): boolean {
+  return WITH_DENTIST.includes(c.status) || lastSend(c) !== undefined
+}
 
 /**
  * Whether the latest Rx confirm was made while the message was
@@ -68,13 +85,33 @@ const RECORD_ONLY: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
  * message the dentist has does not include it.
  */
 function confirmedAfterSend(c: RxCase): boolean {
-  const latest = [...c.events].reverse()
-  const confirm = latest.find(isRxConfirmed)
+  const confirm = [...c.events].reverse().find(isRxConfirmed)
   if (!confirm || !RECORD_ONLY.includes(confirm.toStatus)) return false
-  const send = latest.find(
-    (e) => e.toStatus === 'AWAITING_DECISION' && e.fromStatus !== e.toStatus,
-  )
-  return send === undefined || confirm.seq > send.seq
+  const send = lastSend(c)
+  if (send === undefined) return WITH_DENTIST.includes(confirm.toStatus)
+  return confirm.seq > send.seq
+}
+
+const FIELD_WORDS: Record<Rx['confirmFields'][number], string> = {
+  material: 'material',
+  fdi: 'tooth',
+  shade: 'shade',
+}
+
+/** "a", "a and b", "a, b and c". */
+function list(words: string[]): string {
+  return words.length < 2
+    ? words.join('')
+    : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
+}
+
+/**
+ * The one line asking for the open fields once the dentist has answered,
+ * e.g. "Confirm the material and shade before design starts." It asks the
+ * technician; design is not blocked.
+ */
+function designPrompt(open: Rx['confirmFields']): string {
+  return `Confirm the ${list(open.map((f) => FIELD_WORDS[f]))} before design starts.`
 }
 
 function RecordOnlyNote() {
@@ -274,6 +311,9 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
       {c.status === 'RX_REVIEW' && (
         <p className="rx-prompt">Confirm the material to finish QC.</p>
       )}
+      {ANSWERED.includes(c.status) && (
+        <p className="rx-prompt">{designPrompt(open)}</p>
+      )}
       {open.includes('material') && (
         <span>
           <label htmlFor={ids.material}>Material</label>{' '}
@@ -344,7 +384,7 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
           {confirm.isPending ? 'Confirming…' : 'Confirm Rx'}
         </button>
       )}
-      {RECORD_ONLY.includes(c.status) && <RecordOnlyNote />}
+      {RECORD_ONLY.includes(c.status) && messageWasSent(c) && <RecordOnlyNote />}
       {confirm.error && <p className="error">{confirm.error.message}</p>}
     </div>
   )
