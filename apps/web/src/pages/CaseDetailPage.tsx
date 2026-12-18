@@ -6,7 +6,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
 import { DecisionPanel } from '../decisions/DecisionPanel'
-import { formatMm, formatStatus } from '../format'
+import { formatFinding, formatMm, formatStatus } from '../format'
 import { RxCard } from '../rx/RxCard'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
@@ -88,8 +88,7 @@ function CaseDetailView({
           <ul>
             {c.findings.map((f) => (
               <li key={f.id}>
-                {f.type.toLowerCase()} · {formatMm(f.measuredMm)} measured vs{' '}
-                {formatMm(f.thresholdMm)} required ·{' '}
+                {formatFinding(f)} ·{' '}
                 <span className={`severity severity-${f.severity}`}>
                   {f.severity.toLowerCase()}
                 </span>

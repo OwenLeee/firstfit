@@ -33,6 +33,7 @@ export type ReviewReason =
   | 'multiple_findings'
   | 'doctor_prefers_call'
   | 'template_failed_guardrail'
+  | 'template_unavailable'
   | 'policy_disabled';
 
 const SEVERITY_RANK: Record<Severity, number> = {
@@ -83,7 +84,7 @@ export function matchAutoPolicy(i: AutoPolicyInput): PolicyLite | null {
  */
 export function reviewReason(
   i: AutoPolicyInput,
-): Exclude<ReviewReason, 'template_failed_guardrail'> {
+): Exclude<ReviewReason, 'template_failed_guardrail' | 'template_unavailable'> {
   if (i.findings.some((f) => isRx(f.type))) return 'rx_issue';
   if (i.findings.length > 1) return 'multiple_findings';
   if (i.doctor.prefersCall) return 'doctor_prefers_call';

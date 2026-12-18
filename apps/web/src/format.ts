@@ -1,6 +1,23 @@
+import type { QcFinding } from './api'
+
 /** Millimetres with two decimals, or an em dash when unknown. */
 export function formatMm(mm: number | null): string {
   return mm === null ? '—' : `${mm.toFixed(2)} mm`
+}
+
+/**
+ * One line for a finding, without its severity: "clearance · 0.60 mm measured
+ * vs 1.00 mm required", or for an Rx finding, which measures nothing, its type
+ * and what is wrong ("rx conflict · material: …").
+ */
+export function formatFinding(
+  f: Pick<QcFinding, 'type' | 'measuredMm' | 'thresholdMm' | 'detail'>,
+): string {
+  const type = f.type.replaceAll('_', ' ').toLowerCase()
+  if (f.measuredMm !== null) {
+    return `${type} · ${formatMm(f.measuredMm)} measured vs ${formatMm(f.thresholdMm)} required`
+  }
+  return f.detail ? `${type} · ${f.detail.field}: ${f.detail.message}` : type
 }
 
 /** QC_FLAGGED -> "QC flagged", READY_FOR_DESIGN -> "Ready for design". */

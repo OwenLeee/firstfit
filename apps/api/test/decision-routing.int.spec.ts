@@ -334,11 +334,12 @@ describe('Decision routing (integration)', () => {
     await routedToReview(id, 'template_failed_guardrail');
   });
 
-  it('template that cannot be rendered routes to review', async () => {
+  it('template that cannot be rendered (engine down) routes to review', async () => {
     const id = await flaggedStoryline();
     engine.renderMessage.mockRejectedValue(new Error('engine down'));
 
-    await routedToReview(id, 'template_failed_guardrail');
+    // An outage, not a content failure.
+    await routedToReview(id, 'template_unavailable');
   });
 
   it('a doctor who prefers a call goes to review', async () => {

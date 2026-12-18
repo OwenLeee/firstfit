@@ -30,8 +30,28 @@ export const LINK_EXPIRED = 'This link has expired. The lab will contact you.';
 /** Same body for unknown and rotated tokens: no hint whether a case exists. */
 const notValid = () =>
   new HttpException({ message: LINK_NOT_VALID }, HttpStatus.NOT_FOUND);
-const expired = () =>
-  new HttpException({ message: LINK_EXPIRED }, HttpStatus.GONE);
+const CHOICE_WORDING: Record<DecisionChoice, string> = {
+  [DecisionChoice.RESCAN]: 'Rescan',
+  [DecisionChoice.PROCEED]: 'Proceed',
+  [DecisionChoice.CALL_ME]: 'Call me',
+};
+
+/**
+ * 410 for an expired link. A dentist who already answered is told what was
+ * recorded (in the option's wording as sent), not that the lab will call.
+ */
+function expired(d: Decision): HttpException {
+  let message = LINK_EXPIRED;
+  const choice = d.choice;
+  if (d.status === DecisionStatus.DECIDED && choice) {
+    const sent = d.finalMessage as Pick<DecisionDraftDto, 'options'> | null;
+    const label =
+      sent?.options?.find((o) => o.key === choice.toLowerCase())?.label ??
+      CHOICE_WORDING[choice];
+    message = `This link has expired. Your answer was recorded: ${label}.`;
+  }
+  return new HttpException({ message }, HttpStatus.GONE);
+}
 
 /** 409 whose body is the page with the choice already recorded. */
 class AlreadyDecided extends HttpException {
@@ -98,7 +118,7 @@ export class DentistService {
 
   async view(token: string): Promise<DentistViewDto> {
     const d = await this.byToken(token);
-    if (isExpired(d, new Date())) throw expired();
+    if (isExpired(d, new Date())) throw expired(d);
     return this.toView(this.prisma, d);
   }
 
@@ -120,7 +140,7 @@ export class DentistService {
           const d = await tx.decision.findUnique({ where: { id: seen.id } });
           // Rotated between the first read and the lock.
           if (!d || d.tokenHash !== seen.tokenHash) throw notValid();
-          if (isExpired(d, now)) throw expired();
+          if (isExpired(d, now)) throw expired(d);
           if (d.status !== DecisionStatus.SENT) {
             throw new AlreadyDecided(await this.toView(tx, d));
           }

@@ -270,13 +270,17 @@ describe('Dentist decision page (integration)', () => {
     expect(after.decisions[0]!.status).toBe(DecisionStatus.SENT);
   });
 
-  it('expired decided link is 410', async () => {
+  it('expired decided link is 410 and names the recorded choice', async () => {
     const { id, token } = await sentCase();
     await decide(token, 'CALL_ME').expect(200);
     await expire(id);
 
-    expect((await view(token).expect(410)).body).toEqual(EXPIRED);
-    expect((await decide(token, 'RESCAN').expect(410)).body).toEqual(EXPIRED);
+    // Not "the lab will contact you": the dentist already answered.
+    const recorded = {
+      message: 'This link has expired. Your answer was recorded: Call me.',
+    };
+    expect((await view(token).expect(410)).body).toEqual(recorded);
+    expect((await decide(token, 'RESCAN').expect(410)).body).toEqual(recorded);
   });
 
   it('rescan moves the case to ON_HOLD', async () => {

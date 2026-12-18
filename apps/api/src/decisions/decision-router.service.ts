@@ -152,10 +152,13 @@ export class DecisionRouterService implements DecisionRouter {
     let reason: ReviewReason = reviewReason(input);
     let rendered: RenderResponse | null = null;
     if (policy) {
-      rendered = await this.render(caseId, policy, findings[0], c);
-      if (!rendered?.guardrail.passed) {
-        rendered = null;
+      const r = await this.render(caseId, policy, findings[0], c);
+      if (r === 'unavailable') {
+        reason = 'template_unavailable';
+      } else if (!r?.guardrail.passed) {
         reason = 'template_failed_guardrail';
+      } else {
+        rendered = r;
       }
     }
 
@@ -186,13 +189,17 @@ export class DecisionRouterService implements DecisionRouter {
     return routed;
   }
 
-  /** The policy's template for the finding; null if it cannot be rendered. */
+  /**
+   * The policy's template for the finding: null if the case lacks the values
+   * it needs, 'unavailable' if the engine call itself failed (unreachable or
+   * timed out).
+   */
   private async render(
     caseId: string,
     policy: PolicyLite,
     finding: FindingRow,
     c: { toothFdi: number; material: Material | null },
-  ): Promise<RenderResponse | null> {
+  ): Promise<RenderResponse | 'unavailable' | null> {
     if (
       c.material === null ||
       finding.measuredMm === null ||
@@ -219,7 +226,7 @@ export class DecisionRouterService implements DecisionRouter {
       this.logger.warn(
         `rendering policy #${policy.number} for case ${caseId} failed: ${String(err)}`,
       );
-      return null;
+      return 'unavailable';
     }
   }
 
