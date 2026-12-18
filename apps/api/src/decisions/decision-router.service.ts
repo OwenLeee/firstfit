@@ -114,7 +114,12 @@ export function findingContext(f: FindingRow, c: FindingCase): FindingContext {
     measured_mm: f.measuredMm,
     threshold_mm: f.thresholdMm,
     material: c.material === null ? null : fromPrismaMaterial(c.material),
-    detail: findingText(f.type, detail) ?? detail?.message ?? null,
+    detail:
+      (detail?.field !== undefined && detail.message !== undefined
+        ? findingText(f.type, { field: detail.field, message: detail.message })
+        : null) ??
+      detail?.message ??
+      null,
     ...(candidates.length > 0 && { candidate_materials: candidates }),
   };
 }

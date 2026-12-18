@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Material, QcFindingType, Severity } from '../generated/prisma/enums.js';
+import {
+  Material,
+  QcFindingType,
+  Severity,
+} from '../generated/prisma/enums.js';
 import { findingContext } from './decision-router.service.js';
 
 const CASE = {
@@ -31,7 +35,8 @@ describe('findingContext detail', () => {
     const ctx = findingContext(
       finding(QcFindingType.RX_CONFLICT, {
         field: 'material',
-        message: "structured material 'lithium_disilicate' differs from notes 'zirconia'",
+        message:
+          "structured material 'lithium_disilicate' differs from notes 'zirconia'",
       }),
       CASE,
     );
@@ -44,7 +49,10 @@ describe('findingContext detail', () => {
 
   it('gives plain text for a missing field', () => {
     const ctx = findingContext(
-      finding(QcFindingType.RX_MISSING, { field: 'shade', message: 'shade not found' }),
+      finding(QcFindingType.RX_MISSING, {
+        field: 'shade',
+        message: 'shade not found',
+      }),
       CASE,
     );
     expect(ctx.detail).toBe('No shade was found on the form or in the notes.');
