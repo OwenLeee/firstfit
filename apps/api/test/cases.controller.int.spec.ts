@@ -11,6 +11,8 @@ import {
   CaseStatus,
   FieldSource,
   Material,
+  QcFindingType,
+  Severity,
 } from '../src/generated/prisma/enums.js';
 import { BossService } from '../src/jobs/boss.service.js';
 import { QUEUES } from '../src/jobs/queues.js';
@@ -499,6 +501,51 @@ describe('CasesController (integration)', () => {
       'The prescription says tooth 46 but the case is for tooth 36.',
       'No shade was found on the form or in the notes.',
     ]);
+  });
+
+  it('GET /cases/:id states each Rx finding in plain words, old rows included', async () => {
+    const id = await runningCase();
+    await runQc(id, 0.62);
+    const run = await prisma.qcRun.findFirstOrThrow({ where: { caseId: id } });
+    // Rows as the decider has always stored them: the engine's detail as message.
+    await prisma.qcFinding.createMany({
+      data: [
+        {
+          caseId: id,
+          qcRunId: run.id,
+          type: QcFindingType.RX_CONFLICT,
+          severity: Severity.LOW,
+          detail: {
+            field: 'material',
+            message:
+              "structured material 'lithium_disilicate' differs from notes 'zirconia'",
+          },
+        },
+        {
+          caseId: id,
+          qcRunId: run.id,
+          type: QcFindingType.RX_LOW_CONFIDENCE,
+          severity: Severity.LOW,
+          detail: {
+            field: 'material',
+            message:
+              "material 'full_metal' read from notes with confidence 0.40",
+          },
+        },
+      ],
+    });
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    const findings = (res.body as CaseDetail).findings;
+    expect(Object.fromEntries(findings.map((f) => [f.type, f.text]))).toEqual({
+      CLEARANCE: null,
+      RX_CONFLICT:
+        'The form says lithium disilicate (e.max) but the notes say zirconia.',
+      RX_LOW_CONFIDENCE:
+        'The notes seem to say full-metal, but not clearly enough to be sure.',
+    });
+    expect(findings.some((f) => f.text?.includes('_'))).toBe(false);
   });
 
   it('GET /cases/:id names every material for the Rx card', async () => {

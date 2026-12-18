@@ -116,9 +116,18 @@ export class QcFindingDto {
   @ApiProperty({
     type: RxFindingDetailDto,
     nullable: true,
-    description: 'The Rx field and what is wrong with it; null for clearance',
+    description:
+      "The Rx field and the engine's own wording of what is wrong with it, kept as stored; not for display. Null for clearance",
   })
   detail: RxFindingDetailDto | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'An Rx finding in plain words for the lab, as the Rx card words its issue, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia."; null for clearance',
+  })
+  text: string | null;
 }
 
 export class RoiDto {

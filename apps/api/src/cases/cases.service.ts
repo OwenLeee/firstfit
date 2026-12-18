@@ -20,7 +20,7 @@ import {
   SHADE_MAX_LENGTH,
   openFieldsOf,
 } from '../rx/confirm-fields.js';
-import { issuesForLab } from '../rx/issue-text.js';
+import { findingText, issuesForLab } from '../rx/issue-text.js';
 import {
   displayMaterial,
   materialNames,
@@ -205,15 +205,19 @@ export class CasesService {
             minClearanceMm: run.minClearanceMm,
           }
         : null,
-      findings: (run?.findings ?? []).map((f): QcFindingDto => ({
-        id: f.id,
-        type: f.type,
-        measuredMm: f.measuredMm,
-        thresholdMm: f.thresholdMm,
-        severity: f.severity,
-        point: pointOf(f.location),
-        detail: (f.detail as QcFindingDto['detail']) ?? null,
-      })),
+      findings: (run?.findings ?? []).map((f): QcFindingDto => {
+        const detail = (f.detail as QcFindingDto['detail']) ?? null;
+        return {
+          id: f.id,
+          type: f.type,
+          measuredMm: f.measuredMm,
+          thresholdMm: f.thresholdMm,
+          severity: f.severity,
+          point: pointOf(f.location),
+          detail,
+          text: findingText(f.type, detail),
+        };
+      }),
       ...meshes,
       decision: decision
         ? {

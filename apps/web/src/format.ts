@@ -5,19 +5,27 @@ export function formatMm(mm: number | null): string {
   return mm === null ? '—' : `${mm.toFixed(2)} mm`
 }
 
+/** Each finding type in plain words; the one place they are named. */
+export const FINDING_LABELS: Record<QcFinding['type'], string> = {
+  CLEARANCE: 'Clearance',
+  RX_MISSING: 'Rx missing',
+  RX_CONFLICT: 'Rx conflict',
+  RX_LOW_CONFIDENCE: 'Rx unclear',
+}
+
 /**
- * One line for a finding, without its severity: "clearance · 0.60 mm measured
+ * One line for a finding, without its severity: "Clearance · 0.60 mm measured
  * vs 1.00 mm required", or for an Rx finding, which measures nothing, its type
- * and what is wrong ("rx conflict · material: …").
+ * and the API's plain words for it ("Rx conflict · The form says …").
  */
 export function formatFinding(
-  f: Pick<QcFinding, 'type' | 'measuredMm' | 'thresholdMm' | 'detail'>,
+  f: Pick<QcFinding, 'type' | 'measuredMm' | 'thresholdMm' | 'text'>,
 ): string {
-  const type = f.type.replaceAll('_', ' ').toLowerCase()
+  const label = FINDING_LABELS[f.type]
   if (f.measuredMm !== null) {
-    return `${type} · ${formatMm(f.measuredMm)} measured vs ${formatMm(f.thresholdMm)} required`
+    return `${label} · ${formatMm(f.measuredMm)} measured vs ${formatMm(f.thresholdMm)} required`
   }
-  return f.detail ? `${type} · ${f.detail.field}: ${f.detail.message}` : type
+  return f.text ? `${label} · ${f.text}` : label
 }
 
 /** QC_FLAGGED -> "QC flagged", READY_FOR_DESIGN -> "Ready for design". */

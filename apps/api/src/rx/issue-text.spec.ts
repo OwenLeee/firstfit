@@ -1,5 +1,5 @@
 import { FieldSource, Material } from '../generated/prisma/enums.js';
-import { issuesForLab, issueText } from './issue-text.js';
+import { findingText, issuesForLab, issueText } from './issue-text.js';
 
 describe('issueText', () => {
   it.each([
@@ -239,5 +239,35 @@ describe('issuesForLab', () => {
     );
     expect(issues.map((i) => i.settled)).toEqual([false, true]);
     expect(issues[1].text).toBe('Confirmed: shade A3 · Technician');
+  });
+});
+
+describe('findingText', () => {
+  it('states a stored Rx finding in the plain words of its issue', () => {
+    expect(
+      findingText('RX_CONFLICT', {
+        field: 'material',
+        message:
+          "structured material 'lithium_disilicate' differs from notes 'zirconia'",
+      }),
+    ).toBe(
+      'The form says lithium disilicate (e.max) but the notes say zirconia.',
+    );
+    expect(
+      findingText('RX_MISSING', { field: 'fdi', message: 'fdi not found' }),
+    ).toBe('No tooth number was found on the form or in the notes.');
+    expect(
+      findingText('RX_LOW_CONFIDENCE', {
+        field: 'material',
+        message: "material 'full_metal' read from notes with confidence 0.40",
+      }),
+    ).toBe(
+      'The notes seem to say full-metal, but not clearly enough to be sure.',
+    );
+  });
+
+  it('has no text for a clearance finding or an Rx finding without its detail', () => {
+    expect(findingText('CLEARANCE', null)).toBeNull();
+    expect(findingText('RX_CONFLICT', null)).toBeNull();
   });
 });

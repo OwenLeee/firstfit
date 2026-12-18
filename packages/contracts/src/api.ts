@@ -421,8 +421,10 @@ export interface components {
             severity: components["schemas"]["Severity"];
             /** @description Location (mm, prep mesh frame); null for findings without a location */
             point: number[] | null;
-            /** @description The Rx field and what is wrong with it; null for clearance */
+            /** @description The Rx field and the engine's own wording of what is wrong with it, kept as stored; not for display. Null for clearance */
             detail: components["schemas"]["RxFindingDetailDto"] | null;
+            /** @description An Rx finding in plain words for the lab, as the Rx card words its issue, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia."; null for clearance */
+            text: string | null;
         };
         /** @enum {string} */
         DecisionStatus: "DRAFTING" | "DRAFT_READY" | "SENT" | "DECIDED" | "EXPIRED";

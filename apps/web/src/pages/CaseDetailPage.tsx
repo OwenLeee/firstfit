@@ -6,9 +6,10 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
 import { EventLog } from '../cases/EventLog'
+import { FindingsList } from '../cases/FindingsList'
 import { DecisionPanel } from '../decisions/DecisionPanel'
 import { DraftEditsProvider } from '../decisions/DraftEditsProvider'
-import { formatFinding, formatMm, formatStatus } from '../format'
+import { formatMm, formatStatus } from '../format'
 import { RxCard } from '../rx/RxCard'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
@@ -82,23 +83,7 @@ function CaseDetailView({
 
       <ViewerPanel key={c.thresholdMm} c={c} onReloadCase={onReloadCase} />
 
-      <section>
-        <h2>Findings</h2>
-        {c.findings.length === 0 ? (
-          <p className="muted">No findings.</p>
-        ) : (
-          <ul>
-            {c.findings.map((f) => (
-              <li key={f.id}>
-                {formatFinding(f)} ·{' '}
-                <span className={`severity severity-${f.severity}`}>
-                  {f.severity.toLowerCase()}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <FindingsList findings={c.findings} />
 
       <EventLog events={c.events} chain={c.chain} />
     </>

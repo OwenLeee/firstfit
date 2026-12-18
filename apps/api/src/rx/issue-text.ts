@@ -1,6 +1,6 @@
 import type { components } from '@firstfit/contracts/engine';
 import { isSettledRxIssue, type RxSettled } from '../qc/guarantee.js';
-import type { Material } from '../generated/prisma/enums.js';
+import type { Material, QcFindingType } from '../generated/prisma/enums.js';
 import type { ConfirmedFields } from '../qc/guarantee.js';
 import { displayEngineMaterialName, displayMaterial } from './material.js';
 import { RX_UNAVAILABLE_DETAIL, RX_UNREADABLE_DETAIL } from './stand-in.js';
@@ -121,5 +121,31 @@ export function issuesForLab(
         : `Confirmed · ${CONFIRMED_BY}`,
       settled: true,
     };
+  });
+}
+
+/** The Rx issue type each Rx finding type was stored from. */
+const ISSUE_OF: Record<QcFindingType, RxIssue['type'] | null> = {
+  CLEARANCE: null,
+  RX_MISSING: 'rx_missing',
+  RX_CONFLICT: 'rx_conflict',
+  RX_LOW_CONFIDENCE: 'rx_low_confidence',
+};
+
+/**
+ * An Rx finding in the plain words of the issue it was stored from (its
+ * detail keeps the engine's wording as `message`); null for a clearance
+ * finding or one without that detail.
+ */
+export function findingText(
+  type: QcFindingType,
+  detail: { field: string; message: string } | null,
+): string | null {
+  const issueType = ISSUE_OF[type];
+  if (!issueType || !detail || !(detail.field in FIELD_NAMES)) return null;
+  return issueText({
+    type: issueType,
+    field: detail.field as Field,
+    detail: detail.message,
   });
 }

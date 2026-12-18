@@ -20,7 +20,7 @@ describe('formatFinding', () => {
   const finding = {
     measuredMm: null,
     thresholdMm: null,
-    detail: null,
+    text: null,
   }
   it('shows measured against required for a clearance finding', () => {
     expect(
@@ -30,20 +30,23 @@ describe('formatFinding', () => {
         measuredMm: 0.6,
         thresholdMm: 1,
       }),
-    ).toBe('clearance · 0.60 mm measured vs 1.00 mm required')
+    ).toBe('Clearance · 0.60 mm measured vs 1.00 mm required')
   })
-  it('shows the type and detail for an Rx finding without values', () => {
+  it('shows the plain type label and the plain text for an Rx finding', () => {
     expect(
       formatFinding({
         ...finding,
         type: 'RX_CONFLICT',
-        detail: { field: 'material', message: 'Notes say FCZ, form says PFM' },
+        text: 'The form says PFM but the notes say zirconia.',
       }),
-    ).toBe('rx conflict · material: Notes say FCZ, form says PFM')
+    ).toBe('Rx conflict · The form says PFM but the notes say zirconia.')
   })
-  it('shows the type alone when there is nothing else', () => {
+  it('shows the type label alone when there is nothing else', () => {
     expect(formatFinding({ ...finding, type: 'RX_LOW_CONFIDENCE' })).toBe(
-      'rx low confidence',
+      'Rx unclear',
+    )
+    expect(formatFinding({ ...finding, type: 'RX_MISSING' })).toBe(
+      'Rx missing',
     )
   })
 })
