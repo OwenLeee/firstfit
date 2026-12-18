@@ -163,6 +163,28 @@ describe('DentistPage', () => {
     ).toBeTruthy()
   })
 
+  it('a resolved link says the rescan was received and offers nothing else', async () => {
+    serve(() =>
+      json(200, {
+        ...recorded('RESCAN'),
+        state: 'resolved',
+        heatmapUrl: null,
+        minClearanceMm: null,
+      }),
+    )
+    renderPage()
+    expect(await screen.findByText('Rescan received, all good')).toBeTruthy()
+    expect(
+      screen.getByText(
+        "The new scan passed the lab's check, so there's nothing more to do.",
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByTestId('viewer')).toBeNull()
+    expect(screen.queryByText(/scan view is not available/)).toBeNull()
+    expect(screen.queryByText(/already recorded/)).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
   it('409 with a recorded choice names the choice and does not say thanks', async () => {
     serve(
       () => json(200, view()),

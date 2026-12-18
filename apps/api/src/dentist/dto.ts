@@ -65,8 +65,13 @@ export class DentistViewDto {
   @ApiProperty({ type: Number })
   thresholdMm: number;
 
-  @ApiProperty({ enum: ['awaiting', 'decided'], enumName: 'DentistViewState' })
-  state: 'awaiting' | 'decided';
+  @ApiProperty({
+    enum: ['awaiting', 'decided', 'resolved'],
+    enumName: 'DentistViewState',
+    description:
+      'resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned',
+  })
+  state: 'awaiting' | 'decided' | 'resolved';
 
   @ApiProperty({
     type: DentistDecisionDto,

@@ -221,8 +221,38 @@ export class DentistService {
         thresholdMm: true,
         doctor: { select: { displayName: true } },
         lab: { select: { name: true } },
+        status: true,
       },
     });
+    const base = {
+      caseRef: d.caseId.slice(0, 8),
+      toothFdi: c.toothFdi,
+      doctorName: c.doctor.displayName,
+      labName: c.lab.name,
+      message: d.finalMessage as unknown as DecisionDraftDto,
+      roi: c.roi as unknown as Roi,
+      decision:
+        d.choice && d.decidedBy && d.decidedAt
+          ? {
+              choice: d.choice,
+              decidedBy: d.decidedBy,
+              decidedAt: d.decidedAt.toISOString(),
+            }
+          : null,
+      expiresAt: d.tokenExpiresAt!.toISOString(),
+    };
+    if (await rescanPassed(db, d, c.status)) {
+      // The scan the dentist was asked about is superseded: show nothing of it.
+      return {
+        ...base,
+        heatmapUrl: null,
+        opposingUrl: null,
+        minPoint: null,
+        minClearanceMm: null,
+        thresholdMm: c.thresholdMm ?? DEFAULT_THRESHOLD_MM,
+        state: 'resolved',
+      };
+    }
     const run = await db.qcRun.findUniqueOrThrow({
       where: { id: d.qcRunId },
       include: {
@@ -240,29 +270,41 @@ export class DentistService {
     const threshold =
       run.findings[0]?.thresholdMm ?? c.thresholdMm ?? DEFAULT_THRESHOLD_MM;
     return {
-      caseRef: d.caseId.slice(0, 8),
-      toothFdi: c.toothFdi,
-      doctorName: c.doctor.displayName,
-      labName: c.lab.name,
-      message: d.finalMessage as unknown as DecisionDraftDto,
+      ...base,
       heatmapUrl: meshes.heatmapUrl,
       opposingUrl: meshes.opposingUrl,
-      roi: c.roi as unknown as Roi,
       minPoint: meshes.minPoint,
       minClearanceMm: run.minClearanceMm,
       thresholdMm: threshold,
       state: d.status === DecisionStatus.DECIDED ? 'decided' : 'awaiting',
-      decision:
-        d.choice && d.decidedBy && d.decidedAt
-          ? {
-              choice: d.choice,
-              decidedBy: d.decidedBy,
-              decidedAt: d.decidedAt.toISOString(),
-            }
-          : null,
-      expiresAt: d.tokenExpiresAt!.toISOString(),
     };
   }
+}
+
+/**
+ * True when the dentist chose a rescan and a later scan has since passed the
+ * lab's check (the case is at QC_PASSED, or at PENDING_RX once a technician
+ * has to look at the Rx).
+ */
+async function rescanPassed(
+  db: Pick<TxClient, 'qcRun'>,
+  d: Decision,
+  status: CaseStatus,
+): Promise<boolean> {
+  if (d.status !== DecisionStatus.DECIDED) return false;
+  if (d.choice !== DecisionChoice.RESCAN) return false;
+  if (status !== CaseStatus.QC_PASSED && status !== CaseStatus.PENDING_RX) {
+    return false;
+  }
+  const asked = await db.qcRun.findUniqueOrThrow({
+    where: { id: d.qcRunId },
+    select: { attempt: true },
+  });
+  const later = await db.qcRun.findFirst({
+    where: { caseId: d.caseId, attempt: { gt: asked.attempt } },
+    select: { id: true },
+  });
+  return later !== null;
 }
 
 /** The clearance finding of the run the dentist accepted, if it has one. */

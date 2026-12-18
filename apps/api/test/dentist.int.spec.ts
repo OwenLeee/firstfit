@@ -409,10 +409,8 @@ describe('Dentist decision page (integration)', () => {
     );
   });
 
-  it('rescan then passing QC sets ELIGIBLE', async () => {
-    const { id, token } = await sentCase();
-    await decide(token, 'RESCAN').expect(200);
-
+  /** Files a rescan for a case and runs its QC at the given clearance. */
+  async function rescanWith(id: string, clearanceMm: number): Promise<string> {
     const sub = await http()
       .post('/intake/simulate/rescan')
       .send({ caseId: id })
@@ -427,18 +425,73 @@ describe('Dentist decision page (integration)', () => {
     const run2 = await prisma.qcRun.findFirstOrThrow({
       where: { caseId: id, attempt: 2 },
     });
-    h.clearance.mockResolvedValue(clearanceResponse(1.202));
+    h.clearance.mockResolvedValue(clearanceResponse(clearanceMm));
     await expect(h.qcWorker.handle(id, run2.id)).resolves.toBe('recorded');
+    return run2.id;
+  }
+
+  it('rescan then passing QC sets ELIGIBLE', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+
+    await rescanWith(id, 1.202);
 
     const c = await load(id);
     expect(c.status).toBe(CaseStatus.QC_PASSED);
     expect(c.guaranteeStatus).toBe(GuaranteeStatus.ELIGIBLE);
     expect(verifyChain(c.events).valid).toBe(true);
-    // The old link still shows the request it answered, until it expires.
-    expect((await view(token).expect(200)).body).toMatchObject({
-      minClearanceMm: 0.6,
-      state: 'decided',
+  });
+
+  it('a decided rescan link is resolved once the rescan passed, with no scan data', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanWith(id, 1.202);
+
+    const res = await view(token).expect(200);
+    expect(Object.keys(res.body).sort()).toEqual(VIEW_KEYS);
+    expect(res.body).toMatchObject({
+      state: 'resolved',
+      heatmapUrl: null,
+      opposingUrl: null,
+      minPoint: null,
+      minClearanceMm: null,
+      decision: { choice: 'RESCAN' },
     });
+    // A second tap on the old link still gets 409 with the same body.
+    const post = await decide(token, 'PROCEED').expect(409);
+    expect(post.body.state).toBe('resolved');
+    expect(post.body.heatmapUrl).toBeNull();
+  });
+
+  it('a decided rescan link stays decided while the rescan is flagged', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanWith(id, 0.5);
+
+    expect((await load(id)).status).not.toBe(CaseStatus.QC_PASSED);
+    const res = await view(token).expect(200);
+    expect(res.body).toMatchObject({ state: 'decided', minClearanceMm: 0.6 });
+    expect(res.body.heatmapUrl).toEqual(expect.any(String));
+  });
+
+  it('a decided rescan link stays decided before the rescan is in', async () => {
+    const { token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+
+    expect((await view(token).expect(200)).body.state).toBe('decided');
+  });
+
+  it('an expired link is 410 even when the rescan passed', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanWith(id, 1.202);
+    await expire(id);
+
+    const recorded = {
+      message: 'This link has expired. Your answer was recorded: Rescan now.',
+    };
+    expect((await view(token).expect(410)).body).toEqual(recorded);
+    expect((await decide(token, 'RESCAN').expect(410)).body).toEqual(recorded);
   });
 
   // The demo storyline end to end: the fcz-auto scenario is flagged and

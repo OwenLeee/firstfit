@@ -2019,8 +2019,10 @@
         "type": "string",
         "enum": [
           "awaiting",
-          "decided"
-        ]
+          "decided",
+          "resolved"
+        ],
+        "description": "resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned"
       },
       "DentistDecisionDto": {
         "type": "object",
@@ -2107,6 +2109,7 @@
             "type": "number"
           },
           "state": {
+            "description": "resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned",
             "allOf": [
               {
                 "$ref": "#/components/schemas/DentistViewState"

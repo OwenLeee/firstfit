@@ -45,10 +45,29 @@ export function DentistPage() {
         <p className="error">Something went wrong. Please try again.</p>
       ) : query.data.kind === 'message' ? (
         <p className="dentist-message">{query.data.message}</p>
+      ) : query.data.view.state === 'resolved' ? (
+        <Resolved view={query.data.view} />
       ) : (
         <Request token={token} view={query.data.view} />
       )}
     </main>
+  )
+}
+
+/** The rescan the dentist asked for came in and passed: nothing left to answer. */
+function Resolved({ view }: { view: DentistView }) {
+  return (
+    <>
+      <header>
+        <p className="muted dentist-lab">
+          {view.labName} · Case {view.caseRef}
+        </p>
+        <h1>Rescan received, all good</h1>
+      </header>
+      <div className="dentist-card" role="status">
+        <p>The new scan passed the lab's check, so there's nothing more to do.</p>
+      </div>
+    </>
   )
 }
 

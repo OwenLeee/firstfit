@@ -620,8 +620,11 @@ export interface components {
             /** Format: uuid */
             caseId: string;
         };
-        /** @enum {string} */
-        DentistViewState: "awaiting" | "decided";
+        /**
+         * @description resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned
+         * @enum {string}
+         */
+        DentistViewState: "awaiting" | "decided" | "resolved";
         DentistDecisionDto: {
             choice: components["schemas"]["DecisionChoice"];
             decidedBy: components["schemas"]["DecidedBy"];
@@ -647,6 +650,7 @@ export interface components {
             minPoint: number[] | null;
             minClearanceMm: number | null;
             thresholdMm: number;
+            /** @description resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned */
             state: components["schemas"]["DentistViewState"];
             /** @description The recorded choice; null until one is made */
             decision: components["schemas"]["DentistDecisionDto"] | null;
