@@ -12,6 +12,7 @@ test:
 
 reset:
 	pnpm --filter api exec prisma migrate reset --force
+	pnpm --filter api exec tsx scripts/clear-jobs.ts
 
 dev-engine:
 	cd services/engine && uv run --env-file ../../.env uvicorn engine.main:app --reload --port 8000

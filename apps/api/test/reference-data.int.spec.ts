@@ -1,5 +1,7 @@
 import { CaseStatus } from '../src/generated/prisma/enums.js';
 import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
+import { BossService } from '../src/jobs/boss.service.js';
+import { LEGACY_QUEUES, QUEUES } from '../src/jobs/queues.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
   REFERENCE_IDS,
@@ -62,5 +64,56 @@ describe('reference data (integration)', () => {
     expect(await prisma.lab.count()).toBe(1);
     expect(await prisma.doctor.count()).toBe(2);
     expect(await prisma.autoSendPolicy.count()).toBe(1);
+  });
+
+  describe('with pg-boss running', () => {
+    let boss: BossService;
+    // Every queue the app uses, plus the old draft queue an existing
+    // database may still have.
+    const names = [...Object.values(QUEUES), ...LEGACY_QUEUES];
+
+    beforeAll(async () => {
+      boss = new BossService();
+      await boss.onModuleInit();
+      for (const name of LEGACY_QUEUES) await boss.boss.createQueue(name);
+    });
+
+    afterAll(async () => {
+      await boss.onModuleDestroy();
+    });
+
+    const openJobs = async (name: string) =>
+      (await boss.boss.findJobs(name)).filter((j) =>
+        ['created', 'retry', 'active'].includes(j.state),
+      );
+
+    it('resetCaseData clears queued, active and retrying jobs on every queue', async () => {
+      for (const name of names) {
+        await boss.boss.send(name, { caseId: 'stale' }, { singletonKey: 'a' });
+      }
+      // One job per queue is picked up, so it is active; one of those fails
+      // and waits for its retry.
+      for (const name of names) {
+        await boss.boss.send(
+          name,
+          { caseId: 'stale-2' },
+          { singletonKey: 'b' },
+        );
+      }
+      const [active] = await boss.boss.fetch(QUEUES.rxExtract);
+      await boss.boss.fetch(QUEUES.qcClearance);
+      await boss.boss.fail(QUEUES.rxExtract, active.id, { error: 'x' });
+      const states = new Set<string>();
+      for (const name of names) {
+        for (const j of await openJobs(name)) states.add(j.state);
+      }
+      expect([...states].sort()).toEqual(['active', 'created', 'retry']);
+
+      await resetCaseData(prisma);
+
+      for (const name of names) {
+        expect(await openJobs(name)).toEqual([]);
+      }
+    });
   });
 });

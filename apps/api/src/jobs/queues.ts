@@ -10,6 +10,12 @@ export const QUEUES = {
   sweep: 'ops.sweep',
 } as const;
 
+/**
+ * Queues the API no longer uses that an existing database may still have.
+ * Nothing works them; a case data reset clears their jobs with the rest.
+ */
+export const LEGACY_QUEUES: readonly string[] = ['message.draft'];
+
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** A clearance measurement for one QC run of a case. */

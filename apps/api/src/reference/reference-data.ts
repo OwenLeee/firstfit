@@ -3,6 +3,7 @@ import {
   QcFindingType,
   Severity,
 } from '../generated/prisma/enums.js';
+import { LEGACY_QUEUES, QUEUES } from '../jobs/queues.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 /** Fixed ids so seeding is idempotent and tests can refer to the rows. */
@@ -71,9 +72,35 @@ export async function seedReferenceData(prisma: PrismaService): Promise<void> {
   });
 }
 
-/** Clears all case-side data; leaves reference tables and pg-boss alone. */
+/** pg-boss's default schema, which BossService uses. */
+const BOSS_SCHEMA = 'pgboss';
+
+/**
+ * Deletes the jobs still to run (queued, active or waiting for a retry) on
+ * every queue the API uses, and on the old ones. Finished jobs stay as
+ * history. Plain SQL, so it works without a running pg-boss (the seed script
+ * has none); a database where pg-boss never started has no job table and is
+ * left alone. A worker still running a deleted job finds nothing to complete.
+ */
+export async function clearQueuedJobs(prisma: PrismaService): Promise<void> {
+  const [{ table }] = await prisma.$queryRawUnsafe<{ table: string | null }[]>(
+    `SELECT to_regclass('${BOSS_SCHEMA}.job')::text AS "table"`,
+  );
+  if (table === null) return;
+  const names = [...Object.values(QUEUES), ...LEGACY_QUEUES];
+  await prisma.$executeRawUnsafe(
+    `DELETE FROM ${BOSS_SCHEMA}.job WHERE name = ANY($1::text[]) AND state IN ('created', 'retry', 'active')`,
+    names,
+  );
+}
+
+/**
+ * Clears all case-side data and the jobs that would act on it; leaves
+ * reference tables and pg-boss's finished jobs alone.
+ */
 export async function resetCaseData(prisma: PrismaService): Promise<void> {
   await prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "Decision", "RxExtraction", "QcFinding", "QcRun", "CaseFile", "CaseEvent", "IntakeSubmission", "Case" CASCADE',
   );
+  await clearQueuedJobs(prisma);
 }
