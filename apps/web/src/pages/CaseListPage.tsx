@@ -69,60 +69,62 @@ export function CaseListPage() {
 function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
   if (cases.length === 0) return <p className="muted">{empty}</p>
   return (
-    <table className="cases">
-      <thead>
-        <tr>
-          <th>Case</th>
-          <th>Status</th>
-          <th>Doctor</th>
-          <th>Tooth (FDI)</th>
-          <th>Guarantee</th>
-          <th>Min clearance</th>
-          <th>Threshold</th>
-          <th>Created</th>
-          <th>Updated</th>
-        </tr>
-      </thead>
-      <tbody>
-        {cases.map((c) => (
-          <tr key={c.id} className="case-row">
-            <td>
-              {/* Stretched over the whole row by CSS, so the row is one link. */}
-              <Link to={`/lab/cases/${c.id}`} className="row-link">
-                {shortId(c.id)}
-              </Link>
-            </td>
-            <td>
-              <span className={`status status-${c.status}`}>
-                {formatStatus(c.status)}
-              </span>
-              {c.qcError && <span className="error"> QC error</span>}
-            </td>
-            <td>{c.doctorName}</td>
-            <td>{c.toothFdi}</td>
-            <td>
-              <GuaranteeBadge
-                status={c.guaranteeStatus}
-                toothFdi={c.toothFdi}
-                compact
-              />
-            </td>
-            <td
-              className={
-                c.minClearanceMm !== null && c.minClearanceMm < c.thresholdMm
-                  ? 'below'
-                  : undefined
-              }
-            >
-              {formatMm(c.minClearanceMm)}
-            </td>
-            <td>{formatMm(c.thresholdMm)}</td>
-            <td className="muted">{formatDateTime(c.createdAt)}</td>
-            <td className="muted">{formatDateTime(c.updatedAt)}</td>
+    <div className="table-scroll">
+      <table className="cases">
+        <thead>
+          <tr>
+            <th>Case</th>
+            <th>Status</th>
+            <th>Doctor</th>
+            <th>Tooth (FDI)</th>
+            <th>Guarantee</th>
+            <th>Min clearance</th>
+            <th>Threshold</th>
+            <th>Created</th>
+            <th>Updated</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {cases.map((c) => (
+            <tr key={c.id} className="case-row">
+              <td>
+                {/* Stretched over the whole row by CSS, so the row is one link. */}
+                <Link to={`/lab/cases/${c.id}`} className="row-link">
+                  {shortId(c.id)}
+                </Link>
+              </td>
+              <td>
+                <span className={`status status-${c.status}`}>
+                  {formatStatus(c.status)}
+                </span>
+                {c.qcError && <span className="error"> QC error</span>}
+              </td>
+              <td className="nowrap">{c.doctorName}</td>
+              <td>{c.toothFdi}</td>
+              <td>
+                <GuaranteeBadge
+                  status={c.guaranteeStatus}
+                  toothFdi={c.toothFdi}
+                  compact
+                />
+              </td>
+              <td
+                className={
+                  c.minClearanceMm !== null && c.minClearanceMm < c.thresholdMm
+                    ? 'below'
+                    : undefined
+                }
+              >
+                {formatMm(c.minClearanceMm)}
+              </td>
+              <td>{formatMm(c.thresholdMm)}</td>
+              <td className="muted">{formatDateTime(c.createdAt)}</td>
+              <td className="muted">{formatDateTime(c.updatedAt)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -153,7 +155,7 @@ function AutoSentTab() {
                 <td>
                   <Link to={`/lab/cases/${a.caseId}`}>{shortId(a.caseId)}</Link>
                 </td>
-                <td>{a.doctorName}</td>
+                <td className="nowrap">{a.doctorName}</td>
                 <td>{a.toothFdi}</td>
                 <td>{a.policyNumber === null ? '—' : `#${a.policyNumber}`}</td>
                 <td className="muted">{formatDateTime(a.sentAt)}</td>

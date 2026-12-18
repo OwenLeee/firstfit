@@ -75,6 +75,16 @@ describe('CaseListPage rows', () => {
     expect(screen.getByRole('columnheader', { name: 'Created' })).toBeTruthy()
   })
 
+  it('scrolls the table sideways and keeps doctor names whole', async () => {
+    await renderPage()
+    const table = screen.getAllByRole('table')[0]
+    expect(table.parentElement?.classList.contains('table-scroll')).toBe(true)
+    const doctor = within(rowOf('abcdef12')).getByText('Dr Lee')
+    expect(doctor.classList.contains('nowrap')).toBe(true)
+    const badge = within(rowOf('abcdef12')).getByText('FirstFit Guaranteed')
+    expect(badge.classList.contains('badge')).toBe(true)
+  })
+
   it('gives each row its own link', async () => {
     await renderPage()
     const hrefs = screen

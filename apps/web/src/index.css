@@ -516,3 +516,18 @@ code {
   flex-wrap: wrap;
   gap: 12px;
 }
+
+/* Wide tables scroll inside their container instead of squeezing every cell. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.table-scroll table.cases {
+  min-width: 960px;
+}
+
+.badge,
+.status,
+.nowrap {
+  white-space: nowrap;
+}
