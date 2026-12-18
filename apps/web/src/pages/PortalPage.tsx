@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCases, useScenarios, useSimulateIntake, useSimulateRescan } from '../api'
-import { formatDateTime, formatStatus, shortId } from '../format'
+import { formatDateTime, shortId } from '../format'
+import { StatusStamp } from '../ui/StatusStamp'
 
 /** Stands in for the dentist's scanner portal. */
 export function PortalPage() {
@@ -68,58 +69,103 @@ export function PortalPage() {
 
   return (
     <main className="page">
-      <h1>Scanner portal simulator</h1>
-      <p className="muted">Pretend to be a dentist who just finished a scan.</p>
-      {scenarios.isPending && <p className="muted">Loading scenarios…</p>}
-      {scenarios.error && <p className="error">{scenarios.error.message}</p>}
-      <div className="scenario-grid">
-        {scenarios.data?.map((s) => (
-          <article key={s.key} className="scenario-card">
-            <h2>{s.label}</h2>
-            <p className="muted">{s.doctorName}</p>
-            <button
-              type="button"
-              onClick={() => once(`scan:${s.key}`, (cb) => simulate.mutate(s.key, cb))}
-              disabled={simulate.isPending}
-            >
-              {simulate.isPending && simulate.variables === s.key
-                ? 'Submitting…'
-                : 'Dentist finished scan'}
-            </button>
-          </article>
-        ))}
+      <div className="page-head">
+        <div>
+          <h1>Scanner portal simulator</h1>
+          <p>Pretend to be a dentist who just finished a scan.</p>
+        </div>
       </div>
-      {simulate.error && <p className="error">{simulate.error.message}</p>}
-      {simulate.isSuccess && (
-        <p className="muted">Scan submitted. It will appear in the lab case list.</p>
+      {scenarios.isPending && (
+        <p className="state" role="status">
+          Loading scenarios…
+        </p>
+      )}
+      {scenarios.error && (
+        <p className="state error" role="alert">
+          {scenarios.error.message}
+        </p>
+      )}
+      {scenarios.data && (
+        <div className="table-scroll portal-list">
+          <table className="register">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Doctor</th>
+                <th>
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {scenarios.data.map((s) => (
+                <tr key={s.key}>
+                  <td className="scenario">{s.label}</td>
+                  <td className="nowrap">{s.doctorName}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => once(`scan:${s.key}`, (cb) => simulate.mutate(s.key, cb))}
+                      disabled={simulate.isPending}
+                    >
+                      {simulate.isPending && simulate.variables === s.key
+                        ? 'Submitting…'
+                        : 'Dentist finished scan'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {simulate.error && (
+            <p className="state error portal-status" role="alert">
+              {simulate.error.message}
+            </p>
+          )}
+          {simulate.isSuccess && (
+            <p className="muted portal-status" role="status">
+              Scan submitted. It will appear in the lab case list.
+            </p>
+          )}
+        </div>
       )}
 
-      <h2>Cases on hold</h2>
-      {cases.error && <p className="error">{cases.error.message}</p>}
-      {onHold.length === 0 && <p className="muted">No cases are on hold.</p>}
-      <ul className="hold-list">
-        {onHold.map((c) => (
-          <li key={c.id}>
-            {shortId(c.id)} · Tooth {c.toothFdi} · {c.doctorName} · created{' '}
-            {formatDateTime(c.createdAt)} ·{' '}
-            <span className={`status status-${c.status}`}>
-              {formatStatus(c.status)}
-            </span>{' '}
-            <button
-              type="button"
-              onClick={() => void submitRescan(c.id)}
-              disabled={submitting.has(c.id)}
-            >
-              {submitting.has(c.id) ? 'Submitting…' : 'Submit rescan'}
-            </button>
-          </li>
+      <section aria-labelledby="hold-h">
+        <div className="sec-h">
+          <h2 id="hold-h">Cases on hold</h2>
+        </div>
+        {cases.error && (
+          <p className="state error" role="alert">
+            {cases.error.message}
+          </p>
+        )}
+        {onHold.length === 0 && <p className="state">No cases are on hold.</p>}
+        <ul className="hold-list">
+          {onHold.map((c) => (
+            <li key={c.id}>
+              <StatusStamp status={c.status} />
+              <span className="hold-what">
+                <span className="mono">{shortId(c.id)}</span> · Tooth {c.toothFdi} ·{' '}
+                {c.doctorName} · created {formatDateTime(c.createdAt)}
+              </span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void submitRescan(c.id)}
+                disabled={submitting.has(c.id)}
+              >
+                {submitting.has(c.id) ? 'Submitting…' : 'Submit rescan'}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {rescanErrors.map((r) => (
+          <p key={r.id} className="state error" role="alert">
+            Case {shortId(r.id)}: {r.message}
+          </p>
         ))}
-      </ul>
-      {rescanErrors.map((r) => (
-        <p key={r.id} className="error">
-          Case {shortId(r.id)}: {r.message}
-        </p>
-      ))}
+      </section>
     </main>
   )
 }

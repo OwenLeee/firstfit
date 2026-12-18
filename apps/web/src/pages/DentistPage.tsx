@@ -13,6 +13,9 @@ import {
   useDentistDecision,
   useDentistView,
 } from '../api'
+import { formatMm } from '../format'
+import { Glyph, Icon, type IconName } from '../ui/Glyph'
+import { ToleranceBar } from '../ui/ToleranceBar'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
 
@@ -21,6 +24,20 @@ const CHOICE_BY_KEY: Record<string, DentistChoice> = {
   proceed: 'PROCEED',
   call_me: 'CALL_ME',
 }
+
+/** The icon on each option's button. */
+const OPTION_ICON: Record<string, IconName> = {
+  rescan: 'rescan',
+  proceed: 'forward',
+  call_me: 'phone',
+}
+
+const expiryFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+})
 
 const CONFIRMATION: Record<DentistChoice, string> = {
   RESCAN: 'Thanks — rescan requested. The lab has been notified.',
@@ -34,13 +51,22 @@ export function DentistPage() {
   const query = useDentistView(token)
 
   return (
+    <div className="slip-page">
     <main className="dentist">
       {query.isPending ? (
-        <p className="muted">Loading…</p>
+        <p className="state" role="status">
+          Loading…
+        </p>
       ) : query.isError ? (
-        <p className="error">Something went wrong. Please try again.</p>
+        <p className="dentist-message error" role="alert">
+          <Glyph name="triangle" />
+          Something went wrong. Please try again.
+        </p>
       ) : query.data.kind === 'message' ? (
-        <p className="dentist-message">{query.data.message}</p>
+        <p className="dentist-message">
+          <Glyph name="octagon" />
+          {query.data.message}
+        </p>
       ) : query.data.view.state === 'resolved' ? (
         <Resolved view={query.data.view} />
       ) : query.data.view.state === 'rescan_received' ? (
@@ -49,6 +75,7 @@ export function DentistPage() {
         <Request token={token} view={query.data.view} />
       )}
     </main>
+    </div>
   )
 }
 
@@ -56,13 +83,10 @@ export function DentistPage() {
 function Resolved({ view }: { view: DentistResolvedView }) {
   return (
     <>
-      <header>
-        <p className="muted dentist-lab">
-          {view.labName} · Case {view.caseRef}
-        </p>
-        <h1>Rescan received, all good</h1>
-      </header>
-      <div className="dentist-card" role="status">
+      <SlipHead view={view} />
+      <h1>Rescan received, all good</h1>
+      <div className="dentist-card is-done" role="status">
+        <Glyph name="check" />
         <p>The new scan passed the lab's check, so there's nothing more to do.</p>
       </div>
     </>
@@ -73,12 +97,8 @@ function Resolved({ view }: { view: DentistResolvedView }) {
 function RescanReceived({ view }: { view: DentistRescanReceivedView }) {
   return (
     <>
-      <header>
-        <p className="muted dentist-lab">
-          {view.labName} · Case {view.caseRef}
-        </p>
-        <h1>Rescan received; the lab will be in touch</h1>
-      </header>
+      <SlipHead view={view} />
+      <h1>Rescan received; the lab will be in touch</h1>
     </>
   )
 }
@@ -97,16 +117,12 @@ function Request({
 
   return (
     <>
-      <header>
-        <p className="muted dentist-lab">
-          {view.labName} · Case {view.caseRef}
-        </p>
-        <h1>{view.message.subject}</h1>
-      </header>
-      <p className="dentist-body">{view.message.body}</p>
-      <Viewer token={token} view={view} />
+      <SlipHead view={view} />
+      <h1>{view.message.subject}</h1>
+      <Readout view={view} />
       {recorded ? (
-        <div className="dentist-card" role="status">
+        <div className="dentist-card is-done" role="status">
+          <Glyph name="check" />
           <p>
             {decision.data && !conflict
               ? CONFIRMATION[recorded.choice]
@@ -115,25 +131,12 @@ function Request({
         </div>
       ) : conflict ? (
         <div className="dentist-card" role="status">
+          <Glyph name="octagon" />
           <p>This case is no longer waiting for a decision</p>
         </div>
       ) : (
         <>
-          <fieldset className="dentist-who">
-            <legend>Who is deciding?</legend>
-            {(['DENTIST', 'ASSISTANT'] as const).map((who) => (
-              <label key={who}>
-                <input
-                  type="radio"
-                  name="who"
-                  checked={decidedBy === who}
-                  onChange={() => setDecidedBy(who)}
-                />
-                {who === 'DENTIST' ? 'Dentist' : 'Assistant'}
-              </label>
-            ))}
-          </fieldset>
-          <div className="dentist-options">
+          <div className="dentist-options" role="group" aria-label="Your decision">
             {view.message.options.map((o) => {
               const choice = CHOICE_BY_KEY[o.key]
               if (!choice) return null
@@ -141,24 +144,91 @@ function Request({
                 <button
                   key={o.key}
                   type="button"
-                  className="dentist-option"
+                  className={o.key === 'rescan' ? 'dentist-option primary' : 'dentist-option'}
                   disabled={decision.isPending}
                   onClick={() => decision.mutate({ choice, decidedBy })}
                 >
-                  <strong>{o.label}</strong>
-                  <span>{o.consequence}</span>
+                  <span className="t">
+                    {o.label}
+                    <Icon name={OPTION_ICON[o.key] ?? 'forward'} />
+                  </span>
+                  <span className="c">{o.consequence}</span>
                 </button>
               )
             })}
           </div>
           {decision.isError && (
-            <p className="error" role="alert">
+            <p className="dentist-message error" role="alert">
+              <Glyph name="triangle" />
               Your choice was not sent. Please try again.
             </p>
           )}
+          <fieldset className="dentist-who">
+            <legend>Who is deciding?</legend>
+            <div className="opts-r">
+              {(['DENTIST', 'ASSISTANT'] as const).map((who) => (
+                <label key={who}>
+                  <input
+                    type="radio"
+                    name="who"
+                    checked={decidedBy === who}
+                    onChange={() => setDecidedBy(who)}
+                  />
+                  {who === 'DENTIST' ? 'Dentist' : 'Assistant'}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </>
       )}
+      <p className="dentist-body">{view.message.body}</p>
+      <Viewer token={token} view={view} />
+      {!recorded && !conflict && (
+        <p className="expiry">
+          <Icon name="clock" />
+          <span>
+            This link works until{' '}
+            <time dateTime={view.expiresAt}>
+              {expiryFormat.format(new Date(view.expiresAt))}
+            </time>
+            .
+          </span>
+        </p>
+      )}
     </>
+  )
+}
+
+/** Who is asking, about which case. */
+function SlipHead({ view }: { view: { labName: string; caseRef: string } }) {
+  return (
+    <header className="slip-from">
+      <p className="dentist-lab">
+        {view.labName} · Case {view.caseRef}
+      </p>
+    </header>
+  )
+}
+
+/** The one measured fact, at hero size, against what is required. */
+function Readout({ view }: { view: DentistRequestView }) {
+  const m = view.minClearanceMm
+  if (m === null) return null
+  return (
+    <div className="readout">
+      <p className="hero num">
+        {m.toFixed(2)}
+        <span className="unit">mm</span>
+      </p>
+      <p className="need">
+        measured at the lowest point · <b>{formatMm(view.thresholdMm)} required</b>
+      </p>
+      <ToleranceBar
+        measuredMm={m}
+        requiredMm={view.thresholdMm}
+        label={`${formatMm(m)} measured; required ${formatMm(view.thresholdMm)}`}
+      />
+    </div>
   )
 }
 
@@ -175,7 +245,7 @@ function Viewer({
   const heatmapUrl = view.heatmapUrl === failed ? null : view.heatmapUrl
 
   if (!heatmapUrl) {
-    return <p className="muted viewer-empty">The scan view is not available.</p>
+    return <p className="viewer-empty">The scan view is not available.</p>
   }
 
   const reload = async () => {
@@ -187,7 +257,7 @@ function Viewer({
   }
 
   return (
-    <div className="dentist-viewer">
+    <div className="dentist-viewer drawing">
       <ViewerErrorBoundary
         onRetry={reload}
         resetKeys={[heatmapUrl, view.opposingUrl]}

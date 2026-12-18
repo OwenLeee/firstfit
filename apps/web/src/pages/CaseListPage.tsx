@@ -13,8 +13,12 @@ import {
   formatMm,
   formatShortDateTime,
   formatStatus,
+  formatThreshold,
   shortId,
 } from '../format'
+import { Glyph } from '../ui/Glyph'
+import { StatusStamp } from '../ui/StatusStamp'
+import { ToleranceBar } from '../ui/ToleranceBar'
 
 type Tab = 'all' | 'review' | 'auto'
 
@@ -40,15 +44,17 @@ export function CaseListPage() {
 
   return (
     <main className="page">
-      <h1>Lab cases</h1>
-      <div className="tabs" role="tablist">
+      <div className="page-head">
+        <h1>Lab cases</h1>
+      </div>
+      <div className="tabs" role="tablist" aria-label="Case filter">
         {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
             role="tab"
             aria-selected={tab === t.key}
-            className={tab === t.key ? 'tab active' : 'tab'}
+            className="tab"
             onClick={() => setTab(t.key)}
           >
             {t.label}
@@ -57,8 +63,16 @@ export function CaseListPage() {
       </div>
       {tab !== 'auto' && (
         <>
-          {isPending && <p className="muted">Loading cases…</p>}
-          {error && <p className="error">{error.message}</p>}
+          {isPending && (
+            <p className="state" role="status">
+              Loading cases…
+            </p>
+          )}
+          {error && (
+            <p className="state error" role="alert">
+              {error.message}
+            </p>
+          )}
           {cases && (
             <CaseTable
               cases={tab === 'all' ? cases : (needsReview ?? [])}
@@ -73,10 +87,10 @@ export function CaseListPage() {
 }
 
 function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
-  if (cases.length === 0) return <p className="muted">{empty}</p>
+  if (cases.length === 0) return <p className="state">{empty}</p>
   return (
     <div className="table-scroll">
-      <table className="cases">
+      <table className="cases register">
         <thead>
           <tr>
             <th>Case</th>
@@ -86,27 +100,30 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
             <th>Guarantee</th>
             <th>Min clearance</th>
             <th>Threshold</th>
-            <th>Created</th>
-            <th>Updated</th>
+            <th className="when">Created</th>
+            <th className="when">Updated</th>
           </tr>
         </thead>
         <tbody>
           {cases.map((c) => (
             <tr key={c.id} className="case-row">
-              <td>
+              <td className="case-id">
                 {/* Stretched over the whole row by CSS, so the row is one link. */}
                 <Link to={`/lab/cases/${c.id}`} className="row-link">
                   {shortId(c.id)}
                 </Link>
               </td>
               <td>
-                <span className={`status status-${c.status}`}>
-                  {formatStatus(c.status)}
-                </span>
-                {c.qcError && <span className="error"> QC error</span>}
+                <StatusStamp status={c.status} />
+                {c.qcError && (
+                  <span className="qc-flagline error">
+                    <Glyph name="triangle" />
+                    QC error
+                  </span>
+                )}
               </td>
               <td className="nowrap">{c.doctorName}</td>
-              <td>{c.toothFdi}</td>
+              <td className="tooth num">{c.toothFdi}</td>
               <td>
                 <GuaranteeBadge
                   status={c.guaranteeStatus}
@@ -114,26 +131,60 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
                   compact
                 />
               </td>
-              <td
-                className={
-                  c.minClearanceMm !== null && c.minClearanceMm < c.thresholdMm
-                    ? 'nowrap below'
-                    : 'nowrap'
-                }
-              >
-                {formatMm(c.minClearanceMm)}
+              <td className="nowrap">
+                <Reading c={c} />
               </td>
-              <td className="nowrap">{formatMm(c.thresholdMm)}</td>
-              <td className="muted nowrap">
+              <td className={openRange(c) ? 'thr' : 'thr nowrap'}>
+                {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}
+              </td>
+              <td className="when nowrap">
                 <ShortTime iso={c.createdAt} />
               </td>
-              <td className="muted nowrap">
+              <td className="when nowrap">
                 <ShortTime iso={c.updatedAt} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+/** The range the material could still take, when it is still open. */
+function openRange(c: CaseSummary) {
+  const r = c.thresholdRangeMm
+  return r && r.min !== r.max ? r : null
+}
+
+/** The measured minimum and where it sits against the required one. */
+function Reading({ c }: { c: CaseSummary }) {
+  const range = openRange(c)
+  const required = range ? range.min : (c.thresholdRangeMm?.min ?? c.thresholdMm)
+  const requiredText = formatThreshold(c.thresholdMm, c.thresholdRangeMm)
+  const m = c.minClearanceMm
+  return (
+    <div className="reading">
+      {m === null ? (
+        <span className="val is-pending">
+          {c.status === 'QC_RUNNING' ? 'Measuring…' : 'Not measured'}
+        </span>
+      ) : (
+        <span className="val num">
+          {m.toFixed(2)}
+          <span className="unit"> mm</span>
+        </span>
+      )}
+      <ToleranceBar
+        measuredMm={m}
+        requiredMm={required}
+        requiredMaxMm={range ? range.max : null}
+        label={
+          m === null
+            ? `Not measured yet; required ${requiredText}`
+            : `${formatMm(m)} measured; required ${requiredText}`
+        }
+      />
     </div>
   )
 }
@@ -151,33 +202,42 @@ function AutoSentTab() {
   const autoSent = useAutoSent()
   return (
     <>
-      {autoSent.isPending && <p className="muted">Loading…</p>}
-      {autoSent.error && <p className="error">{autoSent.error.message}</p>}
+      {autoSent.isPending && (
+        <p className="state" role="status">
+          Loading…
+        </p>
+      )}
+      {autoSent.error && (
+        <p className="state error" role="alert">
+          {autoSent.error.message}
+        </p>
+      )}
       {autoSent.data && autoSent.data.length === 0 && (
-        <p className="muted">Nothing was sent automatically yet.</p>
+        <p className="state">Nothing was sent automatically yet.</p>
       )}
       {autoSent.data && autoSent.data.length > 0 && (
-        <table className="cases">
+        <div className="table-scroll">
+        <table className="cases register">
           <thead>
             <tr>
               <th>Case</th>
               <th>Doctor</th>
               <th title="FDI tooth number">Tooth</th>
               <th>Policy</th>
-              <th>Sent</th>
+              <th className="when">Sent</th>
               <th>Outcome</th>
             </tr>
           </thead>
           <tbody>
             {autoSent.data.map((a) => (
               <tr key={a.caseId}>
-                <td>
+                <td className="case-id">
                   <Link to={`/lab/cases/${a.caseId}`}>{shortId(a.caseId)}</Link>
                 </td>
                 <td className="nowrap">{a.doctorName}</td>
-                <td>{a.toothFdi}</td>
-                <td>{a.policyNumber === null ? '—' : `#${a.policyNumber}`}</td>
-                <td className="muted nowrap">
+                <td className="tooth num">{a.toothFdi}</td>
+                <td className="num">{a.policyNumber === null ? '—' : `#${a.policyNumber}`}</td>
+                <td className="when nowrap">
                   <ShortTime iso={a.sentAt} />
                 </td>
                 <td>
@@ -187,6 +247,7 @@ function AutoSentTab() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <PoliciesList />
     </>
@@ -198,9 +259,15 @@ function PoliciesList() {
   const policies = usePolicies()
   const toggle = useTogglePolicy()
   return (
-    <section>
-      <h2>Auto-send policies</h2>
-      {policies.error && <p className="error">{policies.error.message}</p>}
+    <section className="policies-block" aria-labelledby="policies-h">
+      <div className="sec-h">
+        <h2 id="policies-h">Auto-send policies</h2>
+      </div>
+      {policies.error && (
+        <p className="state error" role="alert">
+          {policies.error.message}
+        </p>
+      )}
       <ul className="policies">
         {policies.data?.map((p) => (
           <li key={p.id}>
@@ -213,9 +280,11 @@ function PoliciesList() {
                 onChange={(e) =>
                   toggle.mutate({ id: p.id, enabled: e.target.checked })
                 }
-              />{' '}
-              <strong>#{p.number}</strong> {p.name}
-            </label>{' '}
+              />
+              <span>
+                <strong className="num">#{p.number}</strong> {p.name}
+              </span>
+            </label>
             <span className="muted">
               approved by {p.approvedBy} ·{' '}
               {p.enabled ? 'on' : 'off, cases go to review'}
@@ -223,7 +292,11 @@ function PoliciesList() {
           </li>
         ))}
       </ul>
-      {toggle.error && <p className="error">{toggle.error.message}</p>}
+      {toggle.error && (
+        <p className="state error" role="alert">
+          {toggle.error.message}
+        </p>
+      )}
     </section>
   )
 }
