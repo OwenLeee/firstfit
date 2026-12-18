@@ -2,7 +2,7 @@ import type { components } from '@firstfit/contracts/engine';
 import { isSettledRxIssue, type RxSettled } from '../qc/guarantee.js';
 import type { Material, QcFindingType } from '../generated/prisma/enums.js';
 import type { ConfirmedFields } from '../qc/guarantee.js';
-import { displayEngineMaterialName, displayMaterial } from './material.js';
+import { displayEngineMaterialName, materialLabel } from './material.js';
 import { RX_UNAVAILABLE_DETAIL, RX_UNREADABLE_DETAIL } from './stand-in.js';
 
 type RxIssue = components['schemas']['RxIssue'];
@@ -82,7 +82,10 @@ export function issueText(issue: RxIssue): string {
 /** Who a settled issue reads as confirmed by: the source, as the Rx card's chip names it. */
 const CONFIRMED_BY = 'Technician';
 
-/** The confirmed value of a settled issue's field as it reads in a sentence. */
+/**
+ * The confirmed value of a settled issue's field as its line shows it, e.g.
+ * "Zirconia" or "tooth 36".
+ */
 function confirmedValue(
   field: Field,
   c: ConfirmedFields,
@@ -90,7 +93,7 @@ function confirmedValue(
 ): string | null {
   if (field === 'material') {
     const m = c.material ?? caseMaterial;
-    return m ? displayMaterial(m) : null;
+    return m ? materialLabel(m) : null;
   }
   if (field === 'fdi') {
     return c.toothFdi === undefined ? null : `tooth ${c.toothFdi}`;

@@ -440,8 +440,8 @@ describe('CasesController (integration)', () => {
     expect((res.body as CaseDetail).rx?.materialMentions).toEqual([
       {
         material: 'zirconia',
-        materialName: 'zirconia',
-        tooltip: 'full-contour zirconia',
+        materialName: 'Zirconia',
+        tooltip: 'Full-contour zirconia',
         text: 'FCZ',
         start: 4,
         end: 7,
@@ -449,7 +449,7 @@ describe('CasesController (integration)', () => {
     ]);
   });
 
-  it('GET /cases/:id names each mentioned material as a dentist reads it', async () => {
+  it('GET /cases/:id labels each mentioned material with its capitalised name', async () => {
     const id = await runningCase();
     await storeRx(id, conflictRx(), '#36 emax crown, A2');
 
@@ -458,8 +458,8 @@ describe('CasesController (integration)', () => {
     expect((res.body as CaseDetail).rx?.materialMentions).toEqual([
       {
         material: 'lithium_disilicate',
-        materialName: 'lithium disilicate (e.max)',
-        tooltip: 'lithium disilicate (e.max)',
+        materialName: 'Lithium disilicate (e.max)',
+        tooltip: 'Lithium disilicate (e.max)',
         text: 'emax',
         start: 4,
         end: 8,
@@ -604,15 +604,15 @@ describe('CasesController (integration)', () => {
     const res = await http().get(`/cases/${id}`).expect(200);
 
     expect((res.body as CaseDetail).rx?.materialNames).toEqual({
-      ZIRCONIA: 'zirconia',
-      LITHIUM_DISILICATE: 'lithium disilicate (e.max)',
+      ZIRCONIA: 'Zirconia',
+      LITHIUM_DISILICATE: 'Lithium disilicate (e.max)',
       PFM: 'PFM',
-      FULL_METAL: 'full-metal',
-      OTHER: 'another material',
+      FULL_METAL: 'Full-metal',
+      OTHER: 'Another material',
     });
   });
 
-  it('GET /cases/:id names the case material as a dentist reads it', async () => {
+  it('GET /cases/:id labels the case material with its capitalised name', async () => {
     const id = await runningCase();
     await prisma.case.update({
       where: { id },
@@ -622,7 +622,7 @@ describe('CasesController (integration)', () => {
     const res = await http().get(`/cases/${id}`).expect(200);
 
     expect((res.body as CaseDetail).materialName).toBe(
-      'lithium disilicate (e.max)',
+      'Lithium disilicate (e.max)',
     );
   });
 

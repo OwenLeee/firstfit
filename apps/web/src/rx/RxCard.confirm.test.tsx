@@ -30,11 +30,11 @@ const none = {
 } as const
 
 const MATERIAL_NAMES = {
-  ZIRCONIA: 'zirconia',
-  LITHIUM_DISILICATE: 'lithium disilicate (e.max)',
+  ZIRCONIA: 'Zirconia',
+  LITHIUM_DISILICATE: 'Lithium disilicate (e.max)',
   PFM: 'PFM',
-  FULL_METAL: 'full-metal',
-  OTHER: 'another material',
+  FULL_METAL: 'Full-metal',
+  OTHER: 'Another material',
 }
 
 /** A case whose form and notes disagree on the material. */
@@ -67,8 +67,8 @@ function conflictCase(
       materialMentions: [
         {
           material: 'lithium_disilicate',
-          materialName: 'lithium disilicate (e.max)',
-          tooltip: 'lithium disilicate (e.max)',
+          materialName: 'Lithium disilicate (e.max)',
+          tooltip: 'Lithium disilicate (e.max)',
           text: 'emax',
           start: 4,
           end: 8,
@@ -192,12 +192,12 @@ function confirmedCase(
   })
   c.events = events
   c.material = 'LITHIUM_DISILICATE'
-  c.materialName = 'lithium disilicate (e.max)'
+  c.materialName = 'Lithium disilicate (e.max)'
   c.materialSource = 'TECHNICIAN'
   c.rx!.merge.issues = [
     {
       ...c.rx!.merge.issues[0],
-      text: 'Confirmed: lithium disilicate (e.max) · Technician',
+      text: 'Confirmed: Lithium disilicate (e.max) · Technician',
       settled: true,
     },
     {
@@ -250,21 +250,47 @@ describe('RxCard findings', () => {
     },
   )
 
-  it('names the material row and the confirm choices as a dentist reads them', () => {
+  it('labels the material row and the confirm choices with the capitalised names', () => {
     renderCard(aiReadCase('PENDING_REVIEW'))
     expect(
       screen.getByText('Material', { selector: 'dt' }).nextElementSibling?.textContent,
-    ).toBe('lithium disilicate (e.max)AI')
+    ).toBe('Lithium disilicate (e.max)AI')
     expect(
       screen.getAllByRole('option').map((o) => o.textContent),
-    ).toEqual(['Select…', 'lithium disilicate (e.max)', 'full-metal'])
+    ).toEqual(['Select…', 'Lithium disilicate (e.max)', 'Full-metal'])
+  })
+
+  it('offers every material by its label when no material is a candidate', () => {
+    const c = aiReadCase('RX_REVIEW')
+    c.rx!.merge.candidate_materials = []
+    renderCard(c)
+    const options = screen.getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual([
+      'Select…',
+      'Zirconia',
+      'Lithium disilicate (e.max)',
+      'PFM',
+      'Full-metal',
+      'Another material',
+    ])
+    for (const label of options) expect(label).toMatch(/^[^a-z]/)
+  })
+
+  it('starts no material label on the card with a lowercase letter', () => {
+    const { container } = renderCard(confirmedCase('AWAITING_DECISION'))
+    const value = screen.getByText('Material', { selector: 'dt' })
+      .nextElementSibling?.firstChild?.textContent
+    expect(value).toMatch(/^[^a-z]/)
+    // The material issue; tooth and shade read "Confirmed: tooth 36 …".
+    const material = container.querySelector('.rx-issues li.resolved')
+    expect(material?.textContent).toMatch(/^Confirmed: [^a-z]/)
   })
 
   it('names a confirmed material the same way in the row and the finding', () => {
     renderCard(confirmedCase('AWAITING_DECISION'))
     expect(
       screen.getByText('Material', { selector: 'dt' }).nextElementSibling?.textContent,
-    ).toBe('lithium disilicate (e.max)Technician')
+    ).toBe('Lithium disilicate (e.max)Technician')
   })
 
   it('shows each issue the confirm settled as resolved, in the API words', () => {
@@ -273,7 +299,7 @@ describe('RxCard findings', () => {
       'listitem',
     )
     expect(material.textContent).toBe(
-      'Confirmed: lithium disilicate (e.max) · Technician',
+      'Confirmed: Lithium disilicate (e.max) · Technician',
     )
     expect(shade.textContent).toBe('Confirmed: shade A2 · Technician')
     for (const li of [material, shade]) {

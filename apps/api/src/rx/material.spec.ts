@@ -3,6 +3,8 @@ import {
   displayMaterial,
   ENGINE_MATERIALS,
   fromPrismaMaterial,
+  materialLabel,
+  materialLabels,
   mentionTooltip,
   toPrismaMaterial,
 } from './material.js';
@@ -37,6 +39,25 @@ describe('displayMaterial', () => {
   it('has a name for every material', () => {
     for (const m of Object.values(Material)) {
       expect(displayMaterial(m)).toMatch(/\S/);
+    }
+  });
+});
+
+describe('materialLabel', () => {
+  it('capitalises the engine name for a label on its own', () => {
+    expect(materialLabels()).toEqual({
+      ZIRCONIA: 'Zirconia',
+      LITHIUM_DISILICATE: 'Lithium disilicate (e.max)',
+      PFM: 'PFM',
+      FULL_METAL: 'Full-metal',
+      OTHER: 'Another material',
+    });
+    expect(materialLabel(Material.ZIRCONIA)).toBe('Zirconia');
+  });
+
+  it('starts no label with a lowercase letter', () => {
+    for (const m of Object.values(Material)) {
+      expect(materialLabel(m)).toMatch(/^[^a-z]/);
     }
   });
 });

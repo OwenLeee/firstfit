@@ -76,9 +76,24 @@ export function mentionTooltip(text: string, material: EngineMaterial): string {
   return ABBREVIATIONS.get(text.toLowerCase()) ?? DISPLAY_NAMES[material];
 }
 
-/** Every material as a dentist reads it, keyed by the database enum. */
-export function materialNames(): Record<Material, string> {
+/**
+ * A display name as a label on its own (a select option, a field value, a
+ * tooltip): its first letter capitalised, e.g. "Lithium disilicate (e.max)".
+ * The one place the lab's labels are made; mid-sentence, the name stays as
+ * the vocabulary has it.
+ */
+export function asLabel(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** The material as a label on its own, e.g. "Zirconia". */
+export function materialLabel(m: Material): string {
+  return asLabel(displayMaterial(m));
+}
+
+/** Every material as a label on its own, keyed by the database enum. */
+export function materialLabels(): Record<Material, string> {
   return Object.fromEntries(
-    Object.values(Material).map((m) => [m, displayMaterial(m)]),
+    Object.values(Material).map((m) => [m, materialLabel(m)]),
   ) as Record<Material, string>;
 }

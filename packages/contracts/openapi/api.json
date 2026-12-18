@@ -927,7 +927,7 @@
           },
           "text": {
             "type": "string",
-            "description": "The issue in plain words for the lab, with materials named as a dentist reads them, e.g. \"The form says lithium disilicate (e.max) but the notes say zirconia.\" Once settled, what the technician confirmed, e.g. \"Confirmed: tooth 36 · Technician\""
+            "description": "The issue in plain words for the lab, with materials named as a dentist reads them, e.g. \"The form says lithium disilicate (e.max) but the notes say zirconia.\" Once settled, what the technician confirmed, e.g. \"Confirmed: Zirconia · Technician\""
           },
           "settled": {
             "type": "boolean",
@@ -997,11 +997,11 @@
           },
           "materialName": {
             "type": "string",
-            "description": "The material as a dentist reads it, e.g. \"lithium disilicate (e.max)\""
+            "description": "The material as a label on its own (the vocabulary name, capitalised), e.g. \"Lithium disilicate (e.max)\""
           },
           "tooltip": {
             "type": "string",
-            "description": "What to show when the term is pointed at: an abbreviation's expansion (e.g. \"full-contour zirconia\" for \"FCZ\"), otherwise the material name"
+            "description": "What to show when the term is pointed at, capitalised: an abbreviation's expansion (e.g. \"Full-contour zirconia\" for \"FCZ\"), otherwise the material label"
           },
           "text": {
             "type": "string",
@@ -1117,7 +1117,7 @@
             }
           },
           "materialNames": {
-            "description": "Every material as a dentist reads it, e.g. LITHIUM_DISILICATE is \"lithium disilicate (e.max)\", for naming merged values and confirm choices",
+            "description": "Every material as a label on its own (the vocabulary name, capitalised), e.g. LITHIUM_DISILICATE is \"Lithium disilicate (e.max)\", for naming merged values and confirm choices",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MaterialNamesDto"
@@ -1751,7 +1751,7 @@
           "materialName": {
             "type": "string",
             "nullable": true,
-            "description": "The material as a dentist reads it, e.g. \"lithium disilicate (e.max)\"; null when the case has none"
+            "description": "The material as a label on its own (the vocabulary name, capitalised), e.g. \"Lithium disilicate (e.max)\"; null when the case has none"
           },
           "materialSource": {
             "nullable": true,

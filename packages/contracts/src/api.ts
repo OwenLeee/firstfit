@@ -326,7 +326,7 @@ export interface components {
             field: components["schemas"]["RxField"];
             /** @description The engine's own wording, kept as stored; not for display */
             detail: string;
-            /** @description The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." Once settled, what the technician confirmed, e.g. "Confirmed: tooth 36 · Technician" */
+            /** @description The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." Once settled, what the technician confirmed, e.g. "Confirmed: Zirconia · Technician" */
             text: string;
             /** @description Whether a technician settled the issue: by confirming the Rx, or for a material issue by setting the material */
             settled: boolean;
@@ -342,9 +342,9 @@ export interface components {
         };
         RxMaterialMentionDto: {
             material: components["schemas"]["RxMaterialName"];
-            /** @description The material as a dentist reads it, e.g. "lithium disilicate (e.max)" */
+            /** @description The material as a label on its own (the vocabulary name, capitalised), e.g. "Lithium disilicate (e.max)" */
             materialName: string;
-            /** @description What to show when the term is pointed at: an abbreviation's expansion (e.g. "full-contour zirconia" for "FCZ"), otherwise the material name */
+            /** @description What to show when the term is pointed at, capitalised: an abbreviation's expansion (e.g. "Full-contour zirconia" for "FCZ"), otherwise the material label */
             tooltip: string;
             /** @description The term as written in the notes */
             text: string;
@@ -382,7 +382,7 @@ export interface components {
             merge: components["schemas"]["RxMergeDto"];
             /** @description Every term in the notes that names a material, in order, from the engine's material vocabulary */
             materialMentions: components["schemas"]["RxMaterialMentionDto"][];
-            /** @description Every material as a dentist reads it, e.g. LITHIUM_DISILICATE is "lithium disilicate (e.max)", for naming merged values and confirm choices */
+            /** @description Every material as a label on its own (the vocabulary name, capitalised), e.g. LITHIUM_DISILICATE is "Lithium disilicate (e.max)", for naming merged values and confirm choices */
             materialNames: components["schemas"]["MaterialNamesDto"];
             /** @description Technician who confirmed the Rx, if one did */
             confirmedBy: string | null;
@@ -538,7 +538,7 @@ export interface components {
             /** @description While the material is unresolved (the case has none and the Rx resolved none), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null once the material is known */
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
             material: components["schemas"]["Material"] | null;
-            /** @description The material as a dentist reads it, e.g. "lithium disilicate (e.max)"; null when the case has none */
+            /** @description The material as a label on its own (the vocabulary name, capitalised), e.g. "Lithium disilicate (e.max)"; null when the case has none */
             materialName: string | null;
             materialSource: components["schemas"]["FieldSource"] | null;
             /** @description Steps in time order, one set per QC run, then the steps the current run is still waiting for */

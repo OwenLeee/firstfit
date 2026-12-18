@@ -18,11 +18,11 @@ const field = {
 } as const
 
 const MATERIAL_NAMES = {
-  ZIRCONIA: 'zirconia',
-  LITHIUM_DISILICATE: 'lithium disilicate (e.max)',
+  ZIRCONIA: 'Zirconia',
+  LITHIUM_DISILICATE: 'Lithium disilicate (e.max)',
   PFM: 'PFM',
-  FULL_METAL: 'full-metal',
-  OTHER: 'another material',
+  FULL_METAL: 'Full-metal',
+  OTHER: 'Another material',
 }
 
 function caseWith(
@@ -35,7 +35,7 @@ function caseWith(
     guaranteeStatus,
     toothFdi: 36,
     material: 'ZIRCONIA',
-    materialName: 'zirconia',
+    materialName: 'Zirconia',
     materialSource: 'LLM',
     events: [],
     rx: {
@@ -54,8 +54,8 @@ function caseWith(
       materialMentions: [
         {
           material: 'zirconia',
-          materialName: 'zirconia',
-          tooltip: 'full-contour zirconia',
+          materialName: 'Zirconia',
+          tooltip: 'Full-contour zirconia',
           text: 'FCZ',
           start: 4,
           end: 7,
@@ -123,11 +123,11 @@ function notesCase(): RxCase {
     ...c.rx!,
     notes: 'FCZ pls, form says e.max',
     materialMentions: [
-      mention('zirconia', 'zirconia', 'full-contour zirconia', 'FCZ', 0),
+      mention('zirconia', 'Zirconia', 'Full-contour zirconia', 'FCZ', 0),
       mention(
         'lithium_disilicate',
-        'lithium disilicate (e.max)',
-        'lithium disilicate (e.max)',
+        'Lithium disilicate (e.max)',
+        'Lithium disilicate (e.max)',
         'e.max',
         19,
       ),
@@ -154,7 +154,7 @@ describe('RxCard notes', () => {
     expect(fcz.getAttribute('title')).toBeNull()
     const tip = document.getElementById(fcz.getAttribute('aria-describedby')!)
     expect(tip?.getAttribute('role')).toBe('tooltip')
-    expect(tip?.textContent).toBe('full-contour zirconia')
+    expect(tip?.textContent).toBe('Full-contour zirconia')
     expect(markFor('e.max').getAttribute('aria-describedby')).not.toBe(
       fcz.getAttribute('aria-describedby'),
     )
@@ -165,7 +165,7 @@ describe('RxCard notes', () => {
     renderDom(notesCase())
     const fcz = markFor('FCZ')
     fireEvent.focus(fcz)
-    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    expect(screen.getByRole('tooltip').textContent).toBe('Full-contour zirconia')
     fireEvent.keyDown(fcz, { key: 'Escape' })
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
@@ -175,7 +175,7 @@ describe('RxCard notes', () => {
     const emax = markFor('e.max')
     fireEvent.focus(emax)
     expect(screen.getByRole('tooltip').textContent).toBe(
-      'lithium disilicate (e.max)',
+      'Lithium disilicate (e.max)',
     )
     fireEvent.blur(emax)
     expect(screen.queryByRole('tooltip')).toBeNull()
@@ -185,7 +185,7 @@ describe('RxCard notes', () => {
     renderDom(notesCase())
     const fcz = markFor('FCZ')
     fireEvent.mouseEnter(fcz)
-    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    expect(screen.getByRole('tooltip').textContent).toBe('Full-contour zirconia')
     fireEvent.mouseLeave(fcz)
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
@@ -194,7 +194,7 @@ describe('RxCard notes', () => {
     renderDom(notesCase())
     const fcz = markFor('FCZ')
     fireEvent.click(fcz)
-    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    expect(screen.getByRole('tooltip').textContent).toBe('Full-contour zirconia')
     fireEvent.click(fcz)
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
@@ -206,7 +206,7 @@ describe('RxCard notes', () => {
     fireEvent.mouseEnter(fcz)
     fireEvent.focus(fcz)
     fireEvent.click(fcz)
-    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    expect(screen.getByRole('tooltip').textContent).toBe('Full-contour zirconia')
 
     fireEvent.pointerDown(fcz)
     fireEvent.click(fcz)
@@ -228,7 +228,7 @@ describe('RxCard notes', () => {
     fireEvent.keyDown(fcz, { key })
     expect(screen.queryByRole('tooltip')).toBeNull()
     fireEvent.keyDown(fcz, { key })
-    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    expect(screen.getByRole('tooltip').textContent).toBe('Full-contour zirconia')
   })
 
   it('keeps a hover-opened tooltip open when the mouse clicks it', () => {
@@ -238,7 +238,7 @@ describe('RxCard notes', () => {
     fireEvent.pointerDown(fcz, { pointerType: 'mouse' })
     fireEvent.focus(fcz)
     fireEvent.click(fcz)
-    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    expect(screen.getByRole('tooltip').textContent).toBe('Full-contour zirconia')
   })
 
   it('does not carry an open tooltip to another mention when the notes change', () => {
@@ -251,12 +251,12 @@ describe('RxCard notes', () => {
       materialMentions: [
         mention(
           'lithium_disilicate',
-          'lithium disilicate (e.max)',
-          'lithium disilicate (e.max)',
+          'Lithium disilicate (e.max)',
+          'Lithium disilicate (e.max)',
           'e.max',
           0,
         ),
-        mention('zirconia', 'zirconia', 'full-contour zirconia', 'FCZ', 10),
+        mention('zirconia', 'Zirconia', 'Full-contour zirconia', 'FCZ', 10),
       ],
     }
     rerender(
@@ -265,7 +265,7 @@ describe('RxCard notes', () => {
       </QueryClientProvider>,
     )
     expect(screen.queryByRole('tooltip')?.textContent).not.toBe(
-      'lithium disilicate (e.max)',
+      'Lithium disilicate (e.max)',
     )
   })
 

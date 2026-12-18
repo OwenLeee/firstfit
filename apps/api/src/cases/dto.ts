@@ -271,7 +271,7 @@ export class RxIssueDto {
   @ApiProperty({
     type: String,
     description:
-      'The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." Once settled, what the technician confirmed, e.g. "Confirmed: tooth 36 · Technician"',
+      'The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." Once settled, what the technician confirmed, e.g. "Confirmed: Zirconia · Technician"',
   })
   text: string;
 
@@ -321,14 +321,14 @@ export class RxMaterialMentionDto {
   @ApiProperty({
     type: String,
     description:
-      'The material as a dentist reads it, e.g. "lithium disilicate (e.max)"',
+      'The material as a label on its own (the vocabulary name, capitalised), e.g. "Lithium disilicate (e.max)"',
   })
   materialName: string;
 
   @ApiProperty({
     type: String,
     description:
-      'What to show when the term is pointed at: an abbreviation\'s expansion (e.g. "full-contour zirconia" for "FCZ"), otherwise the material name',
+      'What to show when the term is pointed at, capitalised: an abbreviation\'s expansion (e.g. "Full-contour zirconia" for "FCZ"), otherwise the material label',
   })
   tooltip: string;
 
@@ -352,7 +352,7 @@ export class RxMaterialMentionDto {
   end: number;
 }
 
-/** Each material as a dentist reads it, from the engine's vocabulary. */
+/** Each material as a label on its own, from the engine's vocabulary. */
 export class MaterialNamesDto {
   @ApiProperty({ type: String })
   ZIRCONIA: string;
@@ -422,7 +422,7 @@ export class CaseRxDto {
   @ApiProperty({
     type: MaterialNamesDto,
     description:
-      'Every material as a dentist reads it, e.g. LITHIUM_DISILICATE is "lithium disilicate (e.max)", for naming merged values and confirm choices',
+      'Every material as a label on its own (the vocabulary name, capitalised), e.g. LITHIUM_DISILICATE is "Lithium disilicate (e.max)", for naming merged values and confirm choices',
   })
   materialNames: MaterialNamesDto;
 
@@ -534,7 +534,7 @@ export class CaseDetailDto extends CaseSummaryDto {
     type: String,
     nullable: true,
     description:
-      'The material as a dentist reads it, e.g. "lithium disilicate (e.max)"; null when the case has none',
+      'The material as a label on its own (the vocabulary name, capitalised), e.g. "Lithium disilicate (e.max)"; null when the case has none',
   })
   materialName: string | null;
 

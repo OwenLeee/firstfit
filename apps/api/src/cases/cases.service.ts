@@ -22,8 +22,9 @@ import {
 } from '../rx/confirm-fields.js';
 import { findingText, issuesForLab } from '../rx/issue-text.js';
 import {
-  displayMaterial,
-  materialNames,
+  asLabel,
+  materialLabel,
+  materialLabels,
   mentionTooltip,
   toPrismaMaterial,
 } from '../rx/material.js';
@@ -169,7 +170,7 @@ export class CasesService {
         rx ? mergeOf(rx) : null,
       ),
       material: c.material,
-      materialName: c.material ? displayMaterial(c.material) : null,
+      materialName: c.material ? materialLabel(c.material) : null,
       materialSource: c.materialSource,
       timeline: buildTimeline(c, c.events),
       rx: rx
@@ -187,10 +188,10 @@ export class CasesService {
                 .material_mentions ?? []
             ).map((m) => ({
               ...m,
-              materialName: displayMaterial(toPrismaMaterial(m.material)),
-              tooltip: mentionTooltip(m.text, m.material),
+              materialName: materialLabel(toPrismaMaterial(m.material)),
+              tooltip: asLabel(mentionTooltip(m.text, m.material)),
             })),
-            materialNames: materialNames(),
+            materialNames: materialLabels(),
             confirmedBy: rx.confirmedBy,
             confirmedFields:
               rx.confirmedFields === null

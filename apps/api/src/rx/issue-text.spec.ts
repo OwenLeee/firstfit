@@ -222,7 +222,7 @@ describe('issuesForLab', () => {
       Material.ZIRCONIA,
     );
     expect(issues.map((i) => [i.text, i.settled])).toEqual([
-      ['Confirmed: zirconia · Technician', true],
+      ['Confirmed: Zirconia · Technician', true],
       ['No shade was found on the form or in the notes.', false],
       [
         'The notes seem to say tooth 36, but not clearly enough to be sure.',
