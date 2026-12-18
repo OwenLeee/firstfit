@@ -196,6 +196,28 @@ describe('DecisionPanel rescan outcome', () => {
     expect(screen.getByText('Resolved by rescan, 0.80 mm')).toBeTruthy()
   })
 
+  it('puts the resolution above the old message, which is collapsed', () => {
+    renderPanel(
+      caseWith({
+        status: 'QC_PASSED',
+        minClearanceMm: 0.8,
+        decision: {
+          ...decided('RESCAN'),
+          finalMessage: draft,
+        } as CaseDecision,
+      }),
+    )
+    const resolved = screen.getByText('Resolved by rescan, 0.80 mm')
+    const details = screen.getByText('Earlier message to the dentist').closest('details')
+    expect(details).toBeTruthy()
+    expect(details?.open).toBe(false)
+    expect(details?.querySelector('blockquote.sent-message')).toBeTruthy()
+    expect(
+      resolved.compareDocumentPosition(details as Node) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
   it('does not say it before QC passes or after another choice', () => {
     renderPanel(
       caseWith({ status: 'ON_HOLD', decision: decided('RESCAN') }),

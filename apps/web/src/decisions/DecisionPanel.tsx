@@ -94,8 +94,24 @@ function DecisionBody({
     )
   }
   const message = decision.finalMessage
+  const sentMessage = message && (
+    <blockquote className="sent-message">
+      <strong>{message.subject}</strong>
+      <p>{message.body}</p>
+      <ul>
+        {message.options.map((o) => (
+          <li key={o.key}>
+            {o.label} <span className="muted">— {o.consequence}</span>
+          </li>
+        ))}
+      </ul>
+    </blockquote>
+  )
   return (
     <>
+      {rescanClearanceMm !== null && (
+        <p>Resolved by rescan, {formatMm(rescanClearanceMm)}</p>
+      )}
       {decision.approvalMode === 'AUTO_POLICY' && decision.policy ? (
         <p>
           Auto-sent under policy #{decision.policy.number}, approved by{' '}
@@ -105,18 +121,13 @@ function DecisionBody({
       ) : (
         decision.reviewedBy && <p>Reviewed and sent by {decision.reviewedBy}</p>
       )}
-      {message && (
-        <blockquote className="sent-message">
-          <strong>{message.subject}</strong>
-          <p>{message.body}</p>
-          <ul>
-            {message.options.map((o) => (
-              <li key={o.key}>
-                {o.label} <span className="muted">— {o.consequence}</span>
-              </li>
-            ))}
-          </ul>
-        </blockquote>
+      {rescanClearanceMm !== null && sentMessage ? (
+        <details className="earlier-message">
+          <summary>Earlier message to the dentist</summary>
+          {sentMessage}
+        </details>
+      ) : (
+        sentMessage
       )}
       {decision.choice && decision.decidedAt ? (
         <p>
@@ -130,9 +141,6 @@ function DecisionBody({
         <p className="error">The link expired without a decision.</p>
       ) : (
         <p className="muted">Waiting for the dentist.</p>
-      )}
-      {rescanClearanceMm !== null && (
-        <p>Resolved by rescan, {formatMm(rescanClearanceMm)}</p>
       )}
       {dentistLink}
     </>
