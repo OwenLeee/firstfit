@@ -70,8 +70,11 @@ export type RxConfirm = {
 
 /**
  * Statuses where a confirm is only recorded: the request has gone to the
- * dentist (or been answered), so the status, the message, the threshold and
- * the findings stay as they are.
+ * dentist (or been answered), so the status, the message, the threshold,
+ * the findings and the guarantee stay as they are. Once the dentist has
+ * answered (READY_FOR_DESIGN, FOLLOW_UP) nothing is measured again, whatever
+ * the guarantee: no threshold is written and no material is refused for the
+ * clearance; the confirm only records what the lab settled for design.
  */
 const RECORD_ONLY = new Set<CaseStatus>([
   CaseStatus.AWAITING_DECISION,
@@ -84,12 +87,6 @@ const RECORD_ONLY = new Set<CaseStatus>([
 const WAITING = new Set<CaseStatus>([
   CaseStatus.PENDING_REVIEW,
   ...RECORD_ONLY,
-]);
-
-/** Statuses of a passed case whose guarantee may wait on the Rx. */
-const PASSED = new Set<CaseStatus>([
-  CaseStatus.QC_PASSED,
-  CaseStatus.READY_FOR_DESIGN,
 ]);
 
 const given = (fields: ConfirmedFields, f: RxField) =>
@@ -346,18 +343,18 @@ export class QcDecider {
    * - RX_REVIEW: the material is required. Measures the latest run against
    *   its threshold and records the result, like decide; a pass is ELIGIBLE
    *   only if no Rx question is left open, otherwise PENDING_RX.
-   * - QC_PASSED (or READY_FOR_DESIGN after it) with the guarantee
-   *   PENDING_RX: the guarantee becomes ELIGIBLE once no Rx question is left
-   *   open; until then it stays PENDING_RX. A confirmed material the
-   *   measured clearance would not pass is refused.
+   * - QC_PASSED with the guarantee PENDING_RX: the guarantee becomes ELIGIBLE
+   *   once no Rx question is left open; until then it stays PENDING_RX.
+   *   A confirmed material the measured clearance would not pass is refused.
    * - PENDING_REVIEW: the draft is written again without the settled
    *   questions. A confirmed material makes the threshold the material's,
    *   and one the measured clearance would pass is refused: the flag would no
    *   longer hold. Without a material the threshold stays.
    * - AWAITING_DECISION, ON_HOLD, READY_FOR_DESIGN, FOLLOW_UP: recorded
    *   only. The request already sent (and the dentist's answer), the
-   *   threshold, the findings and the guarantee stay as they are; a rescan's
-   *   QC uses the confirm.
+   *   threshold, the findings and the guarantee stay as they are, even a
+   *   guarantee still PENDING_RX: no material is refused for the clearance
+   *   there. A rescan's QC uses the confirm.
    *
    * Outside RX_REVIEW the status stays and the log gets a same-status event
    * with kind `rx_confirmed` and exactly the `fields` this confirm settled.
@@ -379,7 +376,7 @@ export class QcDecider {
         const rx = await tx.rxExtraction.findUnique({ where: { caseId } });
         const open = openFieldsOf(rx, c.materialSource);
         const pendingRx =
-          PASSED.has(c.status) &&
+          c.status === CaseStatus.QC_PASSED &&
           c.guaranteeStatus === GuaranteeStatus.PENDING_RX;
         const waiting = WAITING.has(c.status);
         const alreadyConfirmed = rx?.confirmedBy != null;
@@ -446,7 +443,7 @@ export class QcDecider {
           thresholdMm,
         });
 
-        if (RECORD_ONLY.has(c.status) && !pendingRx) {
+        if (RECORD_ONLY.has(c.status)) {
           confirmed = after(c.thresholdMm);
           return { to: c.status, payload: event, apply: settle };
         }
@@ -475,7 +472,7 @@ export class QcDecider {
           }
           confirmed = after(outcome?.thresholdMm ?? c.thresholdMm);
           return {
-            to: c.status,
+            to: CaseStatus.QC_PASSED,
             payload: {
               ...event,
               ...(!leftOpen && { guarantee: GuaranteeStatus.ELIGIBLE }),

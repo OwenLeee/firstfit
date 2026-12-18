@@ -1028,7 +1028,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The given fields are settled. In RX_REVIEW the QC result is recorded (a pass is PENDING_RX while any Rx question is left open). Otherwise the status stays: a passed case (also once ready for design) whose guarantee was PENDING_RX becomes ELIGIBLE once no Rx question is left open; in PENDING_REVIEW the message is redrafted without the settled questions, and a confirmed material makes the threshold the material's; in AWAITING_DECISION, ON_HOLD, READY_FOR_DESIGN or FOLLOW_UP the confirm is recorded only (the message sent to the dentist, the threshold, the findings and the guarantee stay) */
+            /** @description The given fields are settled. In RX_REVIEW the QC result is recorded (a pass is PENDING_RX while any Rx question is left open). Otherwise the status stays: a passed case whose guarantee was PENDING_RX becomes ELIGIBLE once no Rx question is left open; in PENDING_REVIEW the message is redrafted without the settled questions, and a confirmed material makes the threshold the material's; in AWAITING_DECISION, ON_HOLD, READY_FOR_DESIGN or FOLLOW_UP the confirm is recorded only: the message sent to the dentist, the threshold, the clearance finding and the guarantee (even PENDING_RX) stay as they are, and no material is refused for the measured clearance */
             200: {
                 headers: {
                     [name: string]: unknown;
