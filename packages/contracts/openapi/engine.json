@@ -297,6 +297,20 @@
       },
       "FindingContext": {
         "properties": {
+          "candidate_materials": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Materials"
+          },
           "detail": {
             "anyOf": [
               {

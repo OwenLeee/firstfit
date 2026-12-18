@@ -1,6 +1,7 @@
 """Message drafters (deterministic mock, Claude) and the draft-check-retry loop."""
 
 import json
+import re
 import time
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -18,7 +19,8 @@ from engine.messages.schema import (
     DraftResponse,
     FindingContext,
 )
-from engine.messages.templates import fallback_draft, material_name
+from engine.messages.templates import fallback_draft
+from engine.rx.vocab import MATERIAL_DISPLAY_NAMES, display_material, find_material_mentions
 
 DRAFT_SYSTEM_PROMPT = (
     "You write a short message to a dentist on behalf of a dental lab, about a scan the lab "
@@ -57,21 +59,80 @@ class Drafter(Protocol):
     ) -> DrafterResult: ...
 
 
-def _clearance_sentence(f: FindingContext) -> str:
-    need = f" and {material_name(f.material)} needs at least {f.threshold_mm:.1f} mm" if f.threshold_mm is not None else ""
+_WAYS = {1: "One way forward is", 2: "Two ways forward are", 3: "Three ways forward are"}
+
+
+def _ways_forward(n: int) -> str:
+    return f"{_WAYS[n]} below." if n in _WAYS else "Your options are below."
+
+
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _candidates(f: FindingContext) -> list[str]:
+    """The materials a conflict is about, from the structured field or else the detail text."""
+    if f.candidate_materials:
+        return list(dict.fromkeys(f.candidate_materials))
+    found: list[str] = []
+    for material, _ in find_material_mentions((f.detail or "").replace("_", " ")):
+        if material not in found:
+            found.append(material)
+    return found
+
+
+def _material_unresolved(findings: list[FindingContext]) -> bool:
+    return any(f.type == "rx_conflict" for f in findings)
+
+
+def _sentence(text: str) -> str:
+    text = text.strip().rstrip(".;")
+    return text[:1].upper() + text[1:] + "."
+
+
+def _clearance_sentence(f: FindingContext, material_known: bool = True) -> str:
+    need = (
+        f" and {display_material(f.material)} needs at least {f.threshold_mm:.1f} mm"
+        if material_known and f.material is not None and f.threshold_mm is not None
+        else ""
+    )
     return (
         f"On tooth {f.tooth_fdi} the scan measures {cite(f.measured_mm)} of space above the "
         f"prep{need}."
     )
 
 
+def _plain_detail(detail: str) -> str:
+    """A finding's detail with material ids spelled the way a dentist would say them."""
+    text = detail.strip().replace("'", "")
+    for material, name in MATERIAL_DISPLAY_NAMES.items():
+        text = re.sub(rf"\b{material}\b", name, text)
+    return text
+
+
 def _rx_sentence(f: FindingContext) -> str:
-    detail = (f.detail or "").strip().rstrip(".")
     if f.type == "rx_conflict":
-        return f"{detail or 'The prescription and the notes disagree'}; please confirm the material."
+        names = [display_material(m) for m in _candidates(f)]
+        if len(names) == 2:
+            return (
+                f"The form says {names[0]} but the notes say {names[1]}, so please tell us "
+                "which material you want."
+            )
+        if names:
+            return (
+                f"The form and the notes disagree about the material ({_join(names)}), so "
+                "please tell us which one you want."
+            )
+        if f.detail:
+            return f"{_sentence(_plain_detail(f.detail))} Please tell us which material you want."
+        return "The form and the notes disagree about the material, so please tell us which one you want."
     if f.type == "rx_missing":
-        return f"{detail or 'The prescription leaves out a detail'}; please confirm it."
-    return f"{detail or 'We could not read part of the prescription clearly'}; please confirm it."
+        if f.detail:
+            return f"{_sentence(_plain_detail(f.detail))} Please confirm it."
+        return "The prescription leaves out a detail, so please confirm it."
+    if f.detail:
+        return f"{_sentence(_plain_detail(f.detail))} Please confirm it."
+    return "We could not read part of the prescription clearly, so please confirm it."
 
 
 class MockDrafter:
@@ -80,19 +141,15 @@ class MockDrafter:
     def draft(
         self, findings: list[FindingContext], language: str, feedback: list[str] | None
     ) -> DrafterResult:
+        known = not _material_unresolved(findings)
         sentences = [
-            _clearance_sentence(f) if f.measured_mm is not None else _rx_sentence(f)
+            _clearance_sentence(f, known) if f.measured_mm is not None else _rx_sentence(f)
             for f in findings
         ]
         teeth = ", ".join(str(t) for t in sorted({f.tooth_fdi for f in findings}))
-        body = (
-            " ".join(sentences)
-            + " Two ways forward are below. If the patient can come back, a rescan keeps your "
-            "delivery date. If not, we can go ahead with this scan."
-        )
         draft = DecisionDraft(
             subject=f"Tooth {teeth}: a quick decision from the lab",
-            body=body,
+            body="",
             options=[
                 DecisionOption(
                     key="rescan",
@@ -113,6 +170,11 @@ class MockDrafter:
                 ),
             ],
             cited_findings=[f.id for f in findings],
+        )
+        draft.body = (
+            " ".join(sentences)
+            + f" {_ways_forward(len(draft.options))} If the patient can come back, a rescan "
+            "keeps your delivery date. If not, we can go ahead with this scan."
         )
         return DrafterResult(draft, "mock", None, None, None)
 

@@ -160,3 +160,67 @@ def test_claude_non_json_body_is_a_failed_attempt():
     d = _claude([_message("not json"), _message(_draft().model_dump_json())])
     resp = draft_message(DraftRequest(findings=[_finding()], language="en"), d)
     assert resp.source == "llm" and resp.attempts == 2 and resp.input_tokens == 22
+
+
+# --- plain wording in the mock draft ---
+
+import re  # noqa: E402
+
+from engine.messages.drafter import MockDrafter  # noqa: E402
+
+
+def _conflict(detail="structured material 'lithium_disilicate' differs from notes 'zirconia'"):
+    return FindingContext(
+        id="rx1", type="rx_conflict", tooth_fdi=36, material=None, detail=detail
+    )
+
+
+def _mock_body(findings):
+    return MockDrafter().draft(findings, "en", None).draft.body
+
+
+def test_mock_rx_conflict_is_plain_language():
+    body = _mock_body([_finding(), _conflict()])
+    assert "_" not in body and "'" not in body and "structured" not in body
+    assert "lithium disilicate (e.max)" in body and "zirconia" in body
+    assert "this material needs" not in body
+    for sentence in re.split(r"(?<=[.?!]) ", body):
+        assert sentence[0].isupper() or sentence[0].isdigit(), sentence
+
+
+def test_mock_unresolved_material_makes_no_single_threshold_claim():
+    body = _mock_body([_finding(), _conflict()])
+    assert "needs at least" not in body
+    assert "0.60 mm" in body
+
+
+def test_mock_resolved_material_still_states_threshold():
+    body = _mock_body([_finding()])
+    assert "zirconia needs at least 1.0 mm" in body
+
+
+def test_mock_conflict_uses_structured_candidates_when_given():
+    f = _conflict(detail=None).model_copy(update={"candidate_materials": ["pfm", "full_metal"]})
+    body = _mock_body([f])
+    assert "PFM" in body and "full-metal" in body
+
+
+def test_mock_conflict_from_free_text_detail():
+    body = _mock_body([_conflict("The prescription lists e.max but the notes say zirc")])
+    assert "lithium disilicate (e.max)" in body and "zirconia" in body
+
+
+def test_mock_option_count_wording():
+    req = [_finding()]
+    res = MockDrafter().draft(req, "en", None).draft
+    assert len(res.options) == 3 and "Three ways forward" in res.body
+    assert "Two ways forward" not in res.body
+
+
+def test_ways_forward_wording_follows_count():
+    from engine.messages.drafter import _ways_forward
+
+    assert _ways_forward(2) == "Two ways forward are below."
+    assert _ways_forward(3) == "Three ways forward are below."
+    assert _ways_forward(1) == "One way forward is below."
+    assert _ways_forward(5) == "Your options are below."

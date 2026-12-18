@@ -214,6 +214,8 @@ export interface components {
         };
         /** FindingContext */
         FindingContext: {
+            /** Candidate Materials */
+            candidate_materials?: string[] | null;
             /** Detail */
             detail?: string | null;
             /** Id */

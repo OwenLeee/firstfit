@@ -28,6 +28,8 @@ class FindingContext(BaseModel):
     threshold_mm: float | None = None
     material: str | None = None
     detail: str | None = None
+    # For a material conflict: the materials in dispute, form first, then notes.
+    candidate_materials: list[str] | None = None
 
 
 class GuardrailResult(BaseModel):

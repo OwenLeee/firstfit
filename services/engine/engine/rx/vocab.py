@@ -39,6 +39,22 @@ MATERIAL_SYNONYMS: dict[Material, tuple[str, ...]] = {
 }
 
 
+# How a material is named to a dentist in a message.
+MATERIAL_DISPLAY_NAMES: dict[str, str] = {
+    "zirconia": "zirconia",
+    "lithium_disilicate": "lithium disilicate (e.max)",
+    "pfm": "PFM",
+    "full_metal": "full-metal",
+    "other": "another material",
+}
+
+
+def display_material(material: str | None) -> str:
+    if material is None:
+        return "the material"
+    return MATERIAL_DISPLAY_NAMES.get(material, material.replace("_", " "))
+
+
 def material_glossary() -> str:
     """One line per material listing the names, abbreviations and brands that mean it."""
     return "\n".join(f"- {m}: {', '.join(terms)}" for m, terms in MATERIAL_SYNONYMS.items())
