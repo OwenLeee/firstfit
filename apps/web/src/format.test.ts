@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { formatElapsed, formatEvent, formatFinding } from './format'
+import {
+  formatElapsed,
+  formatEvent,
+  formatFinding,
+  formatShortDateTime,
+} from './format'
 
 describe('formatElapsed', () => {
   it('formats minutes and seconds', () => {
@@ -75,5 +80,16 @@ describe('formatEvent', () => {
     expect(
       formatEvent({ ...event, fromStatus: null, toStatus: 'RECEIVED', payload: {} }),
     ).toBe('— → Received')
+  })
+})
+
+describe('formatShortDateTime', () => {
+  it('shows day/month and the 24-hour local time, zero-padded', () => {
+    expect(formatShortDateTime(new Date(2026, 11, 18, 0, 15).toISOString())).toBe(
+      '18/12, 00:15',
+    )
+    expect(formatShortDateTime(new Date(2026, 2, 4, 9, 5).toISOString())).toBe(
+      '04/03, 09:05',
+    )
   })
 })

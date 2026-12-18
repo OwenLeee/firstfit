@@ -75,7 +75,15 @@ export function shortId(id: string): string {
   return id.slice(0, 8)
 }
 
-/** A timestamp in the viewer's locale, as the case list shows it. */
+/** A full timestamp in the viewer's locale, e.g. for a short one's tooltip. */
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString()
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** A timestamp short enough for a table cell, in local time: "18/12, 00:15". */
+export function formatShortDateTime(iso: string): string {
+  const d = new Date(iso)
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }

@@ -63,16 +63,48 @@ async function renderPage() {
 const rowOf = (id: string) => screen.getByText(id).closest('tr') as HTMLElement
 
 describe('CaseListPage rows', () => {
-  it('shows the short id and the created time, and links to the case', async () => {
+  it('shows the short id and links to the case', async () => {
     await renderPage()
     const link = screen.getByRole('link', { name: 'abcdef12' })
     expect(link.getAttribute('href')).toBe(`/lab/cases/${base.id}`)
+  })
+
+  it('has every column, with short headers', async () => {
+    await renderPage()
+    const table = screen.getAllByRole('table')[0]
     expect(
-      within(rowOf('abcdef12')).getByText(
-        new Date(base.createdAt).toLocaleString(),
-      ),
-    ).toBeTruthy()
-    expect(screen.getByRole('columnheader', { name: 'Created' })).toBeTruthy()
+      within(table)
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent),
+    ).toEqual([
+      'Case',
+      'Status',
+      'Doctor',
+      'Tooth',
+      'Guarantee',
+      'Min clearance',
+      'Threshold',
+      'Created',
+      'Updated',
+    ])
+    expect(
+      within(table).getByRole('columnheader', { name: 'Tooth' }).title,
+    ).toBe('FDI tooth number')
+  })
+
+  it('shows created and updated as a short date on one line, the full date on hover', async () => {
+    await renderPage()
+    const cells = within(rowOf('abcdef12')).getAllByRole('cell')
+    for (const [cell, iso] of [
+      [cells[7], base.createdAt],
+      [cells[8], base.updatedAt],
+    ] as const) {
+      expect(cell.textContent).toMatch(/^\d{2}\/\d{2}, \d{2}:\d{2}$/)
+      expect(cell.classList.contains('nowrap')).toBe(true)
+      const time = cell.querySelector('time')
+      expect(time?.getAttribute('datetime')).toBe(iso)
+      expect(time?.title).toBe(new Date(iso).toLocaleString())
+    }
   })
 
   it('scrolls the table sideways and keeps doctor names whole', async () => {
@@ -99,7 +131,7 @@ describe('CaseListPage rows', () => {
     expect(within(rowOf('12345678')).getByText('Pending Rx confirmation')).toBeTruthy()
     expect(within(rowOf('9999aaaa')).getAllByRole('cell')[4].textContent).toBe('—')
     expect(
-      within(rowOf('bbbbcccc')).getByText('Not covered: clearance at tooth 36'),
+      within(rowOf('bbbbcccc')).getByText('Not covered'),
     ).toBeTruthy()
   })
 })

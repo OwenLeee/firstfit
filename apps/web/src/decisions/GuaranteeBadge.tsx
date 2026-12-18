@@ -12,7 +12,10 @@ export function GuaranteeBadge({
 }: {
   status: CaseSummary['guaranteeStatus']
   toothFdi: number
-  /** For a table cell: a short pending label, and a dash instead of nothing. */
+  /**
+   * For a table cell: short labels (the tooth has its own column; the
+   * tooltip names it), and a dash instead of nothing.
+   */
   compact?: boolean
 }) {
   if (status === 'ELIGIBLE')
@@ -47,7 +50,7 @@ export function GuaranteeBadge({
         floating
         tooltip={`The occlusal clearance guarantee doesn't apply to tooth ${toothFdi}.`}
       >
-        Not covered: clearance at tooth {toothFdi}
+        {compact ? 'Not covered' : `Not covered: clearance at tooth ${toothFdi}`}
       </Tooltip>
     )
   return compact ? <span className="muted">—</span> : null

@@ -8,7 +8,13 @@ import {
   useTogglePolicy,
 } from '../api'
 import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
-import { formatDateTime, formatMm, formatStatus, shortId } from '../format'
+import {
+  formatDateTime,
+  formatMm,
+  formatShortDateTime,
+  formatStatus,
+  shortId,
+} from '../format'
 
 type Tab = 'all' | 'review' | 'auto'
 
@@ -76,7 +82,7 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
             <th>Case</th>
             <th>Status</th>
             <th>Doctor</th>
-            <th>Tooth (FDI)</th>
+            <th title="FDI tooth number">Tooth</th>
             <th>Guarantee</th>
             <th>Min clearance</th>
             <th>Threshold</th>
@@ -118,13 +124,26 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
                 {formatMm(c.minClearanceMm)}
               </td>
               <td>{formatMm(c.thresholdMm)}</td>
-              <td className="muted">{formatDateTime(c.createdAt)}</td>
-              <td className="muted">{formatDateTime(c.updatedAt)}</td>
+              <td className="muted nowrap">
+                <ShortTime iso={c.createdAt} />
+              </td>
+              <td className="muted nowrap">
+                <ShortTime iso={c.updatedAt} />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** A short timestamp for a cell; the full one shows on hover. */
+function ShortTime({ iso }: { iso: string }) {
+  return (
+    <time dateTime={iso} title={formatDateTime(iso)}>
+      {formatShortDateTime(iso)}
+    </time>
   )
 }
 
@@ -143,7 +162,7 @@ function AutoSentTab() {
             <tr>
               <th>Case</th>
               <th>Doctor</th>
-              <th>Tooth (FDI)</th>
+              <th title="FDI tooth number">Tooth</th>
               <th>Policy</th>
               <th>Sent</th>
               <th>Outcome</th>
@@ -158,7 +177,9 @@ function AutoSentTab() {
                 <td className="nowrap">{a.doctorName}</td>
                 <td>{a.toothFdi}</td>
                 <td>{a.policyNumber === null ? '—' : `#${a.policyNumber}`}</td>
-                <td className="muted">{formatDateTime(a.sentAt)}</td>
+                <td className="muted nowrap">
+                  <ShortTime iso={a.sentAt} />
+                </td>
                 <td>
                   {a.choice ? formatStatus(a.choice) : formatStatus(a.status)}
                 </td>

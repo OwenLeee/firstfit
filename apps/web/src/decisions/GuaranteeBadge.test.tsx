@@ -27,6 +27,8 @@ describe('GuaranteeBadge', () => {
         <GuaranteeBadge status={status} toothFdi={36} compact />,
       )
     expect(cell('PENDING_RX')).toContain('>Pending Rx confirmation<')
+    // The table has the tooth in its own column; the tooltip names it.
+    expect(cell('EXCLUDED')).toContain('>Not covered<')
     expect(cell('NOT_APPLICABLE')).toContain('—')
   })
 

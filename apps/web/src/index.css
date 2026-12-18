@@ -572,8 +572,18 @@ code {
   overflow-x: auto;
 }
 
-.table-scroll table.cases {
-  min-width: 960px;
+/* The case list fits about 1000 px; narrower, it scrolls with every column. */
+table.cases {
+  font-size: 0.9rem;
+}
+
+table.cases th,
+table.cases td {
+  padding: 6px 8px;
+}
+
+table.cases .badge {
+  margin-left: 0;
 }
 
 .badge,
