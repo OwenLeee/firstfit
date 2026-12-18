@@ -188,3 +188,154 @@ code {
   color: #9b1c1c;
   font-weight: 600;
 }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+  border-bottom: 1px solid #e3e5ea;
+}
+
+.tab {
+  border: 0;
+  background: none;
+  padding: 8px 14px;
+  cursor: pointer;
+  font: inherit;
+  color: #5b6170;
+  border-bottom: 2px solid transparent;
+}
+
+.tab.active {
+  color: #1f2430;
+  font-weight: 600;
+  border-bottom-color: #1d4ed8;
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.scenario-card {
+  border: 1px solid #e3e5ea;
+  border-radius: 8px;
+  padding: 4px 16px 16px;
+}
+
+.hold-list {
+  padding-left: 18px;
+}
+
+.timeline {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.timeline .pending {
+  opacity: 0.5;
+}
+
+.rx-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0 0 8px;
+}
+
+.rx-fields dt {
+  font-size: 0.8em;
+  color: #6b7180;
+}
+
+.rx-fields dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.chip {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.7em;
+  font-weight: 600;
+}
+
+.chip-field {
+  background: #eceef2;
+}
+
+.chip-ai {
+  background: #e4e9ff;
+  color: #2b3a9b;
+}
+
+.chip-tech {
+  background: #dcf3e3;
+  color: #1c6b3a;
+}
+
+.rx-notes {
+  background: #f6f7f9;
+  border-radius: 6px;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+}
+
+.rx-notes mark {
+  background: #fff1a8;
+}
+
+.confirm-material,
+.actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.review-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.review-editor input,
+.review-editor textarea {
+  font: inherit;
+  padding: 6px 8px;
+}
+
+.option-row {
+  display: grid;
+  grid-template-columns: 80px 1fr 2fr;
+  gap: 8px;
+  margin-bottom: 6px;
+  align-items: center;
+}
+
+.sent-message {
+  margin: 8px 0;
+  padding: 4px 16px;
+  border-left: 3px solid #d0d4dc;
+  white-space: pre-wrap;
+}
+
+.policies {
+  list-style: none;
+  padding: 0;
+}
+
+.policies li {
+  margin: 8px 0;
+}

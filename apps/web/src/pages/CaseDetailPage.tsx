@@ -4,7 +4,10 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
+import { CaseTimeline } from '../cases/CaseTimeline'
+import { DecisionPanel } from '../decisions/DecisionPanel'
 import { formatMm, formatStatus } from '../format'
+import { RxCard } from '../rx/RxCard'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
 import { useStableFileUrl } from '../viewer/stable-url'
@@ -46,6 +49,10 @@ function CaseDetailView({
             {formatStatus(c.status)}
           </span>
         </h1>
+        <p className="muted">
+          {c.doctorName}
+          {c.material ? ` · ${formatStatus(c.material)}` : ''}
+        </p>
         <p>
           Min clearance <strong>{formatMm(c.minClearanceMm)}</strong> ·
           threshold {formatMm(c.thresholdMm)}
@@ -66,6 +73,10 @@ function CaseDetailView({
           </div>
         )}
       </header>
+
+      <CaseTimeline timeline={c.timeline} />
+      <RxCard c={c} />
+      <DecisionPanel c={c} />
 
       <ViewerPanel key={c.thresholdMm} c={c} onReloadCase={onReloadCase} />
 

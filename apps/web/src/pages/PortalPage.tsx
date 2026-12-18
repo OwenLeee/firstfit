@@ -1,0 +1,61 @@
+import { useCases, useScenarios, useSimulateIntake, useSimulateRescan } from '../api'
+import { formatStatus } from '../format'
+
+/** Stands in for the dentist's scanner portal. */
+export function PortalPage() {
+  const scenarios = useScenarios()
+  const cases = useCases()
+  const simulate = useSimulateIntake()
+  const rescan = useSimulateRescan()
+  const onHold = cases.data?.filter((c) => c.status === 'ON_HOLD') ?? []
+
+  return (
+    <main className="page">
+      <h1>Scanner portal simulator</h1>
+      <p className="muted">Pretend to be a dentist who just finished a scan.</p>
+      {scenarios.isPending && <p className="muted">Loading scenarios…</p>}
+      {scenarios.error && <p className="error">{scenarios.error.message}</p>}
+      <div className="scenario-grid">
+        {scenarios.data?.map((s) => (
+          <article key={s.key} className="scenario-card">
+            <h2>{s.label}</h2>
+            <p className="muted">{s.doctorName}</p>
+            <button
+              type="button"
+              onClick={() => simulate.mutate(s.key)}
+              disabled={simulate.isPending}
+            >
+              Dentist finished scan
+            </button>
+          </article>
+        ))}
+      </div>
+      {simulate.error && <p className="error">{simulate.error.message}</p>}
+      {simulate.isSuccess && (
+        <p className="muted">Scan submitted. It will appear in the lab case list.</p>
+      )}
+
+      <h2>Cases on hold</h2>
+      {cases.error && <p className="error">{cases.error.message}</p>}
+      {onHold.length === 0 && <p className="muted">No cases are on hold.</p>}
+      <ul className="hold-list">
+        {onHold.map((c) => (
+          <li key={c.id}>
+            Tooth {c.toothFdi} · {c.doctorName} ·{' '}
+            <span className={`status status-${c.status}`}>
+              {formatStatus(c.status)}
+            </span>{' '}
+            <button
+              type="button"
+              onClick={() => rescan.mutate(c.id)}
+              disabled={rescan.isPending}
+            >
+              Submit rescan
+            </button>
+          </li>
+        ))}
+      </ul>
+      {rescan.error && <p className="error">{rescan.error.message}</p>}
+    </main>
+  )
+}

@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { LabLayout } from './LabLayout'
 import { CaseListPage } from './pages/CaseListPage'
+import { PortalPage } from './pages/PortalPage'
 
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/lab/cases" replace /> },
@@ -8,6 +9,7 @@ export const router = createBrowserRouter([
     // Only these routes open the live event stream; /d/:token must not.
     element: <LabLayout />,
     children: [
+      { path: '/portal', element: <PortalPage /> },
       { path: '/lab/cases', element: <CaseListPage /> },
       {
         path: '/lab/cases/:id',
