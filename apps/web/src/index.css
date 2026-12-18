@@ -1055,7 +1055,7 @@ input[type='radio'] {
 
 .viewer {
   position: relative;
-  height: 440px;
+  height: 380px;
 }
 
 .viewer-empty {
@@ -1113,7 +1113,23 @@ input[type='radio'] {
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  position: relative;
   transform: translate(calc(50% + 18px), calc(-50% - 18px));
+}
+
+/* Leader from the pin to the balloon: the tag's lower-left corner sits 18px
+   right of and above the pin, and the 28px balloon's edge is 31px out along
+   that diagonal. */
+.pin-tag::before {
+  content: '';
+  position: absolute;
+  left: -18px;
+  top: calc(100% + 18px);
+  width: 31px;
+  height: 1px;
+  background: var(--ff-ink);
+  transform-origin: 0 50%;
+  transform: rotate(-45deg);
 }
 
 .balloon {
