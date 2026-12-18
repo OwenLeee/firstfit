@@ -13,11 +13,13 @@ from pydantic import TypeAdapter, ValidationError
 from engine.ai import DRAFT_MODEL, ai_mode, anthropic_client
 from engine.messages.guardrail import check_message, cite
 from engine.messages.schema import (
+    OPTION_LABELS,
     DecisionDraft,
     DecisionOption,
     DraftRequest,
     DraftResponse,
     FindingContext,
+    pin_option_labels,
 )
 from engine.messages.templates import fallback_draft
 from engine.rx.vocab import MATERIAL_DISPLAY_NAMES, display_material, find_material_mentions
@@ -178,19 +180,19 @@ class MockDrafter:
             options=[
                 DecisionOption(
                     key="rescan",
-                    label="Rescan",
+                    label=OPTION_LABELS["rescan"],
                     consequence="Your delivery date stays the same if the new scan reaches us "
                     "within 24 hours.",
                 ),
                 DecisionOption(
                     key="proceed",
-                    label="Go ahead with this scan",
+                    label=OPTION_LABELS["proceed"],
                     consequence="We start the design now. This area is not covered by the fit "
                     "guarantee.",
                 ),
                 DecisionOption(
                     key="call_me",
-                    label="Call me",
+                    label=OPTION_LABELS["call_me"],
                     consequence="A technician calls you to talk it through.",
                 ),
             ],
@@ -201,7 +203,7 @@ class MockDrafter:
             + f" {_ways_forward(len(draft.options))} If the patient can come back, a rescan "
             "keeps your delivery date. If not, we can go ahead with this scan."
         )
-        return DrafterResult(draft, "mock", None, None, None)
+        return DrafterResult(pin_option_labels(draft), "mock", None, None, None)
 
 
 class ClaudeDrafter:
@@ -246,7 +248,8 @@ class ClaudeDrafter:
             draft = DecisionDraft.model_validate_json(text)
         except ValidationError as e:
             return DrafterResult(None, self.model, in_tok, out_tok, type(e).__name__)
-        return DrafterResult(draft, self.model, in_tok, out_tok, None)
+        # The model writes the subject, body and consequences; the labels are fixed.
+        return DrafterResult(pin_option_labels(draft), self.model, in_tok, out_tok, None)
 
 
 class _UnavailableDrafter:

@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from engine.main import app
+from engine.messages.schema import OPTION_LABELS
 from engine.rx.vocab import (
     MATERIAL_ABBREVIATIONS,
     MATERIAL_DISPLAY_NAMES,
@@ -85,3 +86,15 @@ def test_material_abbreviations_are_fixed_in_the_openapi_schema():
     schema = app.openapi()["components"]["schemas"]["MaterialAbbreviations"]
     assert set(schema["required"]) == set(MATERIAL_ABBREVIATIONS)
     assert {a: p["const"] for a, p in schema["properties"].items()} == MATERIAL_ABBREVIATIONS
+
+
+def test_option_labels_route():
+    r = client.get("/v1/messages/option-labels")
+    assert r.status_code == 200
+    assert r.json() == OPTION_LABELS
+
+
+def test_option_labels_are_fixed_in_the_openapi_schema():
+    schema = app.openapi()["components"]["schemas"]["OptionLabels"]
+    assert set(schema["required"]) == set(OPTION_LABELS)
+    assert {k: p["const"] for k, p in schema["properties"].items()} == OPTION_LABELS

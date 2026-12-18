@@ -2,9 +2,23 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, create_model
 
 OptionKey = Literal["rescan", "proceed", "call_me"]
+
+# The label a dentist sees on each option. Fixed by key in every message: the
+# template, both drafters and the technician's edits keep these labels.
+OPTION_LABELS: dict[str, str] = {
+    "rescan": "Rescan now",
+    "proceed": "Proceed as is",
+    "call_me": "Call me",
+}
+
+# Each field is fixed to its label, so the labels are in the OpenAPI document too.
+OptionLabels: type[BaseModel] = create_model(
+    "OptionLabels",
+    **{k: (Literal[label], ...) for k, label in OPTION_LABELS.items()},  # type: ignore[call-overload, valid-type]
+)
 
 
 class DecisionOption(BaseModel):
@@ -18,6 +32,13 @@ class DecisionDraft(BaseModel):
     body: str
     options: list[DecisionOption]
     cited_findings: list[str]
+
+
+def pin_option_labels(draft: DecisionDraft) -> DecisionDraft:
+    """The draft with each option's label set from OPTION_LABELS by its key."""
+    for option in draft.options:
+        option.label = OPTION_LABELS[option.key]
+    return draft
 
 
 class FindingContext(BaseModel):

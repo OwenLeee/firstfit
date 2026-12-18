@@ -112,6 +112,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages/option-labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Option Labels
+         * @description The label a dentist sees on each decision option.
+         */
+        get: operations["option_labels_v1_messages_option_labels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/messages/render": {
         parameters: {
             query?: never;
@@ -404,6 +424,24 @@ export interface components {
             source: "structured" | "llm" | "none";
             /** Value */
             value: string | null;
+        };
+        /** OptionLabels */
+        OptionLabels: {
+            /**
+             * Call Me
+             * @constant
+             */
+            call_me: "Call me";
+            /**
+             * Proceed
+             * @constant
+             */
+            proceed: "Proceed as is";
+            /**
+             * Rescan
+             * @constant
+             */
+            rescan: "Rescan now";
         };
         /** RenderRequest */
         RenderRequest: {
@@ -708,6 +746,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    option_labels_v1_messages_option_labels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionLabels"];
                 };
             };
         };

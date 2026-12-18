@@ -16,6 +16,7 @@ from engine.messages.schema import (
     DecisionDraft,
     DecisionOption,
     DraftRequest,
+    OPTION_LABELS,
     FindingContext,
     TemplateValues,
 )
@@ -292,3 +293,45 @@ def test_mock_draft_after_a_technician_confirm_does_not_ask_about_the_material()
     body = _mock_body([f])
     assert "lithium disilicate (e.max) needs at least 1.5 mm" in body
     assert "which material" not in body and "confirm" not in body.lower()
+
+
+# --- option labels are fixed by key ---
+
+PINNED = {"rescan": "Rescan now", "proceed": "Proceed as is", "call_me": "Call me"}
+
+
+def _labels(draft):
+    return {o.key: o.label for o in draft.options}
+
+
+def test_option_labels_map():
+    assert OPTION_LABELS == PINNED
+
+
+def test_template_and_fallback_use_the_option_labels():
+    values = TemplateValues(tooth_fdi=36, measured_mm=0.6004, threshold_mm=1.0, material="zirconia")
+    assert _labels(render_template("clearance-below-threshold", 1, "en", values, "f1")) == PINNED
+    assert _labels(fallback_draft([_finding()])) == PINNED
+
+
+def test_mock_draft_uses_the_option_labels():
+    assert _labels(MockDrafter().draft([_finding()], "en", None).draft) == PINNED
+
+
+def test_claude_draft_labels_are_replaced_by_the_option_labels():
+    written = _draft()
+    for o, label in zip(written.options, ["Rescan please", "Go ahead", "Ring me"]):
+        o.label = label
+    r = _claude([_message(written.model_dump_json())]).draft([_finding()], "en", None)
+    assert _labels(r.draft) == PINNED
+    assert [o.consequence for o in r.draft.options] == [o.consequence for o in written.options]
+
+
+def test_guardrail_sees_the_pinned_labels():
+    # A model label with a forbidden word is replaced before the check runs.
+    written = _draft()
+    written.options[0].label = "Fix your mistake"
+    d = _claude([_message(written.model_dump_json())])
+    resp = draft_message(DraftRequest(findings=[_finding()], language="en"), d)
+    assert resp.source == "llm" and resp.attempts == 1 and resp.guardrail.passed
+    assert _labels(resp.draft) == PINNED

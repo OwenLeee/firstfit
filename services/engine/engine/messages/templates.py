@@ -2,7 +2,13 @@
 
 from engine.messages.guardrail import cite
 from engine.rx.vocab import display_material
-from engine.messages.schema import DecisionDraft, DecisionOption, FindingContext, TemplateValues
+from engine.messages.schema import (
+    OPTION_LABELS,
+    DecisionDraft,
+    DecisionOption,
+    FindingContext,
+    TemplateValues,
+)
 
 _SUBJECT = "Tooth {tooth_fdi}: occlusal clearance below {threshold_mm:.1f} mm — your choice"
 _BODY = (
@@ -14,16 +20,16 @@ _BODY = (
 
 _RESCAN = DecisionOption(
     key="rescan",
-    label="Rescan now",
+    label=OPTION_LABELS["rescan"],
     consequence="Delivery date unchanged if the rescan arrives within 24 hours.",
 )
 _PROCEED = DecisionOption(
     key="proceed",
-    label="Proceed as is",
+    label=OPTION_LABELS["proceed"],
     consequence="We start the design now. This area is not covered by the fit guarantee.",
 )
 _CALL_ME = DecisionOption(
-    key="call_me", label="Call me", consequence="A technician calls you to discuss."
+    key="call_me", label=OPTION_LABELS["call_me"], consequence="A technician calls you to discuss."
 )
 
 

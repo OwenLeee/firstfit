@@ -698,6 +698,32 @@
         "title": "MergedField",
         "type": "object"
       },
+      "OptionLabels": {
+        "properties": {
+          "call_me": {
+            "const": "Call me",
+            "title": "Call Me",
+            "type": "string"
+          },
+          "proceed": {
+            "const": "Proceed as is",
+            "title": "Proceed",
+            "type": "string"
+          },
+          "rescan": {
+            "const": "Rescan now",
+            "title": "Rescan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rescan",
+          "proceed",
+          "call_me"
+        ],
+        "title": "OptionLabels",
+        "type": "object"
+      },
       "RenderRequest": {
         "properties": {
           "finding_id": {
@@ -1305,6 +1331,25 @@
           }
         },
         "summary": "Messages Draft"
+      }
+    },
+    "/v1/messages/option-labels": {
+      "get": {
+        "description": "The label a dentist sees on each decision option.",
+        "operationId": "option_labels_v1_messages_option_labels_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionLabels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Option Labels"
       }
     },
     "/v1/messages/render": {

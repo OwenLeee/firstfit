@@ -10,6 +10,8 @@ from engine.messages.schema import (
     DraftResponse,
     FindingContext,
     GuardrailResult,
+    OPTION_LABELS,
+    OptionLabels,
     RenderRequest,
     RenderResponse,
 )
@@ -60,6 +62,13 @@ def material_display_names() -> dict[str, str]:
 def material_abbreviations() -> dict[str, str]:
     """What each material abbreviation in the notes vocabulary stands for."""
     return MATERIAL_ABBREVIATIONS
+
+
+# Exists so the option labels are published in the OpenAPI document (and contracts).
+@app.get("/v1/messages/option-labels", response_model=OptionLabels)
+def option_labels() -> dict[str, str]:
+    """The label a dentist sees on each decision option."""
+    return OPTION_LABELS
 
 
 @app.post("/v1/clearance", response_model=ClearanceResponse)
