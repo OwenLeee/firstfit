@@ -105,9 +105,14 @@ export function useSimulateRescan() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (caseId: string) => {
-      const { response } = await api.POST('/intake/simulate/rescan', {
+      const { error, response } = await api.POST('/intake/simulate/rescan', {
         body: { caseId },
       })
+      if (response.status === 409) {
+        throw new Error(
+          apiMessage(error, 'This case is no longer waiting for a rescan.'),
+        )
+      }
       if (!response.ok) throw failed('Submitting the rescan', response)
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),

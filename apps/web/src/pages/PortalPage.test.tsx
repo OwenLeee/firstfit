@@ -107,6 +107,51 @@ describe('PortalPage submissions', () => {
     expect(net.posts).toEqual(['/api/intake/simulate/rescan'])
   })
 
+  it('keeps a rescan pending until the refetched list drops the row', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit rescan' }))
+    await screen.findByRole('button', { name: 'Submitting…' })
+    // The mutation succeeds, but the list still holds the row.
+    net.release()
+    await waitFor(() =>
+      expect(net.posts).toEqual(['/api/intake/simulate/rescan']),
+    )
+    await new Promise((r) => setTimeout(r, 50))
+    const still = screen.getByRole('button', { name: 'Submitting…' })
+    expect((still as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('tracks each row on its own when two are clicked quickly', async () => {
+    net.cases = [held, { ...held, id: 'case-2-cccc-dddd' }]
+    renderPage()
+    const buttons = await screen.findAllByRole('button', { name: 'Submit rescan' })
+    fireEvent.click(buttons[0])
+    const first = net.release
+    fireEvent.click(buttons[1])
+    await waitFor(() => expect(net.posts).toHaveLength(2))
+    const pending = screen.getAllByRole('button', { name: 'Submitting…' })
+    expect(pending).toHaveLength(2)
+    net.cases = []
+    net.release()
+    first()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Submitting…' })).toBeNull(),
+    )
+  })
+
+  it('shows the API reason plainly when a rescan is refused', async () => {
+    net.rescanFails = 'This case is no longer waiting for a rescan.'
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit rescan' }))
+    await waitFor(() => expect(net.posts).toHaveLength(1))
+    net.release()
+    expect(
+      await screen.findByText('This case is no longer waiting for a rescan.'),
+    ).toBeTruthy()
+    const retry = screen.getByRole('button', { name: 'Submit rescan' })
+    expect((retry as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('submits a scan once and shows it pending on a double click', async () => {
     renderPage()
     const button = await screen.findByRole('button', {

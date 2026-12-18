@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useCases, useScenarios, useSimulateIntake, useSimulateRescan } from '../api'
 import { formatDateTime, formatStatus, shortId } from '../format'
 
@@ -16,6 +16,45 @@ export function PortalPage() {
     run({ onSettled: () => inFlight.current.delete(key) })
   }
   const onHold = cases.data?.filter((c) => c.status === 'ON_HOLD') ?? []
+
+  // A rescan stays "submitting" until the refreshed list no longer holds the
+  // row, not just until the request settles. Tracked per row.
+  const rescanning = useRef(new Set<string>())
+  const [submitting, setSubmitting] = useState<ReadonlySet<string>>(new Set())
+  const [rescanErrors, setRescanErrors] = useState<Record<string, string>>({})
+  const sync = () => setSubmitting(new Set(rescanning.current))
+  const submitRescan = async (id: string) => {
+    if (rescanning.current.has(id)) return
+    rescanning.current.add(id)
+    setRescanErrors(({ [id]: _cleared, ...rest }) => rest)
+    sync()
+    try {
+      await rescan.mutateAsync(id)
+    } catch (e) {
+      rescanning.current.delete(id)
+      setRescanErrors((prev) => ({
+        ...prev,
+        [id]: e instanceof Error ? e.message : 'Submitting the rescan failed.',
+      }))
+      sync()
+    }
+  }
+  const heldIds = cases.data
+    ?.filter((c) => c.status === 'ON_HOLD')
+    .map((c) => c.id)
+    .join(',')
+  useEffect(() => {
+    if (heldIds === undefined) return
+    const held = new Set(heldIds.split(','))
+    let changed = false
+    for (const id of rescanning.current) {
+      if (!held.has(id)) {
+        rescanning.current.delete(id)
+        changed = true
+      }
+    }
+    if (changed) sync()
+  }, [heldIds])
 
   return (
     <main className="page">
@@ -58,17 +97,17 @@ export function PortalPage() {
             </span>{' '}
             <button
               type="button"
-              onClick={() => once(`rescan:${c.id}`, (cb) => rescan.mutate(c.id, cb))}
-              disabled={rescan.isPending}
+              onClick={() => void submitRescan(c.id)}
+              disabled={submitting.has(c.id)}
             >
-              {rescan.isPending && rescan.variables === c.id
-                ? 'Submitting…'
-                : 'Submit rescan'}
+              {submitting.has(c.id) ? 'Submitting…' : 'Submit rescan'}
             </button>
+            {rescanErrors[c.id] && (
+              <p className="error">{rescanErrors[c.id]}</p>
+            )}
           </li>
         ))}
       </ul>
-      {rescan.error && <p className="error">{rescan.error.message}</p>}
     </main>
   )
 }
