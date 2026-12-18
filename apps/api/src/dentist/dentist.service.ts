@@ -246,7 +246,7 @@ export class DentistService {
       const outcome = await rescanOutcome(db, d);
       if (outcome === 'passed') return { ...base, state: 'resolved', decision };
       // Also once the lab sends the new decision: that has its own link.
-      if (outcome === 'flagged') {
+      if (outcome === 'received') {
         return { ...base, state: 'rescan_received', decision };
       }
     }
@@ -283,17 +283,18 @@ export class DentistService {
 
 /**
  * What became of the rescan the dentist chose: 'passed' when the case has
- * passed the lab's check since, 'flagged' when the rescan's check completed
- * and did not pass, null while it is still on its way (or when the choice
- * was not a rescan). Read from the event log, so it stays the same when the
- * case moves on (design, shipping, a new decision request). Only a new scan
- * can produce a QC result after a rescan was chosen, and passing wins over a
- * flag from an earlier rescan.
+ * passed the lab's check since, 'received' once the rescan has come in
+ * (its QC started after the choice) and has not passed, whether it is still
+ * running, waiting in Rx review or was flagged; null before it is in (or
+ * when the choice was not a rescan). Read from the event log, so it stays
+ * the same when the case moves on (design, shipping, a new decision
+ * request). Only a new scan can start QC after a rescan was chosen, and
+ * passing wins over everything else.
  */
 async function rescanOutcome(
   db: Pick<TxClient, 'caseEvent'>,
   d: Decision,
-): Promise<'passed' | 'flagged' | null> {
+): Promise<'passed' | 'received' | null> {
   if (
     d.status !== DecisionStatus.DECIDED ||
     d.choice !== DecisionChoice.RESCAN ||
@@ -301,13 +302,13 @@ async function rescanOutcome(
   ) {
     return null;
   }
-  const result = (toStatus: CaseStatus) =>
+  const since = (toStatus: CaseStatus) =>
     db.caseEvent.findFirst({
       where: { caseId: d.caseId, toStatus, createdAt: { gt: d.decidedAt! } },
       select: { id: true },
     });
-  if (await result(CaseStatus.QC_PASSED)) return 'passed';
-  if (await result(CaseStatus.QC_FLAGGED)) return 'flagged';
+  if (await since(CaseStatus.QC_PASSED)) return 'passed';
+  if (await since(CaseStatus.QC_RUNNING)) return 'received';
   return null;
 }
 

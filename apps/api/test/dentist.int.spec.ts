@@ -9,6 +9,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
 import { verifyChain } from '../src/cases/case-hash.js';
 import { config } from '../src/config.js';
 import {
@@ -458,6 +459,14 @@ describe('Dentist decision page (integration)', () => {
 
   /** Files a rescan for a case and runs its QC at the given clearance. */
   async function rescanWith(id: string, clearanceMm: number): Promise<string> {
+    const run2 = await rescanIn(id);
+    h.clearance.mockResolvedValue(clearanceResponse(clearanceMm));
+    await expect(h.qcWorker.handle(id, run2)).resolves.toBe('recorded');
+    return run2;
+  }
+
+  /** Files a rescan and takes it in; its QC has not run yet. */
+  async function rescanIn(id: string): Promise<string> {
     const sub = await http()
       .post('/intake/simulate/rescan')
       .send({ caseId: id })
@@ -472,8 +481,6 @@ describe('Dentist decision page (integration)', () => {
     const run2 = await prisma.qcRun.findFirstOrThrow({
       where: { caseId: id, attempt: 2 },
     });
-    h.clearance.mockResolvedValue(clearanceResponse(clearanceMm));
-    await expect(h.qcWorker.handle(id, run2.id)).resolves.toBe('recorded');
     return run2.id;
   }
 
@@ -567,6 +574,28 @@ describe('Dentist decision page (integration)', () => {
 
     await view(token).expect(410);
     await decide(token, 'RESCAN').expect(410);
+  });
+
+  it('a decided rescan link says the rescan is received while its QC runs', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanIn(id);
+
+    expect((await load(id)).status).toBe(CaseStatus.QC_RUNNING);
+    expectRescanReceived((await view(token).expect(200)).body, id);
+    expectRescanReceived((await decide(token, 'PROCEED').expect(409)).body, id);
+  });
+
+  it('a decided rescan link says the rescan is received while it waits in RX_REVIEW', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanIn(id);
+    await app
+      .get(CaseTransitionsService)
+      .transition(id, CaseStatus.RX_REVIEW, 'system', {});
+
+    expect((await load(id)).status).toBe(CaseStatus.RX_REVIEW);
+    expectRescanReceived((await view(token).expect(200)).body, id);
   });
 
   it('a decided rescan link stays decided before the rescan is in', async () => {
