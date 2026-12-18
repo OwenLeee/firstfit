@@ -18,6 +18,7 @@ export type RxCase = Pick<
   | 'id'
   | 'status'
   | 'guaranteeStatus'
+  | 'toothFdi'
   | 'material'
   | 'materialName'
   | 'materialSource'
@@ -174,6 +175,7 @@ export function RxCard({ c }: { c: RxCase }) {
       </dl>
       {/* After a confirm the control is gone; the note stays under the fields. */}
       {rx.confirmedBy !== null &&
+        !canConfirm(c) &&
         RECORD_ONLY.includes(c.status) &&
         confirmedAfterSend(c) && (
         <RecordOnlyNote />
@@ -230,8 +232,9 @@ function MentionMark({ text, tooltip }: { text: string; tooltip: string }) {
 }
 
 /**
- * One confirm for every open question on the Rx: an input for each field the
- * API asks for, and one button that sends them together.
+ * The Rx confirm: an input for each field still in question, and one button
+ * that sends the ones the technician filled (at least one; in Rx review the
+ * material, which QC needs). Fields left empty stay open for a later confirm.
  */
 function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
   const confirm = useConfirmRx(c.id)
@@ -249,39 +252,27 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
   const [material, setMaterial] = useState<Material | ''>(
     c.status === 'QC_PASSED' && c.material ? c.material : '',
   )
-  const [tooth, setTooth] = useState('')
+  const [tooth, setTooth] = useState(false)
   const [shade, setShade] = useState('')
 
-  /** The confirm's fields, or null while an open one is still empty. */
+  /** The filled fields, or null when the confirm can't be sent yet. */
   function fields(): RxConfirmFields | null {
     const out: RxConfirmFields = {}
-    if (open.includes('material')) {
-      if (!material) return null
-      out.material = material
-    }
-    if (open.includes('fdi')) {
-      if (!tooth) return null
-      out.toothFdi = Number(tooth)
-    }
-    if (open.includes('shade')) {
-      if (!shade.trim()) return null
-      out.shade = shade.trim()
-    }
-    return out
+    if (open.includes('material') && material) out.material = material
+    // Only the scanned tooth can be confirmed here.
+    if (open.includes('fdi') && tooth) out.toothFdi = c.toothFdi
+    if (open.includes('shade') && shade.trim()) out.shade = shade.trim()
+    if (c.status === 'RX_REVIEW' && !out.material) return null
+    return Object.keys(out).length > 0 ? out : null
   }
   const ready = fields()
 
   // In review the confirm redrafts the message, replacing unsaved edits.
   const asksFirst = c.status === 'PENDING_REVIEW' && draftEdited
-  const onlyMaterial = open.length === 1 && open[0] === 'material'
   return (
     <div className="confirm-rx">
       {c.status === 'RX_REVIEW' && (
-        <p className="rx-prompt">
-          {onlyMaterial
-            ? 'Confirm the material to finish QC.'
-            : 'Confirm the Rx to finish QC.'}
-        </p>
+        <p className="rx-prompt">Confirm the material to finish QC.</p>
       )}
       {open.includes('material') && (
         <span>
@@ -302,19 +293,19 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
       )}
       {open.includes('fdi') && (
         <span>
-          <label htmlFor={ids.tooth}>Tooth</label>{' '}
-          <select
+          <input
             id={ids.tooth}
-            value={tooth}
-            onChange={(e) => setTooth(e.target.value)}
-          >
-            <option value="">Select…</option>
-            {rx.teeth.map((t) => (
-              <option key={t} value={String(t)}>
-                {t}
-              </option>
-            ))}
-          </select>
+            type="checkbox"
+            checked={tooth}
+            onChange={(e) => setTooth(e.target.checked)}
+          />{' '}
+          <label htmlFor={ids.tooth}>
+            Confirm tooth {c.toothFdi} (the scanned tooth)
+          </label>{' '}
+          <span className="muted">
+            If the dentist meant another tooth, check with the dentist; the
+            guarantee stays pending.
+          </span>
         </span>
       )}
       {open.includes('shade') && (

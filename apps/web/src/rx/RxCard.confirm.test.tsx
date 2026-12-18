@@ -37,8 +37,6 @@ const MATERIAL_NAMES = {
   OTHER: 'another material',
 }
 
-const TEETH = [11, 12, 36, 46]
-
 /** A case whose form and notes disagree on the material. */
 function conflictCase(
   status: CaseDetail['status'],
@@ -48,6 +46,7 @@ function conflictCase(
     id: 'case-1',
     status,
     guaranteeStatus: 'NOT_APPLICABLE',
+    toothFdi: 36,
     material: null,
     materialName: null,
     materialSource: null,
@@ -62,7 +61,6 @@ function conflictCase(
       confirmedBy: null,
       confirmedFields: null,
       confirmFields: ['material'],
-      teeth: TEETH,
       // Served by the API; deliberately not the API's own cap.
       shadeMaxLength: 12,
       materialNames: MATERIAL_NAMES,
@@ -543,26 +541,37 @@ describe('RxCard confirm of every open field', () => {
     return c
   }
 
-  const toothSelect = () => screen.getByRole('combobox', { name: 'Tooth' })
+  const TOOTH_LABEL = 'Confirm tooth 36 (the scanned tooth)'
+  const TOOTH_HINT =
+    'If the dentist meant another tooth, check with the dentist; the guarantee stays pending.'
+  const toothBox = () => screen.getByRole('checkbox', { name: TOOTH_LABEL })
   const shadeInput = () => screen.getByRole('textbox', { name: 'Shade' })
   const confirmButton = () => screen.getByRole('button', { name: 'Confirm Rx' })
 
-  it('shows only a tooth select, from the teeth the API gives, when only the tooth is open', () => {
+  it('offers the scanned tooth only, with the hint, when only the tooth is open', () => {
     renderCard(pendingCase(['fdi']))
-    expect(screen.getAllByRole('combobox')).toEqual([toothSelect()])
+    expect(toothBox()).toHaveProperty('checked', false)
+    expect(screen.getByText(TOOTH_HINT)).toBeTruthy()
+    expect(screen.queryByRole('combobox')).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(
-      within(toothSelect())
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Select…', '11', '12', '36', '46'])
     expect(screen.getAllByRole('button')).toEqual([confirmButton()])
   })
 
-  it('sends the tooth alone', async () => {
+  it('names the case tooth, whichever it is', () => {
+    const c = pendingCase(['fdi'])
+    c.toothFdi = 46
+    renderCard(c)
+    expect(
+      screen.getByRole('checkbox', {
+        name: 'Confirm tooth 46 (the scanned tooth)',
+      }),
+    ).toBeTruthy()
+  })
+
+  it('sends the case tooth alone once ticked', async () => {
     renderCard(pendingCase(['fdi']))
     expect(confirmButton()).toHaveProperty('disabled', true)
-    fireEvent.change(toothSelect(), { target: { value: '36' } })
+    fireEvent.click(toothBox())
     fireEvent.click(confirmButton())
 
     await vi.waitFor(() =>
@@ -590,18 +599,52 @@ describe('RxCard confirm of every open field', () => {
     expect(shadeInput()).toHaveProperty('maxLength', 12)
   })
 
-  it('needs every open field before it confirms, then sends them together', async () => {
-    renderCard(pendingCase(['material', 'shade'], 'PENDING_REVIEW'))
+  it('sends whichever open fields are filled, leaving the rest open', async () => {
+    renderCard(pendingCase(['material', 'fdi', 'shade'], 'PENDING_REVIEW'))
+    expect(confirmButton()).toHaveProperty('disabled', true)
+    fireEvent.change(shadeInput(), { target: { value: 'A3' } })
+    expect(confirmButton()).toHaveProperty('disabled', false)
+    fireEvent.click(confirmButton())
+
+    await vi.waitFor(() =>
+      expect(net.bodies).toEqual([{ shade: 'A3', confirmedBy: 'Lab technician' }]),
+    )
+  })
+
+  it('sends every field filled together', async () => {
+    renderCard(pendingCase(['material', 'fdi', 'shade'], 'PENDING_REVIEW'))
     fireEvent.change(screen.getByRole('combobox', { name: 'Material' }), {
       target: { value: 'ZIRCONIA' },
     })
-    expect(confirmButton()).toHaveProperty('disabled', true)
+    fireEvent.click(toothBox())
     fireEvent.change(shadeInput(), { target: { value: 'A3' } })
     fireEvent.click(confirmButton())
 
     await vi.waitFor(() =>
       expect(net.bodies).toEqual([
-        { material: 'ZIRCONIA', shade: 'A3', confirmedBy: 'Lab technician' },
+        {
+          material: 'ZIRCONIA',
+          toothFdi: 36,
+          shade: 'A3',
+          confirmedBy: 'Lab technician',
+        },
+      ]),
+    )
+  })
+
+  it('in Rx review needs the material; the other fields are optional', async () => {
+    renderCard(conflictCase('RX_REVIEW', { confirmFields: ['material', 'shade'] }))
+    fireEvent.change(shadeInput(), { target: { value: 'A3' } })
+    expect(confirmButton()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Material' }), {
+      target: { value: 'ZIRCONIA' },
+    })
+    fireEvent.change(shadeInput(), { target: { value: '' } })
+    fireEvent.click(confirmButton())
+
+    await vi.waitFor(() =>
+      expect(net.bodies).toEqual([
+        { material: 'ZIRCONIA', confirmedBy: 'Lab technician' },
       ]),
     )
   })
@@ -614,7 +657,7 @@ describe('RxCard confirm of every open field', () => {
       body: { statusCode: 400, message: reason, error: 'Bad Request' },
     }
     renderCard(pendingCase(['fdi']))
-    fireEvent.change(toothSelect(), { target: { value: '36' } })
+    fireEvent.click(toothBox())
     fireEvent.click(confirmButton())
 
     expect(await screen.findByText(reason)).toBeTruthy()
@@ -626,10 +669,9 @@ describe('RxCard confirm of every open field', () => {
     expect(screen.getByText('Confirm the material to finish QC.')).toBeTruthy()
   })
 
-  it('asks for the Rx in Rx review when more than the material is open', () => {
+  it('asks for the material in Rx review when more than the material is open', () => {
     renderCard(conflictCase('RX_REVIEW', { confirmFields: ['material', 'shade'] }))
-    expect(screen.getByText('Confirm the Rx to finish QC.')).toBeTruthy()
-    expect(screen.queryByText('Confirm the material to finish QC.')).toBeNull()
+    expect(screen.getAllByText('Confirm the material to finish QC.')).toHaveLength(1)
   })
 
   it('does not offer a confirm while the case waits with nothing open', () => {
@@ -645,6 +687,18 @@ describe('RxCard confirm of every open field', () => {
     })
     c.events = CONFIRMED_IN.AWAITING_DECISION()
     renderCard(c)
+    expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
+  })
+
+  it('shows the record-only note once after a partial confirm, with fields still open', () => {
+    const c = conflictCase('AWAITING_DECISION', {
+      confirmedBy: 'J. Park',
+      confirmedFields: { toothFdi: 36 },
+      confirmFields: ['shade'],
+    })
+    c.events = CONFIRMED_IN.AWAITING_DECISION()
+    renderCard(c)
+    expect(shadeInput()).toBeTruthy()
     expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
   })
 })
