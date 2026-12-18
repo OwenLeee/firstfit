@@ -236,6 +236,7 @@ export class DentistService {
         d.choice && d.decidedBy && d.decidedAt
           ? {
               choice: d.choice,
+              label: optionLabel(CHOICE_OPTION[d.choice]),
               decidedBy: d.decidedBy,
               decidedAt: d.decidedAt.toISOString(),
             }

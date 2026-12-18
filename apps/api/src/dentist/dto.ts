@@ -7,6 +7,12 @@ export class DentistDecisionDto {
   @ApiProperty({ enum: DecisionChoice, enumName: 'DecisionChoice' })
   choice: DecisionChoice;
 
+  @ApiProperty({
+    type: String,
+    description: 'The chosen option\'s fixed label, e.g. "Proceed as is"',
+  })
+  label: string;
+
   @ApiProperty({ enum: DecidedBy, enumName: 'DecidedBy' })
   decidedBy: DecidedBy;
 

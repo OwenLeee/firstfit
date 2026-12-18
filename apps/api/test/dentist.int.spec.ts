@@ -436,6 +436,7 @@ describe('Dentist decision page (integration)', () => {
         state: 'decided',
         decision: {
           choice: 'PROCEED',
+          label: 'Proceed as is',
           decidedBy: 'ASSISTANT',
           decidedAt: decided.body.decision.decidedAt,
         },

@@ -640,6 +640,8 @@ export interface components {
         DentistViewState: "awaiting" | "decided" | "resolved";
         DentistDecisionDto: {
             choice: components["schemas"]["DecisionChoice"];
+            /** @description The chosen option's fixed label, e.g. "Proceed as is" */
+            label: string;
             decidedBy: components["schemas"]["DecidedBy"];
             /** Format: date-time */
             decidedAt: string;

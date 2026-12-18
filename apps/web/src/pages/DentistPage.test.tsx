@@ -53,11 +53,14 @@ const view = (over: Partial<DentistView> = {}): DentistView => ({
   ...over,
 })
 
+const LABELS = { RESCAN: 'Rescan now', PROCEED: 'Proceed as is', CALL_ME: 'Call me' }
+
 const recorded = (choice: 'RESCAN' | 'PROCEED' | 'CALL_ME') =>
   view({
     state: 'decided',
     decision: {
       choice,
+      label: LABELS[choice],
       decidedBy: 'DENTIST',
       decidedAt: '2026-01-01T00:00:00.000Z',
     },
@@ -160,6 +163,20 @@ describe('DentistPage', () => {
     renderPage()
     expect(
       await screen.findByText('This choice was already recorded: Proceed as is'),
+    ).toBeTruthy()
+  })
+
+  it('names a recorded choice by the label the API gives, even without that option', async () => {
+    const v = recorded('RESCAN')
+    serve(() =>
+      json(200, {
+        ...v,
+        message: { ...v.message, options: v.message.options.slice(1) },
+      }),
+    )
+    renderPage()
+    expect(
+      await screen.findByText('This choice was already recorded: Rescan now'),
     ).toBeTruthy()
   })
 

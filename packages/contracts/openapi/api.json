@@ -2085,6 +2085,10 @@
               }
             ]
           },
+          "label": {
+            "type": "string",
+            "description": "The chosen option's fixed label, e.g. \"Proceed as is\""
+          },
           "decidedBy": {
             "allOf": [
               {
@@ -2099,6 +2103,7 @@
         },
         "required": [
           "choice",
+          "label",
           "decidedBy",
           "decidedAt"
         ]

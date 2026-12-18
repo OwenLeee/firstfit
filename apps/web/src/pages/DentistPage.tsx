@@ -20,12 +20,6 @@ const CHOICE_BY_KEY: Record<string, DentistChoice> = {
   call_me: 'CALL_ME',
 }
 
-const CHOICE_WORDING: Record<DentistChoice, string> = {
-  RESCAN: 'Rescan',
-  PROCEED: 'Proceed as is',
-  CALL_ME: 'Call me',
-}
-
 const CONFIRMATION: Record<DentistChoice, string> = {
   RESCAN: 'Thanks — rescan requested. The lab has been notified.',
   PROCEED: 'Thanks — the lab will proceed as is. The lab has been notified.',
@@ -76,10 +70,6 @@ function Request({ token, view }: { token: string; view: DentistView }) {
   const [decidedBy, setDecidedBy] = useState<DentistDecidedBy>('DENTIST')
   const recorded = view.decision
   const conflict = decision.data?.kind === 'view' && decision.data.conflict
-  const recordedLabel = recorded
-    ? (view.message.options.find((o) => o.key === recorded.choice.toLowerCase())
-        ?.label ?? CHOICE_WORDING[recorded.choice])
-    : null
 
   return (
     <>
@@ -96,7 +86,7 @@ function Request({ token, view }: { token: string; view: DentistView }) {
           <p>
             {decision.data && !conflict
               ? CONFIRMATION[recorded.choice]
-              : `This choice was already recorded: ${recordedLabel}`}
+              : `This choice was already recorded: ${recorded.label}`}
           </p>
         </div>
       ) : conflict ? (
