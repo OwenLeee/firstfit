@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "CheckRequest": {
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingContext"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "message": {
+            "$ref": "#/components/schemas/DecisionDraft"
+          }
+        },
+        "required": [
+          "message",
+          "findings"
+        ],
+        "title": "CheckRequest",
+        "type": "object"
+      },
       "ClearanceRequest": {
         "properties": {
           "opposing_key": {
@@ -87,6 +107,170 @@
         "title": "ClearanceResponse",
         "type": "object"
       },
+      "DecisionDraft": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "cited_findings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cited Findings",
+            "type": "array"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "options",
+          "cited_findings"
+        ],
+        "title": "DecisionDraft",
+        "type": "object"
+      },
+      "DecisionOption": {
+        "properties": {
+          "consequence": {
+            "title": "Consequence",
+            "type": "string"
+          },
+          "key": {
+            "enum": [
+              "rescan",
+              "proceed",
+              "call_me"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "consequence"
+        ],
+        "title": "DecisionOption",
+        "type": "object"
+      },
+      "DraftRequest": {
+        "properties": {
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingContext"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "language": {
+            "const": "en",
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "findings",
+          "language"
+        ],
+        "title": "DraftRequest",
+        "type": "object"
+      },
+      "DraftResponse": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/DecisionDraft"
+          },
+          "guardrail": {
+            "$ref": "#/components/schemas/GuardrailResult"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "mock",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "source": {
+            "enum": [
+              "llm",
+              "template"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft",
+          "source",
+          "guardrail",
+          "attempts",
+          "mode",
+          "model",
+          "latency_ms",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "title": "DraftResponse",
+        "type": "object"
+      },
       "ExtractedUnit": {
         "properties": {
           "fdi": {
@@ -109,6 +293,100 @@
           "shade"
         ],
         "title": "ExtractedUnit",
+        "type": "object"
+      },
+      "FindingContext": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "measured_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured Mm"
+          },
+          "threshold_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Mm"
+          },
+          "tooth_fdi": {
+            "title": "Tooth Fdi",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "clearance",
+              "rx_missing",
+              "rx_conflict",
+              "rx_low_confidence"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "tooth_fdi"
+        ],
+        "title": "FindingContext",
+        "type": "object"
+      },
+      "GuardrailResult": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "violations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Violations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "passed",
+          "violations"
+        ],
+        "title": "GuardrailResult",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -284,6 +562,55 @@
           "confidence"
         ],
         "title": "MergedField",
+        "type": "object"
+      },
+      "RenderRequest": {
+        "properties": {
+          "finding_id": {
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "language": {
+            "const": "en",
+            "title": "Language",
+            "type": "string"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/TemplateValues"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template_id",
+          "version",
+          "language",
+          "values",
+          "finding_id"
+        ],
+        "title": "RenderRequest",
+        "type": "object"
+      },
+      "RenderResponse": {
+        "properties": {
+          "guardrail": {
+            "$ref": "#/components/schemas/GuardrailResult"
+          },
+          "message": {
+            "$ref": "#/components/schemas/DecisionDraft"
+          }
+        },
+        "required": [
+          "message",
+          "guardrail"
+        ],
+        "title": "RenderResponse",
         "type": "object"
       },
       "Roi": {
@@ -587,6 +914,34 @@
         "title": "StructuredRx",
         "type": "object"
       },
+      "TemplateValues": {
+        "properties": {
+          "material": {
+            "title": "Material",
+            "type": "string"
+          },
+          "measured_mm": {
+            "title": "Measured Mm",
+            "type": "number"
+          },
+          "threshold_mm": {
+            "title": "Threshold Mm",
+            "type": "number"
+          },
+          "tooth_fdi": {
+            "title": "Tooth Fdi",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tooth_fdi",
+          "measured_mm",
+          "threshold_mm",
+          "material"
+        ],
+        "title": "TemplateValues",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -693,6 +1048,120 @@
           }
         },
         "summary": "Clearance"
+      }
+    },
+    "/v1/messages/check": {
+      "post": {
+        "operationId": "messages_check_v1_messages_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardrailResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Messages Check"
+      }
+    },
+    "/v1/messages/draft": {
+      "post": {
+        "operationId": "messages_draft_v1_messages_draft_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Messages Draft"
+      }
+    },
+    "/v1/messages/render": {
+      "post": {
+        "operationId": "messages_render_v1_messages_render_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Messages Render"
       }
     },
     "/v1/rx/extract": {

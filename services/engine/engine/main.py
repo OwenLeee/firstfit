@@ -2,6 +2,18 @@ from engine.ai import ai_mode
 from fastapi import Depends, FastAPI, HTTPException
 
 from engine.geometry import EmptyRoiError
+from engine.messages.drafter import Drafter, draft_message, drafter_from_env
+from engine.messages.guardrail import check_message
+from engine.messages.schema import (
+    CheckRequest,
+    DraftRequest,
+    DraftResponse,
+    FindingContext,
+    GuardrailResult,
+    RenderRequest,
+    RenderResponse,
+)
+from engine.messages.templates import UnknownTemplate, render_template
 from engine.rx.extractors import RxExtractor, extractor_from_env
 from engine.rx.schema import RxExtractRequest, RxExtractResponse
 from engine.rx.service import run_rx_extraction
@@ -19,6 +31,10 @@ def get_storage() -> Storage:
 
 def get_rx_extractor() -> RxExtractor:
     return extractor_from_env()
+
+
+def get_drafter() -> Drafter:
+    return drafter_from_env()
 
 
 @app.get("/health")
@@ -39,3 +55,32 @@ def clearance(req: ClearanceRequest, storage: Storage = Depends(get_storage)):
 @app.post("/v1/rx/extract", response_model=RxExtractResponse)
 def rx_extract(req: RxExtractRequest, extractor: RxExtractor = Depends(get_rx_extractor)):
     return run_rx_extraction(req, extractor)
+
+
+@app.post("/v1/messages/render", response_model=RenderResponse)
+def messages_render(req: RenderRequest):
+    try:
+        message = render_template(
+            req.template_id, req.version, req.language, req.values, req.finding_id
+        )
+    except UnknownTemplate as e:
+        raise HTTPException(status_code=404, detail="unknown template") from e
+    finding = FindingContext(
+        id=req.finding_id,
+        type="clearance",
+        tooth_fdi=req.values.tooth_fdi,
+        measured_mm=req.values.measured_mm,
+        threshold_mm=req.values.threshold_mm,
+        material=req.values.material,
+    )
+    return RenderResponse(message=message, guardrail=check_message(message, [finding]))
+
+
+@app.post("/v1/messages/draft", response_model=DraftResponse)
+def messages_draft(req: DraftRequest, drafter: Drafter = Depends(get_drafter)):
+    return draft_message(req, drafter)
+
+
+@app.post("/v1/messages/check", response_model=GuardrailResult)
+def messages_check(req: CheckRequest):
+    return check_message(req.message, req.findings)

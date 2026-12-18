@@ -38,6 +38,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Messages Check */
+        post: operations["messages_check_v1_messages_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Messages Draft */
+        post: operations["messages_draft_v1_messages_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/messages/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Messages Render */
+        post: operations["messages_render_v1_messages_render_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/rx/extract": {
         parameters: {
             query?: never;
@@ -59,6 +110,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CheckRequest */
+        CheckRequest: {
+            /** Findings */
+            findings: components["schemas"]["FindingContext"][];
+            message: components["schemas"]["DecisionDraft"];
+        };
         /** ClearanceRequest */
         ClearanceRequest: {
             /** Opposing Key */
@@ -90,12 +147,97 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** DecisionDraft */
+        DecisionDraft: {
+            /** Body */
+            body: string;
+            /** Cited Findings */
+            cited_findings: string[];
+            /** Options */
+            options: components["schemas"]["DecisionOption"][];
+            /** Subject */
+            subject: string;
+        };
+        /** DecisionOption */
+        DecisionOption: {
+            /** Consequence */
+            consequence: string;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "rescan" | "proceed" | "call_me";
+            /** Label */
+            label: string;
+        };
+        /** DraftRequest */
+        DraftRequest: {
+            /** Findings */
+            findings: components["schemas"]["FindingContext"][];
+            /**
+             * Language
+             * @constant
+             */
+            language: "en";
+        };
+        /** DraftResponse */
+        DraftResponse: {
+            /** Attempts */
+            attempts: number;
+            draft: components["schemas"]["DecisionDraft"];
+            guardrail: components["schemas"]["GuardrailResult"];
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Latency Ms */
+            latency_ms: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "mock" | "live";
+            /** Model */
+            model: string | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "llm" | "template";
+        };
         /** ExtractedUnit */
         ExtractedUnit: {
             fdi: components["schemas"]["StrField"];
             material: components["schemas"]["MaterialField"];
             restoration_type: components["schemas"]["StrField"];
             shade: components["schemas"]["StrField"];
+        };
+        /** FindingContext */
+        FindingContext: {
+            /** Detail */
+            detail?: string | null;
+            /** Id */
+            id: string;
+            /** Material */
+            material?: string | null;
+            /** Measured Mm */
+            measured_mm?: number | null;
+            /** Threshold Mm */
+            threshold_mm?: number | null;
+            /** Tooth Fdi */
+            tooth_fdi: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "clearance" | "rx_missing" | "rx_conflict" | "rx_low_confidence";
+        };
+        /** GuardrailResult */
+        GuardrailResult: {
+            /** Passed */
+            passed: boolean;
+            /** Violations */
+            violations: string[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -136,6 +278,26 @@ export interface components {
             source: "structured" | "llm" | "none";
             /** Value */
             value: string | null;
+        };
+        /** RenderRequest */
+        RenderRequest: {
+            /** Finding Id */
+            finding_id: string;
+            /**
+             * Language
+             * @constant
+             */
+            language: "en";
+            /** Template Id */
+            template_id: string;
+            values: components["schemas"]["TemplateValues"];
+            /** Version */
+            version: number;
+        };
+        /** RenderResponse */
+        RenderResponse: {
+            guardrail: components["schemas"]["GuardrailResult"];
+            message: components["schemas"]["DecisionDraft"];
         };
         /** Roi */
         Roi: {
@@ -225,6 +387,17 @@ export interface components {
             /** Shade */
             shade?: string | null;
         };
+        /** TemplateValues */
+        TemplateValues: {
+            /** Material */
+            material: string;
+            /** Measured Mm */
+            measured_mm: number;
+            /** Threshold Mm */
+            threshold_mm: number;
+            /** Tooth Fdi */
+            tooth_fdi: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -289,6 +462,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClearanceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    messages_check_v1_messages_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    messages_draft_v1_messages_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    messages_render_v1_messages_render_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderResponse"];
                 };
             };
             /** @description Validation Error */

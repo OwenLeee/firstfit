@@ -1,0 +1,100 @@
+{
+  "mode": "mock",
+  "n": 10,
+  "guardrail_pass_rate": 1.0,
+  "measurement_cited_rate": 1.0,
+  "guarantee_consequence_rate": 1.0,
+  "fallback_count": 0,
+  "cases": [
+    {
+      "id": "zirc-030",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 36: a quick decision from the lab",
+      "body": "On tooth 36 the scan measures 0.30 mm of space above the prep and zirconia needs at least 1.0 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "zirc-060",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 36: a quick decision from the lab",
+      "body": "On tooth 36 the scan measures 0.60 mm of space above the prep and zirconia needs at least 1.0 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "zirc-085",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 46: a quick decision from the lab",
+      "body": "On tooth 46 the scan measures 0.85 mm of space above the prep and zirconia needs at least 1.0 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "ld-060",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 14: a quick decision from the lab",
+      "body": "On tooth 14 the scan measures 0.60 mm of space above the prep and lithium disilicate needs at least 1.5 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "ld-085",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 25: a quick decision from the lab",
+      "body": "On tooth 25 the scan measures 0.85 mm of space above the prep and lithium disilicate needs at least 1.5 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "pfm-030",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 16: a quick decision from the lab",
+      "body": "On tooth 16 the scan measures 0.30 mm of space above the prep and PFM needs at least 1.5 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "clearance-rx-conflict",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 36: a quick decision from the lab",
+      "body": "On tooth 36 the scan measures 0.60 mm of space above the prep and zirconia needs at least 1.0 mm. The prescription lists e.max but the notes say zirc; please confirm the material. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "clearance-rx-missing-shade",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 21: a quick decision from the lab",
+      "body": "On tooth 21 the scan measures 0.85 mm of space above the prep and lithium disilicate needs at least 1.5 mm. The prescription does not give a shade; please confirm it. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "two-clearance",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 36, 37: a quick decision from the lab",
+      "body": "On tooth 36 the scan measures 0.45 mm of space above the prep and zirconia needs at least 1.0 mm. On tooth 37 the scan measures 0.72 mm of space above the prep and zirconia needs at least 1.0 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    },
+    {
+      "id": "negative-clearance",
+      "source": "llm",
+      "attempts": 1,
+      "passed": true,
+      "violations": [],
+      "subject": "Tooth 47: a quick decision from the lab",
+      "body": "On tooth 47 the scan measures -0.20 mm of space above the prep and zirconia needs at least 1.0 mm. Two ways forward are below. If the patient can come back, a rescan keeps your delivery date. If not, we can go ahead with this scan."
+    }
+  ]
+}
