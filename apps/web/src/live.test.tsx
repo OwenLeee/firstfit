@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLiveUpdates } from './live'
@@ -8,6 +8,7 @@ class FakeEventSource {
   static instances: FakeEventSource[] = []
   listeners = new Map<string, () => void>()
   onopen: (() => void) | null = null
+  onerror: (() => void) | null = null
   closed = false
   url: string
   constructor(url: string) {
@@ -56,10 +57,21 @@ describe('useLiveUpdates', () => {
     expect(keys(invalidate)).toEqual([['cases'], ['decisions']])
   })
 
+  it('says whether the stream is live, and when it reconnects', () => {
+    const { hook, source } = setup()
+    expect(hook.result.current).toBe('connecting')
+    act(() => source.onopen?.())
+    expect(hook.result.current).toBe('open')
+    act(() => source.onerror?.())
+    expect(hook.result.current).toBe('reconnecting')
+    act(() => source.onopen?.())
+    expect(hook.result.current).toBe('open')
+  })
+
   it('refetches when the connection opens or reopens', () => {
     const { invalidate, source } = setup()
-    source.onopen?.()
-    source.onopen?.()
+    act(() => source.onopen?.())
+    act(() => source.onopen?.())
     expect(keys(invalidate)).toEqual([
       ['cases'],
       ['decisions'],

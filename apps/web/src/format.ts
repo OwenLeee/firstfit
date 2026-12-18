@@ -13,6 +13,27 @@ export function formatMmRange(min: number, max: number): string {
   return `${mmValue(min)} to ${mmValue(max)} mm`
 }
 
+/**
+ * The minimum a case is held to: "1.00 mm", or while the material is
+ * unresolved and could still take different minimums, "1.00 to 1.50 mm,
+ * depends on material". The case list and the case detail both use it.
+ */
+export function formatThreshold(
+  thresholdMm: number,
+  range: { min: number; max: number } | null,
+): string {
+  if (range && range.min !== range.max) {
+    return `${formatMmRange(range.min, range.max)}, depends on material`
+  }
+  return formatMm(range ? range.min : thresholdMm)
+}
+
+/** Measured minus required, signed, e.g. "−0.40 mm" or "+0.20 mm". */
+export function formatDeviation(measuredMm: number, requiredMm: number): string {
+  const d = Math.round((measuredMm - requiredMm) * 100) / 100
+  return `${d < 0 ? '\u2212' : '+'}${mmValue(Math.abs(d))} mm`
+}
+
 /** Each finding type in plain words; the one place they are named. */
 export const FINDING_LABELS: Record<QcFinding['type'], string> = {
   CLEARANCE: 'Clearance',

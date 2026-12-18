@@ -1,10 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatDeviation,
   formatElapsed,
   formatEvent,
   formatFinding,
   formatShortDateTime,
+  formatThreshold,
 } from './format'
+
+describe('formatThreshold', () => {
+  it('shows the threshold applied once the material is known', () => {
+    expect(formatThreshold(1, null)).toBe('1.00 mm')
+  })
+  it('says the threshold depends on the material while it is unresolved', () => {
+    expect(formatThreshold(1, { min: 1, max: 1.5 })).toBe(
+      '1.00 to 1.50 mm, depends on material',
+    )
+  })
+  it('shows one value when every possible material has the same threshold', () => {
+    expect(formatThreshold(1, { min: 1.5, max: 1.5 })).toBe('1.50 mm')
+  })
+})
+
+describe('formatDeviation', () => {
+  it('signs the gap with a true minus when short', () => {
+    expect(formatDeviation(0.6, 1)).toBe('\u22120.40 mm')
+  })
+  it('signs a margin with a plus', () => {
+    expect(formatDeviation(1.2, 1)).toBe('+0.20 mm')
+  })
+  it('shows zero as a plus', () => {
+    expect(formatDeviation(1, 1)).toBe('+0.00 mm')
+  })
+})
 
 describe('formatElapsed', () => {
   it('formats minutes and seconds', () => {
