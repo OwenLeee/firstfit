@@ -10,7 +10,7 @@ A crown needs enough room between the prepared tooth and the opposing tooth. Zir
 2. The engine extracts the material and tooth from the Rx text and measures the clearance from the scan.
 3. The result is checked against the clearance threshold for that material. Cases that match an enabled auto-send policy go out automatically. Cases with an unclear or conflicting Rx wait in the lab's review queue with a drafted message.
 4. The dentist gets a link to a phone-sized page that shows the measurement and lists the options, such as rescanning now, with what each one means. The lab detail page updates live when the dentist answers.
-5. A rescan is checked the same way. A passing rescan carries the "FirstFit Guaranteed" badge, and the case history is a hash-chained event log that can be verified.
+5. A rescan is checked the same way. A passing rescan carries the "FirstFit Guaranteed" badge, which means the lab covers a remake caused by insufficient occlusal clearance on that tooth (and nothing wider). Choosing to proceed as is means that clearance guarantee will not apply to the tooth. The case history is a hash-chained event log that can be verified.
 
 How it is built:
 
