@@ -743,7 +743,7 @@
             "description": "When the step happened; null while it is still waiting"
           },
           "runNumber": {
-            "type": "number",
+            "type": "integer",
             "description": "The QC run the step belongs to, 1 for the first scan"
           }
         },

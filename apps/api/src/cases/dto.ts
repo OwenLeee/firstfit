@@ -204,7 +204,7 @@ export class CaseTimelineStepDto {
   at: string | null;
 
   @ApiPropertyOptional({
-    type: Number,
+    type: 'integer',
     description: 'The QC run the step belongs to, 1 for the first scan',
   })
   runNumber?: number;

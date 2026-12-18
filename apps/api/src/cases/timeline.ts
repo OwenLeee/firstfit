@@ -35,7 +35,7 @@ function qcDone(run: number): string {
  * Steps the current run has not reached yet follow with `at: null`.
  */
 export function buildTimeline(
-  c: { scanSubmittedAt: Date; ingestedAt: Date },
+  c: { status: CaseStatus; scanSubmittedAt: Date; ingestedAt: Date },
   events: TimelineEvent[],
 ): CaseTimelineStepDto[] {
   const steps: CaseTimelineStepDto[] = [
@@ -66,7 +66,11 @@ export function buildTimeline(
           runNumber: run,
         });
       }
-    } else if (payload.kind === 'rx_confirmed') {
+    } else if (
+      payload.kind === 'rx_confirmed' ||
+      (e.fromStatus === CaseStatus.RX_REVIEW &&
+        typeof payload.confirmed_by === 'string')
+    ) {
       steps.push({
         key: `rx-confirmed-${e.seq}`,
         label: `Rx confirmed by ${e.actor}`,
@@ -98,12 +102,26 @@ export function buildTimeline(
     }
   }
 
-  // What the current run is still waiting for.
+  // The next step the case can reach; none once it is past notifying or
+  // deciding, or when it waits on something outside this list.
   const runNumber = Math.max(run, 1);
   const waiting = (key: string, label: string) =>
     steps.push({ key: `${key}-${runNumber}`, label, at: null, runNumber });
-  if (!hasQc) waiting('qc-done', qcDone(runNumber));
-  if (!notified) waiting('notified', 'Dentist notified');
-  if (!decided) waiting('decided', 'Decided');
+  switch (c.status) {
+    case CaseStatus.RECEIVED:
+    case CaseStatus.QC_RUNNING:
+      if (!hasQc) waiting('qc-done', qcDone(runNumber));
+      break;
+    case CaseStatus.QC_FLAGGED:
+    case CaseStatus.PENDING_REVIEW:
+    case CaseStatus.RX_REVIEW:
+      if (!notified) waiting('notified', 'Dentist notified');
+      break;
+    case CaseStatus.AWAITING_DECISION:
+      if (!decided) waiting('decided', 'Decided');
+      break;
+    default:
+      break;
+  }
   return steps;
 }

@@ -1,3 +1,4 @@
+import type { components as apiComponents } from '@firstfit/contracts/api';
 import type { components } from '@firstfit/contracts/engine';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -36,6 +37,7 @@ const noRouter: DecisionRouter = {
   sendDraftJob: () => Promise.resolve(null),
 };
 
+type CaseDetail = apiComponents['schemas']['CaseDetailDto'];
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 
 const ROI = {
@@ -250,12 +252,7 @@ describe('CasesController (integration)', () => {
 
     const res = await http().get(`/cases/${id}`).expect(200);
 
-    const steps = res.body.timeline as {
-      key: string;
-      label: string;
-      at: string | null;
-      runNumber?: number;
-    }[];
+    const steps = (res.body as CaseDetail).timeline;
     expect(steps.map((s) => s.label)).toEqual([
       'Scan submitted',
       'Ingested',
@@ -264,20 +261,9 @@ describe('CasesController (integration)', () => {
       'Decided',
       'Rescan received',
       'QC done (rescan)',
-      'Dentist notified',
-      'Decided',
     ]);
-    expect(steps.map((s) => s.at === null)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      true,
-    ]);
+    // The case is QC_PASSED: nothing is left to wait for.
+    expect(steps.every((s) => s.at !== null)).toBe(true);
     expect(
       steps
         .filter((s) => s.label.startsWith('QC done'))
@@ -286,6 +272,21 @@ describe('CasesController (integration)', () => {
     expect(new Set(steps.map((s) => s.key)).size).toBe(steps.length);
     const times = steps.flatMap((s) => (s.at ? [Date.parse(s.at)] : []));
     expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  it('timeline of a first-pass case has nothing waiting', async () => {
+    const id = await runningCase();
+    await runQc(id, 1.2);
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    const steps = (res.body as CaseDetail).timeline;
+    expect(steps.map((s) => s.label)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+    ]);
+    expect(steps.every((s) => s.at !== null)).toBe(true);
   });
 
   it('timeline places an Rx confirm after the notification where it happened', async () => {
@@ -311,7 +312,7 @@ describe('CasesController (integration)', () => {
     const res = await http().get(`/cases/${id}`).expect(200);
 
     expect(
-      (res.body.timeline as { label: string; at: string | null }[]).map(
+      (res.body as CaseDetail).timeline.map(
         (s) => `${s.label}${s.at ? '' : ' (waiting)'}`,
       ),
     ).toEqual([
