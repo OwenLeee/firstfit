@@ -300,6 +300,7 @@ describe('CasesController (integration)', () => {
       thresholdMm: 0.8,
       qcError: null,
       approvalMode: null,
+      createdAt: fresh.createdAt.toISOString(),
       updatedAt: fresh.updatedAt.toISOString(),
     });
   });
