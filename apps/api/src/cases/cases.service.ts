@@ -12,9 +12,17 @@ import type {
   Doctor,
   QcRun,
 } from '../generated/prisma/client.js';
+import { FieldSource } from '../generated/prisma/enums.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { issueText } from '../rx/issue-text.js';
+import {
+  type ConfirmedFields,
+  confirmedFieldsOf,
+  FDI_TEETH,
+  fieldsToConfirm,
+  openFieldsOf,
+} from '../rx/confirm-fields.js';
+import { issuesForLab } from '../rx/issue-text.js';
 import {
   displayMaterial,
   materialNames,
@@ -69,11 +77,27 @@ function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
   };
 }
 
-/** The stored merge with each issue also in plain words. */
-function withIssueText(merge: RxExtractResponse['merge']): RxMergeDto {
+/**
+ * The stored merge with each issue also in plain words, or as what a
+ * technician confirmed once settled.
+ */
+function withIssueText(
+  merge: RxExtractResponse['merge'],
+  c: Pick<Case, 'material' | 'materialSource'>,
+  rx: { confirmedBy: string | null; confirmedFields: unknown },
+): RxMergeDto {
+  const confirmed: ConfirmedFields = {
+    ...(c.materialSource === FieldSource.TECHNICIAN &&
+      c.material !== null && { material: c.material }),
+    ...confirmedFieldsOf(rx.confirmedFields),
+  };
   return {
     ...merge,
-    issues: merge.issues.map((i) => ({ ...i, text: issueText(i) })),
+    issues: issuesForLab(
+      merge.issues,
+      { materialSource: c.materialSource, confirmedBy: rx.confirmedBy },
+      confirmed,
+    ),
   };
 }
 
@@ -152,6 +176,8 @@ export class CasesService {
             latencyMs: rx.latencyMs,
             merge: withIssueText(
               (rx.response as unknown as RxExtractResponse).merge,
+              c,
+              rx,
             ),
             // Extractions stored before the engine returned mentions have none.
             materialMentions: (
@@ -164,6 +190,15 @@ export class CasesService {
             })),
             materialNames: materialNames(),
             confirmedBy: rx.confirmedBy,
+            confirmedFields:
+              rx.confirmedFields === null
+                ? null
+                : confirmedFieldsOf(rx.confirmedFields),
+            confirmFields: fieldsToConfirm(
+              c.status,
+              openFieldsOf(rx, c.materialSource),
+            ),
+            teeth: [...FDI_TEETH],
           }
         : null,
       roi: c.roi as unknown as Roi,

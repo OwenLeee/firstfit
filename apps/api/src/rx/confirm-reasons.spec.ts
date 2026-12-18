@@ -1,9 +1,13 @@
 import { CaseStatus, Material } from '../generated/prisma/enums.js';
 import {
   ALREADY_CONFIRMED,
+  missingFields,
+  NOTHING_TO_CONFIRM,
   notConfirmableIn,
+  notOpen,
   scanBelowMinimum,
   scanMeetsMinimum,
+  toothNotScanned,
 } from './confirm-reasons.js';
 
 describe('Rx confirm refusals', () => {
@@ -16,8 +20,11 @@ describe('Rx confirm refusals', () => {
     );
   });
 
-  it('say the material is already confirmed', () => {
-    expect(ALREADY_CONFIRMED).toBe('The material is already confirmed.');
+  it('speak of the prescription, not only its material', () => {
+    expect(ALREADY_CONFIRMED).toBe('The prescription is already confirmed.');
+    expect(NOTHING_TO_CONFIRM).toBe(
+      "The prescription has no open questions, so there's nothing to confirm.",
+    );
   });
 
   it.each([
@@ -27,7 +34,28 @@ describe('Rx confirm refusals', () => {
     [CaseStatus.FOLLOW_UP, 'follow up'],
   ])('name the status %s in words', (status, words) => {
     expect(notConfirmableIn(status)).toBe(
-      `This case is ${words}, so its material can't be confirmed now.`,
+      `This case is ${words}, so its prescription can't be confirmed now.`,
+    );
+  });
+
+  it('name each open field a confirm left out', () => {
+    expect(missingFields(['shade'])).toBe(
+      'The confirm must give the shade: the prescription has an open question about it.',
+    );
+    expect(missingFields(['material', 'fdi', 'shade'])).toBe(
+      'The confirm must give the material, the tooth and the shade: the prescription has an open question about each.',
+    );
+  });
+
+  it('name a field a confirm gave without an open question', () => {
+    expect(notOpen('fdi')).toBe(
+      "The prescription has no open question about the tooth, so the confirm can't give one.",
+    );
+  });
+
+  it('name the scanned tooth when the confirmed tooth is another', () => {
+    expect(toothNotScanned(36, 46)).toBe(
+      "The scan is of tooth 36, so the prescription can't be confirmed for tooth 46. Check the tooth with the dentist.",
     );
   });
 });

@@ -231,7 +231,7 @@ export class DecisionsService {
         where: { id: { in: d.findingIds } },
         orderBy: { createdAt: 'asc' },
       }),
-      c.materialSource,
+      c,
     );
     let result;
     try {

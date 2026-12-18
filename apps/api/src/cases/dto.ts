@@ -163,7 +163,7 @@ export class CaseEventDto {
     type: 'object',
     additionalProperties: true,
     description:
-      'Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx without a status change (same status before and after), with `material`; on a passed case also `guarantee`, in PENDING_REVIEW also `threshold_mm`',
+      'Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx without a status change (same status before and after), with `fields` (what the confirm gave: `material`, `toothFdi`, `shade`, each only when confirmed) and `material` when the material was confirmed; on a passed case also `guarantee`, in PENDING_REVIEW with a confirmed material also `threshold_mm`. A confirm in RX_REVIEW is the QC result event, with `fields`, `material` and `confirmed_by`',
   })
   payload: Record<string, unknown>;
 
@@ -261,9 +261,16 @@ export class RxIssueDto {
   @ApiProperty({
     type: String,
     description:
-      'The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia."',
+      'The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." Once settled, what the technician confirmed, e.g. "Confirmed: tooth 36 · Technician"',
   })
   text: string;
+
+  @ApiProperty({
+    type: Boolean,
+    description:
+      'Whether a technician settled the issue: by confirming the Rx, or for a material issue by setting the material',
+  })
+  settled: boolean;
 }
 
 /** The engine's merge result, verbatim (engine material names, lowercase). */
@@ -353,6 +360,18 @@ export class MaterialNamesDto {
   OTHER: string;
 }
 
+/** What a technician's Rx confirm gave; each field only when it was confirmed. */
+export class RxConfirmedFieldsDto {
+  @ApiPropertyOptional({ enum: Material, enumName: 'Material' })
+  material?: Material;
+
+  @ApiPropertyOptional({ type: 'integer', description: 'FDI tooth number' })
+  toothFdi?: number;
+
+  @ApiPropertyOptional({ type: String })
+  shade?: string;
+}
+
 export class CaseRxDto {
   @ApiProperty({ type: String, description: 'Free-text Rx notes as submitted' })
   notes: string;
@@ -400,14 +419,60 @@ export class CaseRxDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'Technician who confirmed the material, if one did',
+    description: 'Technician who confirmed the Rx, if one did',
   })
   confirmedBy: string | null;
+
+  @ApiProperty({
+    type: RxConfirmedFieldsDto,
+    nullable: true,
+    description:
+      'What the confirm gave for each field it settled; null before a confirm (and for a confirm recorded before the fields were kept)',
+  })
+  confirmedFields: RxConfirmedFieldsDto | null;
+
+  @ApiProperty({
+    enum: ['material', 'shade', 'fdi'],
+    enumName: 'RxField',
+    isArray: true,
+    description:
+      'The fields a confirm must give now, in the order material, fdi (the tooth), shade: each field with an open issue, and in RX_REVIEW always the material. Empty when the Rx has no open question',
+  })
+  confirmFields: ('material' | 'shade' | 'fdi')[];
+
+  @ApiProperty({
+    type: 'integer',
+    isArray: true,
+    description:
+      "Every FDI tooth number a confirmed tooth may be, from the engine's vocabulary",
+  })
+  teeth: number[];
 }
 
-export class ConfirmMaterialDto {
-  @ApiProperty({ enum: Material, enumName: 'Material' })
-  material: Material;
+export class ConfirmRxDto {
+  @ApiPropertyOptional({
+    enum: Material,
+    enumName: 'Material',
+    description:
+      'The confirmed material. Required when the material has an open question, and in RX_REVIEW',
+  })
+  material?: Material;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    description:
+      "The confirmed FDI tooth number (11-18, 21-28, 31-38, 41-48). Required when the tooth has an open question; it must be the case's tooth, the one the scan was measured on (otherwise 409)",
+  })
+  toothFdi?: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    minLength: 1,
+    maxLength: 16,
+    description:
+      'The confirmed shade, e.g. "A2"; trimmed, then 1 to 16 characters. Required when the shade has an open question',
+  })
+  shade?: string;
 
   @ApiProperty({ type: String, description: 'Name of the technician' })
   confirmedBy: string;
@@ -417,8 +482,14 @@ export class RxConfirmResultDto {
   @ApiProperty({ enum: CaseStatus, enumName: 'CaseStatus' })
   status: CaseStatus;
 
-  @ApiProperty({ enum: Material, enumName: 'Material' })
-  material: Material;
+  @ApiProperty({
+    enum: Material,
+    enumName: 'Material',
+    nullable: true,
+    description:
+      "The case's material after the confirm: the confirmed one, or the one it already had when the material was not in question",
+  })
+  material: Material | null;
 
   @ApiProperty({
     type: Number,

@@ -1,5 +1,7 @@
 import type { components } from '@firstfit/contracts/engine';
-import { displayEngineMaterialName } from './material.js';
+import { isSettledRxIssue, type RxSettled } from '../qc/guarantee.js';
+import type { ConfirmedFields } from './confirm-fields.js';
+import { displayEngineMaterialName, displayMaterial } from './material.js';
 import { RX_UNAVAILABLE_DETAIL, RX_UNREADABLE_DETAIL } from './stand-in.js';
 
 type RxIssue = components['schemas']['RxIssue'];
@@ -74,4 +76,44 @@ export function issueText(issue: RxIssue): string {
     return `The notes seem to say ${value(field, unrepr(m[1]))}, but not clearly enough to be sure.`;
   }
   return `The ${name} in the notes is unclear.`;
+}
+
+/** Who a settled issue reads as confirmed by: the source, as the Rx card's chip names it. */
+const CONFIRMED_BY = 'Technician';
+
+/** The confirmed value of a field as it reads in a sentence; null when not recorded. */
+function confirmedValue(field: Field, c: ConfirmedFields): string | null {
+  if (field === 'material') {
+    return c.material ? displayMaterial(c.material) : null;
+  }
+  if (field === 'fdi') {
+    return c.toothFdi === undefined ? null : `tooth ${c.toothFdi}`;
+  }
+  return c.shade === undefined ? null : `shade ${c.shade}`;
+}
+
+/**
+ * The Rx issues as the lab reads them: each open one in plain words, each one
+ * a technician settled as what they confirmed, e.g. "Confirmed: tooth 36 ·
+ * Technician". `confirmed` holds the confirmed values (the material a
+ * technician set, and what a confirm recorded).
+ */
+export function issuesForLab(
+  issues: readonly RxIssue[],
+  settled: RxSettled,
+  confirmed: ConfirmedFields,
+): (RxIssue & { text: string; settled: boolean })[] {
+  return issues.map((issue) => {
+    if (!isSettledRxIssue(issue, settled)) {
+      return { ...issue, text: issueText(issue), settled: false };
+    }
+    const value = confirmedValue(issue.field, confirmed);
+    return {
+      ...issue,
+      text: value
+        ? `Confirmed: ${value} · ${CONFIRMED_BY}`
+        : `Confirmed · ${CONFIRMED_BY}`,
+      settled: true,
+    };
+  });
 }

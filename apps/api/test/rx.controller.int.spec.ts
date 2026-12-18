@@ -100,6 +100,10 @@ describe('RxController (integration)', () => {
     http()
       .post(`/cases/${id}/rx/confirm`)
       .send({ material, confirmedBy: 'J. Park' });
+  const confirmShade = (id: string, shade: string) =>
+    http()
+      .post(`/cases/${id}/rx/confirm`)
+      .send({ shade, confirmedBy: 'J. Park' });
 
   it("confirm in RX_REVIEW flags with the confirmed material's threshold", async () => {
     const { id, qcRunId } = await decidedConflict(1.2);
@@ -220,7 +224,8 @@ describe('RxController (integration)', () => {
       const sent = vi.spyOn(app.get(BossService), 'send');
       const eventCount = (await eventsOf(before.id)).length;
 
-      const res = await confirm(before.id, Material.ZIRCONIA).expect(200);
+      // Only the shade is in question: the confirm gives the shade alone.
+      const res = await confirmShade(before.id, 'A2').expect(200);
 
       expect(res.body).toEqual({
         status: CaseStatus.QC_PASSED,
@@ -232,7 +237,7 @@ describe('RxController (integration)', () => {
         status: CaseStatus.QC_PASSED,
         guaranteeStatus: GuaranteeStatus.ELIGIBLE,
         material: Material.ZIRCONIA,
-        materialSource: FieldSource.TECHNICIAN,
+        materialSource: FieldSource.LLM,
         thresholdMm: 1.0,
         qcDoneAt: before.qcDoneAt,
         notifiedAt: before.notifiedAt,
@@ -250,14 +255,14 @@ describe('RxController (integration)', () => {
         actor: 'J. Park',
         payload: {
           kind: 'rx_confirmed',
-          material: Material.ZIRCONIA,
+          fields: { shade: 'A2' },
           guarantee: GuaranteeStatus.ELIGIBLE,
         },
       });
       expect(Object.keys(log.at(-1)!.payload as object).sort()).toEqual([
+        'fields',
         'guarantee',
         'kind',
-        'material',
       ]);
       expect(verifyChain(log)).toEqual({ valid: true, brokenAtSeq: null });
       expect(sent).not.toHaveBeenCalled();
@@ -280,7 +285,7 @@ describe('RxController (integration)', () => {
           );
         });
       try {
-        await confirm(before.id, Material.ZIRCONIA).expect(200);
+        await confirmShade(before.id, 'A2').expect(200);
       } finally {
         sub.unsubscribe();
       }
@@ -295,14 +300,16 @@ describe('RxController (integration)', () => {
 
     it('a second confirm on the now ELIGIBLE case is 409 and appends nothing', async () => {
       const before = await pendingRx();
-      await confirm(before.id, Material.ZIRCONIA).expect(200);
+      await confirmShade(before.id, 'A2').expect(200);
       const log = await eventsOf(before.id);
 
-      const res = await confirm(before.id, Material.FULL_METAL).expect(409);
+      const res = await confirmShade(before.id, 'A3').expect(409);
 
       expect(res.body.message).toBe(ALREADY_CONFIRMED);
       expect(await eventsOf(before.id)).toEqual(log);
-      expect((await load(before.id)).material).toBe(Material.ZIRCONIA);
+      expect((await load(before.id)).rxExtraction?.confirmedFields).toEqual({
+        shade: 'A2',
+      });
     });
 
     it('a passed case that was already ELIGIBLE is 409', async () => {
@@ -317,21 +324,40 @@ describe('RxController (integration)', () => {
       });
       const log = await eventsOf(c.id);
 
-      const res = await confirm(c.id, Material.ZIRCONIA).expect(409);
+      const res = await confirmShade(c.id, 'A2').expect(409);
 
-      // Only the shade is missing: no question about the material.
-      expect(res.body.message).toBe(NOTHING_TO_CONFIRM);
+      // The shade question is open, so the status is the reason.
+      expect(res.body.message).toBe(
+        "This case is QC passed, so its prescription can't be confirmed now.",
+      );
       expect(await eventsOf(c.id)).toEqual(log);
       expect((await load(c.id)).rxExtraction?.confirmedBy).toBeNull();
     });
 
     it('a material the measured clearance would not pass is 409', async () => {
       const before = await pendingRx();
+      // The engine leaves a material in question unresolved, so a passed case
+      // has none; one stored with it still may not take a failing material.
+      const rx = noShadeRx();
+      rx.merge.issues.push({
+        type: 'rx_low_confidence',
+        field: 'material',
+        detail: "material 'zirconia' read from notes with confidence 0.70",
+      });
+      await prisma.rxExtraction.update({
+        where: { caseId: before.id },
+        data: { response: rx },
+      });
       const log = await eventsOf(before.id);
 
-      const res = await confirm(before.id, Material.LITHIUM_DISILICATE).expect(
-        409,
-      );
+      const res = await http()
+        .post(`/cases/${before.id}/rx/confirm`)
+        .send({
+          material: Material.LITHIUM_DISILICATE,
+          shade: 'A2',
+          confirmedBy: 'J. Park',
+        })
+        .expect(409);
 
       expect(res.body.message).toBe(
         "The scan doesn't meet the minimum for lithium disilicate (e.max), so this passed case can't take that material. Check the material with the dentist.",
@@ -389,7 +415,7 @@ describe('RxController (integration)', () => {
       const res = await confirm(c.id, Material.ZIRCONIA).expect(409);
 
       expect(res.body.message).toBe(
-        "This case is QC running, so its material can't be confirmed now.",
+        "This case is QC running, so its prescription can't be confirmed now.",
       );
       expect(await load(c.id)).toEqual(before);
     });

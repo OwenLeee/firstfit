@@ -244,20 +244,24 @@ model QcFinding {
 }
 
 model RxExtraction {
-  id           String             @id @default(uuid()) @db.Uuid
-  caseId       String             @unique @db.Uuid
-  case         Case               @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  status       RxExtractionStatus
-  mode         String
-  model        String?
+  id              String             @id @default(uuid()) @db.Uuid
+  caseId          String             @unique @db.Uuid
+  case            Case               @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  status          RxExtractionStatus
+  mode            String
+  model           String?
   /// Engine RxExtractResponse, verbatim.
-  response     Json
-  latencyMs    Int
-  inputTokens  Int?
-  outputTokens Int?
-  confirmedBy  String?
-  confirmedAt  DateTime?          @db.Timestamptz(3)
-  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  response        Json
+  latencyMs       Int
+  inputTokens     Int?
+  outputTokens    Int?
+  confirmedBy     String?
+  confirmedAt     DateTime?          @db.Timestamptz(3)
+  /// What the technician's confirm gave for each field it settled:
+  /// { material?, toothFdi?, shade? }. Null before a confirm, and for a
+  /// confirm stored before the fields were recorded.
+  confirmedFields Json?
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
 }
 
 model Decision {

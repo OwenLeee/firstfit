@@ -1,4 +1,5 @@
-import { issueText } from './issue-text.js';
+import { FieldSource, Material } from '../generated/prisma/enums.js';
+import { issuesForLab, issueText } from './issue-text.js';
 
 describe('issueText', () => {
   it.each([
@@ -161,5 +162,76 @@ describe('issueText', () => {
           "material 'some_new_thing' read from notes with confidence 0.10",
       }),
     ).not.toMatch(/_/);
+  });
+});
+
+describe('issuesForLab', () => {
+  const conflict = {
+    type: 'rx_conflict',
+    field: 'material',
+    detail: "structured material 'zirconia' differs from notes 'pfm'",
+  } as const;
+  const lowTooth = {
+    type: 'rx_low_confidence',
+    field: 'fdi',
+    detail: "fdi '36' read from notes with confidence 0.40",
+  } as const;
+  const noShade = {
+    type: 'rx_missing',
+    field: 'shade',
+    detail: 'shade not found',
+  } as const;
+  const open = { materialSource: null, confirmedBy: null };
+
+  it('leaves open issues in their plain words', () => {
+    expect(issuesForLab([conflict, lowTooth], open, {})).toEqual([
+      {
+        ...conflict,
+        text: 'The form says zirconia but the notes say PFM.',
+        settled: false,
+      },
+      {
+        ...lowTooth,
+        text: 'The notes seem to say tooth 36, but not clearly enough to be sure.',
+        settled: false,
+      },
+    ]);
+  });
+
+  it('names what the technician confirmed for each settled issue', () => {
+    const issues = issuesForLab(
+      [conflict, lowTooth, noShade],
+      { materialSource: FieldSource.TECHNICIAN, confirmedBy: 'J. Park' },
+      { material: Material.PFM, toothFdi: 36, shade: 'A2' },
+    );
+    expect(issues.map((i) => [i.text, i.settled])).toEqual([
+      ['Confirmed: PFM · Technician', true],
+      ['Confirmed: tooth 36 · Technician', true],
+      ['Confirmed: shade A2 · Technician', true],
+    ]);
+  });
+
+  it('settles only the material when a technician set it without a confirm', () => {
+    const issues = issuesForLab(
+      [conflict, noShade],
+      { materialSource: FieldSource.TECHNICIAN, confirmedBy: null },
+      { material: Material.ZIRCONIA },
+    );
+    expect(issues.map((i) => [i.text, i.settled])).toEqual([
+      ['Confirmed: zirconia · Technician', true],
+      ['No shade was found on the form or in the notes.', false],
+    ]);
+  });
+
+  it('says confirmed without a value a confirm did not record', () => {
+    const [issue] = issuesForLab(
+      [noShade],
+      { materialSource: null, confirmedBy: 'J. Park' },
+      {},
+    );
+    expect(issue).toMatchObject({
+      text: 'Confirmed · Technician',
+      settled: true,
+    });
   });
 });

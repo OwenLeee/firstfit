@@ -370,7 +370,10 @@ describe('Decision routing (integration)', () => {
     await h.qcWorker.handle(id, qcRunId);
     await h.rxWorker.handle(id);
     expect((await load(id)).status).toBe(CaseStatus.RX_REVIEW);
-    await h.decider.confirmMaterial(id, Material.LITHIUM_DISILICATE, 'tech');
+    await h.decider.confirmRx(id, {
+      fields: { material: Material.LITHIUM_DISILICATE },
+      confirmedBy: 'tech',
+    });
     const confirmed = await load(id);
     expect(confirmed.status).toBe(CaseStatus.QC_FLAGGED);
     expect(confirmed.materialSource).toBe(FieldSource.TECHNICIAN);

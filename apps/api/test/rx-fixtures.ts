@@ -115,6 +115,47 @@ export function noShadeRx(): RxExtractResponse {
   return rx;
 }
 
+/** The storyline Rx with the tooth read from the notes, but not clearly. */
+export function lowToothRx(): RxExtractResponse {
+  const rx = storylineRx();
+  rx.merge.fdi = { ...rx.merge.fdi, confidence: 0.5 };
+  rx.merge.issues = [
+    {
+      type: 'rx_low_confidence',
+      field: 'fdi',
+      detail: "fdi '36' read from notes with confidence 0.50",
+    },
+  ];
+  return rx;
+}
+
+/** The storyline Rx with the shade read from the notes, but not clearly. */
+export function lowShadeRx(): RxExtractResponse {
+  const rx = storylineRx();
+  rx.merge.shade = { ...rx.merge.shade, confidence: 0.5 };
+  rx.merge.issues = [
+    {
+      type: 'rx_low_confidence',
+      field: 'shade',
+      detail: "shade 'A2' read from notes with confidence 0.50",
+    },
+  ];
+  return rx;
+}
+
+/** The storyline Rx naming tooth 46 while the case (and its scan) is tooth 36. */
+export function otherToothRx(): RxExtractResponse {
+  const rx = storylineRx();
+  rx.merge.issues = [
+    {
+      type: 'rx_conflict',
+      field: 'fdi',
+      detail: 'Rx tooth 46 differs from case tooth 36',
+    },
+  ];
+  return rx;
+}
+
 export const CONFLICT_DETAIL =
   "structured material 'zirconia' differs from notes 'lithium_disilicate'";
 
@@ -155,6 +196,17 @@ export function conflictRx(): RxExtractResponse {
       { material: 'lithium_disilicate', text: 'emax', start: 4, end: 8 },
     ],
   };
+}
+
+/** The material conflict with the shade in neither the form nor the notes. */
+export function conflictNoShadeRx(): RxExtractResponse {
+  const rx = conflictRx();
+  rx.merge.shade = none;
+  rx.merge.issues = [
+    ...rx.merge.issues,
+    { type: 'rx_missing', field: 'shade', detail: 'shade not found' },
+  ];
+  return rx;
 }
 
 export type Harness = {

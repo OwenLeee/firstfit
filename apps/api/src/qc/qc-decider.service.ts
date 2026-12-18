@@ -1,4 +1,10 @@
-import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import { DEFAULT_THRESHOLD_MM } from '../config.js';
 import type { Case, QcRun } from '../generated/prisma/client.js';
@@ -14,16 +20,29 @@ import {
 import { markRedrafting } from '../decisions/redraft.js';
 import type { TxClient } from '../prisma/prisma.service.js';
 import {
+  CONFIRM_KEY,
+  type ConfirmedFields,
+  fieldsToConfirm,
+  openFieldsOf,
+} from '../rx/confirm-fields.js';
+import {
   ALREADY_CONFIRMED,
+  missingFields,
   NOT_MEASURED,
   NOTHING_TO_CONFIRM,
   notConfirmableIn,
+  notOpen,
   scanBelowMinimum,
   scanMeetsMinimum,
+  toothNotScanned,
 } from '../rx/confirm-reasons.js';
 import { toPrismaMaterial } from '../rx/material.js';
 import { decideOutcome, type DecideOutcome } from './decide.js';
-import { hasOpenRxIssues, isSettledRxIssue } from './guarantee.js';
+import {
+  hasOpenRxIssues,
+  isSettledRxIssue,
+  type RxField,
+} from './guarantee.js';
 import { DECISION_ROUTER, type DecisionRouter } from './decision-router.js';
 import type { RxExtractResponse } from './engine.client.js';
 
@@ -35,9 +54,16 @@ type RxIssue = RxMerge['issues'][number];
 
 export type ConfirmResult = {
   status: CaseStatus;
-  material: Material;
+  /** The case's material after the confirm; null only if it never had one. */
+  material: Material | null;
   /** Null only for a waiting case that never had one (not expected). */
   thresholdMm: number | null;
+};
+
+/** A technician's Rx confirm: a value for each field it settles. */
+export type RxConfirm = {
+  fields: ConfirmedFields;
+  confirmedBy: string;
 };
 
 /** Statuses where a confirm is taken while the case waits on review or the dentist. */
@@ -47,16 +73,17 @@ const WAITING = new Set<CaseStatus>([
   CaseStatus.ON_HOLD,
 ]);
 
-/** Whether the Rx still has a material issue no technician has settled. */
-function hasOpenMaterialIssue(
-  rx: { response: unknown; confirmedBy: string | null } | null,
-  materialSource: FieldSource | null,
-): boolean {
-  if (!rx || rx.confirmedBy !== null) return false;
-  const merge = (rx.response as RxExtractResponse).merge;
-  return merge.issues.some(
-    (i) => i.field === 'material' && !isSettledRxIssue(i, materialSource),
+/** 400 unless `fields` gives exactly the fields in `required`. */
+function checkFieldsGiven(fields: ConfirmedFields, required: RxField[]): void {
+  const given = (f: RxField) => fields[CONFIRM_KEY[f]] !== undefined;
+  const missing = required.filter((f) => !given(f));
+  if (missing.length > 0) {
+    throw new BadRequestException(missingFields(missing));
+  }
+  const extra = (Object.keys(CONFIRM_KEY) as RxField[]).find(
+    (f) => given(f) && !required.includes(f),
   );
+  if (extra) throw new BadRequestException(notOpen(extra));
 }
 
 const STATUS_OF: Record<DecideOutcome['kind'], CaseStatus> = {
@@ -214,10 +241,14 @@ export class QcDecider {
         fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
       });
       result = outcome.kind;
-      // Every run that uses the extraction shows why the material is
-      // unresolved; a technician-confirmed material settles the material ones.
+      // Every run that uses the extraction shows its open Rx questions; a
+      // technician's confirm (or a material they set) settles them.
+      const settled = {
+        materialSource: c.materialSource,
+        confirmedBy: rx?.confirmedBy ?? null,
+      };
       const issues = (merge?.issues ?? []).filter(
-        (i) => !isSettledRxIssue(i, c.materialSource),
+        (i) => !isSettledRxIssue(i, settled),
       );
       return {
         to: STATUS_OF[outcome.kind],
@@ -270,130 +301,146 @@ export class QcDecider {
   }
 
   /**
-   * A technician's material for the case, under the case lock. Every confirm
-   * sets the material (source TECHNICIAN) and records who confirmed the Rx,
-   * which settles its material issues.
+   * A technician's confirm of the case's Rx, under the case lock. It gives a
+   * value for every field with an open issue, and for no other (400 with a
+   * plain reason otherwise; see fieldsToConfirm), so one confirm settles them
+   * all: who confirmed, when and the values are recorded on the extraction,
+   * and a confirmed material is set on the case (source TECHNICIAN). A
+   * confirmed tooth must be the case's tooth, the one the scan was measured
+   * on.
    *
    * - RX_REVIEW: measures the latest run against the material's threshold and
    *   records the result, like decide.
    * - QC_PASSED with the guarantee PENDING_RX: the guarantee becomes ELIGIBLE.
-   *   A material the measured clearance would not pass is refused.
-   * - PENDING_REVIEW: the threshold becomes the material's, and the draft is
-   *   written again without the material question. A material the measured
-   *   clearance would pass is refused: the flag would no longer hold.
+   *   A confirmed material the measured clearance would not pass is refused.
+   * - PENDING_REVIEW: the draft is written again without the settled
+   *   questions. A confirmed material makes the threshold the material's,
+   *   and one the measured clearance would pass is refused: the flag would no
+   *   longer hold. Without a material the threshold stays.
    * - AWAITING_DECISION, ON_HOLD: recorded only. The request already sent,
    *   the threshold and the findings stay as they are; a rescan's QC uses
-   *   the material.
+   *   the confirm.
    *
    * Outside RX_REVIEW the status stays and the log gets a same-status event
-   * with kind `rx_confirmed`. In the waiting statuses a confirm needs an open
-   * material issue. Any refusal is a 409 with a plain reason; an already
-   * confirmed material or an Rx with no material question is named before
-   * the status.
+   * with kind `rx_confirmed` and the confirmed `fields`. Outside RX_REVIEW a
+   * confirm needs an open question on the Rx. Any refusal of the case's
+   * state is a 409 with a plain reason; an already confirmed Rx or one with
+   * no open question is named before the status.
    */
-  async confirmMaterial(
+  async confirmRx(
     caseId: string,
-    material: Material,
-    confirmedBy: string,
+    { fields, confirmedBy }: RxConfirm,
   ): Promise<ConfirmResult> {
     let confirmed: ConfirmResult | undefined;
     let redraft: string | null = null;
+    const { material } = fields;
     await this.transitions.transitionWith(
       caseId,
       confirmedBy,
       async (tx, c) => {
         const rx = await tx.rxExtraction.findUnique({ where: { caseId } });
+        const open = openFieldsOf(rx, c.materialSource);
         const pendingRx =
           c.status === CaseStatus.QC_PASSED &&
           c.guaranteeStatus === GuaranteeStatus.PENDING_RX;
         const waiting = WAITING.has(c.status);
+        const alreadyConfirmed = rx?.confirmedBy != null;
         if (c.status !== CaseStatus.RX_REVIEW && !pendingRx && !waiting) {
-          // The material's state explains a refusal better than the status:
-          // the status is the reason only while a material question is open
-          // (or the Rx is not read yet).
+          // The Rx's state explains a refusal better than the status: the
+          // status is the reason only while a question is open (or the Rx is
+          // not read yet).
           throw new ConflictException(
-            rx?.confirmedBy != null ||
+            alreadyConfirmed ||
               (c.status === CaseStatus.QC_PASSED &&
                 c.materialSource === FieldSource.TECHNICIAN)
               ? ALREADY_CONFIRMED
-              : rx !== null && !hasOpenMaterialIssue(rx, c.materialSource)
+              : rx !== null && open.length === 0
                 ? NOTHING_TO_CONFIRM
                 : notConfirmableIn(c.status),
           );
         }
-        if (waiting && !hasOpenMaterialIssue(rx, c.materialSource)) {
+        if ((waiting || pendingRx) && open.length === 0) {
           throw new ConflictException(
-            rx?.confirmedBy != null ||
-              c.materialSource === FieldSource.TECHNICIAN
+            alreadyConfirmed || c.materialSource === FieldSource.TECHNICIAN
               ? ALREADY_CONFIRMED
               : NOTHING_TO_CONFIRM,
           );
         }
+        checkFieldsGiven(fields, fieldsToConfirm(c.status, open));
+        if (fields.toothFdi !== undefined && fields.toothFdi !== c.toothFdi) {
+          throw new ConflictException(
+            toothNotScanned(c.toothFdi, fields.toothFdi),
+          );
+        }
+
         const settle = async (t: TxClient) => {
-          await t.case.update({
-            where: { id: c.id },
-            data: { material, materialSource: FieldSource.TECHNICIAN },
-          });
+          if (material) {
+            await t.case.update({
+              where: { id: c.id },
+              data: { material, materialSource: FieldSource.TECHNICIAN },
+            });
+          }
           await t.rxExtraction.updateMany({
             where: { caseId },
-            data: { confirmedBy, confirmedAt: new Date() },
+            data: {
+              confirmedBy,
+              confirmedAt: new Date(),
+              confirmedFields: fields,
+            },
           });
         };
+        const event = {
+          kind: 'rx_confirmed',
+          fields,
+          ...(material && { material }),
+        };
+        const after = (thresholdMm: number | null): ConfirmResult => ({
+          status: c.status,
+          material: material ?? c.material,
+          thresholdMm,
+        });
 
         if (
           c.status === CaseStatus.AWAITING_DECISION ||
           c.status === CaseStatus.ON_HOLD
         ) {
-          confirmed = {
-            status: c.status,
-            material,
-            thresholdMm: c.thresholdMm,
-          };
-          return {
-            to: c.status,
-            payload: { kind: 'rx_confirmed', material },
-            apply: settle,
-          };
+          confirmed = after(c.thresholdMm);
+          return { to: c.status, payload: event, apply: settle };
         }
 
         const run = await latestRunOf(tx, caseId);
         if (run?.minClearanceMm == null) {
           throw new ConflictException(NOT_MEASURED);
         }
-        const outcome = decideOutcome({
-          minClearanceMm: run.minClearanceMm,
-          resolvedMaterial: material,
-          candidateMaterials: [],
-          thresholds: await labThresholds(tx, c.labId),
-          fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
-        });
-        if (outcome.kind === 'rx_review') {
+        // Only a confirmed material changes what the scan is measured against.
+        const outcome = material
+          ? decideOutcome({
+              minClearanceMm: run.minClearanceMm,
+              resolvedMaterial: material,
+              candidateMaterials: [],
+              thresholds: await labThresholds(tx, c.labId),
+              fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
+            })
+          : null;
+        if (outcome?.kind === 'rx_review') {
           throw new Error('unreachable: a resolved material always decides');
         }
 
         if (pendingRx) {
-          if (outcome.kind !== 'passed') {
+          if (material && outcome && outcome.kind !== 'passed') {
             throw new ConflictException(scanBelowMinimum(material));
           }
-          confirmed = {
-            status: CaseStatus.QC_PASSED,
-            material,
-            thresholdMm: outcome.thresholdMm,
-          };
+          confirmed = after(outcome?.thresholdMm ?? c.thresholdMm);
           return {
             to: CaseStatus.QC_PASSED,
-            payload: {
-              kind: 'rx_confirmed',
-              material,
-              guarantee: GuaranteeStatus.ELIGIBLE,
-            },
+            payload: { ...event, guarantee: GuaranteeStatus.ELIGIBLE },
             // Leaves qcDoneAt and the rest of the timeline as they are.
             apply: async (t) => {
               await t.case.update({
                 where: { id: c.id },
                 data: {
-                  thresholdMm: outcome.thresholdMm,
                   guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+                  ...(outcome && { thresholdMm: outcome.thresholdMm }),
                 },
               });
               await settle(t);
@@ -402,38 +449,35 @@ export class QcDecider {
         }
 
         if (c.status === CaseStatus.PENDING_REVIEW) {
-          if (outcome.kind !== 'flagged') {
+          if (material && outcome && outcome.kind !== 'flagged') {
             throw new ConflictException(scanMeetsMinimum(material));
           }
           const decision = await tx.decision.findFirst({
             where: { caseId },
             orderBy: { createdAt: 'desc' },
           });
-          confirmed = {
-            status: CaseStatus.PENDING_REVIEW,
-            material,
-            thresholdMm: outcome.thresholdMm,
-          };
+          confirmed = after(outcome?.thresholdMm ?? c.thresholdMm);
           return {
             to: CaseStatus.PENDING_REVIEW,
             payload: {
-              kind: 'rx_confirmed',
-              material,
-              threshold_mm: outcome.thresholdMm,
+              ...event,
+              ...(outcome && { threshold_mm: outcome.thresholdMm }),
             },
             apply: async (t) => {
-              await t.case.update({
-                where: { id: c.id },
-                data: { thresholdMm: outcome.thresholdMm },
-              });
-              // The draft quotes the clearance finding's threshold.
-              await t.qcFinding.updateMany({
-                where: { qcRunId: run.id, type: QcFindingType.CLEARANCE },
-                data: {
-                  thresholdMm: outcome.thresholdMm,
-                  ...(outcome.severity && { severity: outcome.severity }),
-                },
-              });
+              if (outcome) {
+                await t.case.update({
+                  where: { id: c.id },
+                  data: { thresholdMm: outcome.thresholdMm },
+                });
+                // The draft quotes the clearance finding's threshold.
+                await t.qcFinding.updateMany({
+                  where: { qcRunId: run.id, type: QcFindingType.CLEARANCE },
+                  data: {
+                    thresholdMm: outcome.thresholdMm,
+                    ...(outcome.severity && { severity: outcome.severity }),
+                  },
+                });
+              }
               await settle(t);
               if (
                 decision?.status === DecisionStatus.DRAFT_READY ||
@@ -446,11 +490,16 @@ export class QcDecider {
           };
         }
 
+        // RX_REVIEW: fieldsToConfirm made the material required.
+        if (!material || !outcome) {
+          throw new Error('unreachable: a confirm in Rx review has a material');
+        }
         const to = STATUS_OF[outcome.kind];
         confirmed = { status: to, material, thresholdMm: outcome.thresholdMm };
         return {
           to,
           payload: {
+            fields,
             material,
             confirmed_by: confirmedBy,
             threshold_mm: outcome.thresholdMm,

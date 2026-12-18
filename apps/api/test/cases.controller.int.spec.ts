@@ -372,7 +372,10 @@ describe('CasesController (integration)', () => {
 
   it('timeline of a rescan confirmed to QC_PASSED notifies the dentist once', async () => {
     const id = await rescanInRxReview();
-    await decider.confirmMaterial(id, Material.ZIRCONIA, 'Lab technician');
+    await decider.confirmRx(id, {
+      fields: { material: Material.ZIRCONIA },
+      confirmedBy: 'Lab technician',
+    });
 
     expect(labelled(await timelineOf(id))).toEqual([
       ...RUN_1,
@@ -385,11 +388,10 @@ describe('CasesController (integration)', () => {
 
   it('timeline of a rescan confirmed to a new draft has one dentist step per decision', async () => {
     const id = await rescanInRxReview();
-    await decider.confirmMaterial(
-      id,
-      Material.LITHIUM_DISILICATE,
-      'Lab technician',
-    );
+    await decider.confirmRx(id, {
+      fields: { material: Material.LITHIUM_DISILICATE },
+      confirmedBy: 'Lab technician',
+    });
     await transitions.transition(id, CaseStatus.PENDING_REVIEW, 'system', {});
 
     const steps = await timelineOf(id);
@@ -482,6 +484,11 @@ describe('CasesController (integration)', () => {
       { type: 'rx_missing', field: 'shade', detail: 'shade not found' },
     ];
     await storeRx(id, rx);
+    // No technician has set the material, so its issue is open too.
+    await prisma.case.update({
+      where: { id },
+      data: { material: null, materialSource: null },
+    });
 
     const res = await http().get(`/cases/${id}`).expect(200);
 

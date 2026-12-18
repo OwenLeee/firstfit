@@ -322,8 +322,10 @@ export interface components {
             field: components["schemas"]["RxField"];
             /** @description The engine's own wording, kept as stored; not for display */
             detail: string;
-            /** @description The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." */
+            /** @description The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." Once settled, what the technician confirmed, e.g. "Confirmed: tooth 36 · Technician" */
             text: string;
+            /** @description Whether a technician settled the issue: by confirming the Rx, or for a material issue by setting the material */
+            settled: boolean;
         };
         RxMergeDto: {
             material: components["schemas"]["RxMergedFieldDto"];
@@ -354,6 +356,12 @@ export interface components {
             FULL_METAL: string;
             OTHER: string;
         };
+        RxConfirmedFieldsDto: {
+            material?: components["schemas"]["Material"];
+            /** @description FDI tooth number */
+            toothFdi?: number;
+            shade?: string;
+        };
         CaseRxDto: {
             /** @description Free-text Rx notes as submitted */
             notes: string;
@@ -372,8 +380,14 @@ export interface components {
             materialMentions: components["schemas"]["RxMaterialMentionDto"][];
             /** @description Every material as a dentist reads it, e.g. LITHIUM_DISILICATE is "lithium disilicate (e.max)", for naming merged values and confirm choices */
             materialNames: components["schemas"]["MaterialNamesDto"];
-            /** @description Technician who confirmed the material, if one did */
+            /** @description Technician who confirmed the Rx, if one did */
             confirmedBy: string | null;
+            /** @description What the confirm gave for each field it settled; null before a confirm (and for a confirm recorded before the fields were kept) */
+            confirmedFields: components["schemas"]["RxConfirmedFieldsDto"] | null;
+            /** @description The fields a confirm must give now, in the order material, fdi (the tooth), shade: each field with an open issue, and in RX_REVIEW always the material. Empty when the Rx has no open question */
+            confirmFields: components["schemas"]["RxField"][];
+            /** @description Every FDI tooth number a confirmed tooth may be, from the engine's vocabulary */
+            teeth: number[];
         };
         RoiDto: {
             /** @description x, y, z in millimetres, in the prep mesh frame */
@@ -480,7 +494,7 @@ export interface components {
             fromStatus: components["schemas"]["CaseStatus"] | null;
             toStatus: components["schemas"]["CaseStatus"];
             actor: string;
-            /** @description Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx without a status change (same status before and after), with `material`; on a passed case also `guarantee`, in PENDING_REVIEW also `threshold_mm` */
+            /** @description Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx without a status change (same status before and after), with `fields` (what the confirm gave: `material`, `toothFdi`, `shade`, each only when confirmed) and `material` when the material was confirmed; on a passed case also `guarantee`, in PENDING_REVIEW with a confirmed material also `threshold_mm`. A confirm in RX_REVIEW is the QC result event, with `fields`, `material` and `confirmed_by` */
             payload: {
                 [key: string]: unknown;
             };
@@ -604,14 +618,20 @@ export interface components {
             status: components["schemas"]["DecisionStatus"];
             choice: components["schemas"]["DecisionChoice"] | null;
         };
-        ConfirmMaterialDto: {
-            material: components["schemas"]["Material"];
+        ConfirmRxDto: {
+            /** @description The confirmed material. Required when the material has an open question, and in RX_REVIEW */
+            material?: components["schemas"]["Material"];
+            /** @description The confirmed FDI tooth number (11-18, 21-28, 31-38, 41-48). Required when the tooth has an open question; it must be the case's tooth, the one the scan was measured on (otherwise 409) */
+            toothFdi?: number;
+            /** @description The confirmed shade, e.g. "A2"; trimmed, then 1 to 16 characters. Required when the shade has an open question */
+            shade?: string;
             /** @description Name of the technician */
             confirmedBy: string;
         };
         RxConfirmResultDto: {
             status: components["schemas"]["CaseStatus"];
-            material: components["schemas"]["Material"];
+            /** @description The case's material after the confirm: the confirmed one, or the one it already had when the material was not in question */
+            material: components["schemas"]["Material"] | null;
             /** @description Threshold (mm) now applied; for a confirm recorded while the dentist decides or the case is on hold, the threshold the case already had */
             thresholdMm: number | null;
         };
@@ -1001,13 +1021,14 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description One confirm settles every open question on the Rx at once, so it gives a value for each field with an open issue (see `rx.confirmFields` on the case) and for no other: a field left out, or one given without an open issue, is 400 with a plain reason. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConfirmMaterialDto"];
+                "application/json": components["schemas"]["ConfirmRxDto"];
             };
         };
         responses: {
-            /** @description Material confirmed. In RX_REVIEW the QC result is recorded. Otherwise the status stays: a passed case whose guarantee was PENDING_RX is now ELIGIBLE; in PENDING_REVIEW the threshold becomes the material's and the message is redrafted; in AWAITING_DECISION or ON_HOLD the confirm is recorded only */
+            /** @description Rx confirmed: every open question on it is settled. In RX_REVIEW the QC result is recorded. Otherwise the status stays: a passed case whose guarantee was PENDING_RX is now ELIGIBLE; in PENDING_REVIEW the message is redrafted without the settled questions, and a confirmed material makes the threshold the material's; in AWAITING_DECISION or ON_HOLD the confirm is recorded only */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1016,7 +1037,7 @@ export interface operations {
                     "application/json": components["schemas"]["RxConfirmResultDto"];
                 };
             };
-            /** @description Unknown material or no confirmedBy */
+            /** @description A field with an invalid value (unknown material, a tooth not in the FDI set, an empty or too long shade), no confirmedBy, an open field left out, or a field given that has no open question */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1030,7 +1051,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Refused, with a plain reason in `message`: the case is in no status that takes a confirm, its material is already confirmed or has no open question, or the measured clearance does not fit the material (a passed case would fail, a flagged case in review would pass) */
+            /** @description Refused, with a plain reason in `message`: the case is in no status that takes a confirm, its Rx is already confirmed or has no open question, the confirmed tooth is not the case's tooth, or the measured clearance does not fit the confirmed material (a passed case would fail, a flagged case in review would pass) */
             409: {
                 headers: {
                     [name: string]: unknown;

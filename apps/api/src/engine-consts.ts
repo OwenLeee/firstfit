@@ -1,7 +1,9 @@
 import { createRequire } from 'node:module';
 
 /** A schema in the engine's OpenAPI document whose properties are consts. */
-type ConstSchema = { properties?: Record<string, { const?: unknown }> };
+type ConstSchema = {
+  properties?: Record<string, { const?: unknown; items?: { enum?: unknown } }>;
+};
 
 /** The engine's OpenAPI document in the contracts package. */
 const ENGINE_SPEC = createRequire(import.meta.url)(
@@ -22,4 +24,22 @@ export function constStrings(schema: string): Record<string, string> {
     out[key] = prop.const;
   }
   return out;
+}
+
+/**
+ * The fixed integers a list property of a schema in the engine's OpenAPI
+ * document may hold (its items' enum), in the engine's order.
+ */
+export function constIntegers(schema: string, property: string): number[] {
+  const items =
+    ENGINE_SPEC.components.schemas[schema]?.properties?.[property]?.items;
+  const values = items?.enum;
+  if (
+    !Array.isArray(values) ||
+    values.length === 0 ||
+    !values.every((v) => Number.isInteger(v))
+  ) {
+    throw new Error(`the engine contract has no fixed ${schema}.${property}`);
+  }
+  return values as number[];
 }

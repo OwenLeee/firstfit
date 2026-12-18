@@ -17,6 +17,7 @@ import { BossService } from '../jobs/boss.service.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import type { DecisionRouter, RouteResult } from '../qc/decision-router.js';
+import { isSettledRxIssue } from '../qc/guarantee.js';
 import {
   EngineClient,
   type FindingContext,
@@ -41,20 +42,33 @@ type FindingRow = Pick<
 >;
 
 /**
- * The run's findings the dentist still has to hear about. A material Rx
- * finding is settled once a technician confirmed the material.
+ * The run's findings the dentist still has to hear about. An Rx finding is
+ * settled once a technician confirmed the Rx, and a material one once a
+ * technician set the material (see isSettledRxIssue).
  */
 export function openFindings<T extends Pick<FindingRow, 'type' | 'detail'>>(
   findings: T[],
-  materialSource: FieldSource | null,
+  c: SettledCase,
 ): T[] {
-  if (materialSource !== FieldSource.TECHNICIAN) return findings;
+  const settled = {
+    materialSource: c.materialSource,
+    confirmedBy: c.rxExtraction?.confirmedBy ?? null,
+  };
   return findings.filter(
     (f) =>
       f.type === QcFindingType.CLEARANCE ||
-      (f.detail as { field?: string } | null)?.field !== 'material',
+      !isSettledRxIssue(
+        { field: (f.detail as { field?: string } | null)?.field ?? '' },
+        settled,
+      ),
   );
 }
+
+/** What openFindings reads of a case. */
+export type SettledCase = {
+  materialSource: FieldSource | null;
+  rxExtraction?: { confirmedBy: string | null } | null;
+};
 
 const CONTEXT_TYPE: Record<QcFindingType, FindingContext['type']> = {
   CLEARANCE: 'clearance',
@@ -105,7 +119,7 @@ export const FINDING_CASE_SELECT = {
   toothFdi: true,
   material: true,
   materialSource: true,
-  rxExtraction: { select: { response: true } },
+  rxExtraction: { select: { response: true, confirmedBy: true } },
 } as const;
 
 const latestRunOf = (tx: TxClient, caseId: string) =>
@@ -143,7 +157,10 @@ export class DecisionRouterService implements DecisionRouter {
   async route(caseId: string): Promise<RouteResult> {
     const c = await this.prisma.case.findUnique({
       where: { id: caseId },
-      include: { doctor: true },
+      include: {
+        doctor: true,
+        rxExtraction: { select: { confirmedBy: true } },
+      },
     });
     if (c?.status !== CaseStatus.QC_FLAGGED) return 'skipped';
     const run = await latestRunOf(this.prisma, caseId);
@@ -153,7 +170,7 @@ export class DecisionRouterService implements DecisionRouter {
         where: { qcRunId: run.id },
         orderBy: { createdAt: 'asc' },
       }),
-      c.materialSource,
+      c,
     );
     const policies: PolicyLite[] = await this.prisma.autoSendPolicy.findMany({
       where: { labId: c.labId },

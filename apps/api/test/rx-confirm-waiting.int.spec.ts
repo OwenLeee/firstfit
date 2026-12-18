@@ -263,6 +263,7 @@ describe('Rx confirm while the case waits (integration)', () => {
       expectUnmoved(before, after);
       expect(after.events.at(-1)!.payload).toEqual({
         kind: 'rx_confirmed',
+        fields: { material: Material.LITHIUM_DISILICATE },
         material: Material.LITHIUM_DISILICATE,
         threshold_mm: 1.5,
       });
@@ -403,7 +404,7 @@ describe('Rx confirm while the case waits (integration)', () => {
 
       const res = await confirm(id, Material.ZIRCONIA).expect(409);
 
-      expect(res.body.message).toBe('The material is already confirmed.');
+      expect(res.body.message).toBe('The prescription is already confirmed.');
       expect(await load(id)).toEqual(before);
       expect(draftJobs()).toHaveLength(1);
     });
@@ -504,6 +505,7 @@ describe('Rx confirm while the case waits (integration)', () => {
         expectUnmoved(before, after);
         expect(after.events.at(-1)!.payload).toEqual({
           kind: 'rx_confirmed',
+          fields: { material: Material.LITHIUM_DISILICATE },
           material: Material.LITHIUM_DISILICATE,
         });
         expect(after.decisions).toEqual(before.decisions);
@@ -527,7 +529,7 @@ describe('Rx confirm while the case waits (integration)', () => {
 
         const res = await confirm(id, Material.ZIRCONIA).expect(409);
 
-        expect(res.body.message).toBe('The material is already confirmed.');
+        expect(res.body.message).toBe('The prescription is already confirmed.');
         expect(await load(id)).toEqual(before);
       });
     },
@@ -583,11 +585,11 @@ describe('Rx confirm while the case waits (integration)', () => {
   it.each([
     [
       CaseStatus.QC_FLAGGED,
-      "This case is QC flagged, so its material can't be confirmed now.",
+      "This case is QC flagged, so its prescription can't be confirmed now.",
     ],
     [
       CaseStatus.READY_FOR_DESIGN,
-      "This case is ready for design, so its material can't be confirmed now.",
+      "This case is ready for design, so its prescription can't be confirmed now.",
     ],
   ])('%s is 409 with a plain reason', async (status, reason) => {
     const { id, qcRunId } = await startedCase(prisma, h, {
@@ -615,7 +617,7 @@ describe('Rx confirm while the case waits (integration)', () => {
     const res = await confirm(id, Material.ZIRCONIA).expect(409);
 
     expect(res.body.message).toBe(
-      "This case is QC running, so its material can't be confirmed now.",
+      "This case is QC running, so its prescription can't be confirmed now.",
     );
     expect(await load(id)).toEqual(before);
   });

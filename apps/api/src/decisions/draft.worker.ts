@@ -30,7 +30,7 @@ export type DraftJob = Pick<
 
 export const DRAFT_UNAVAILABLE_ERROR = 'draft service unavailable';
 
-/** Drafts tried in one job while the case's material keeps changing under them. */
+/** Drafts tried in one job while the case's Rx confirm keeps changing under them. */
 const MAX_DRAFT_ATTEMPTS = 3;
 
 /** Writes the AI draft of the dentist message for a decision under review. */
@@ -80,25 +80,25 @@ export class DraftWorker implements OnApplicationBootstrap {
   /**
    * Skipped unless the decision is still DRAFTING, so a duplicate or re-sent
    * job does nothing once a draft is stored. The engine gets the run's
-   * findings, less a material Rx issue a technician already settled. A draft
-   * written while a technician confirmed the material is not stored; the
-   * decision is drafted again from what the confirm left, up to
+   * findings, less the Rx issues a technician already settled. A draft
+   * written while a technician confirmed the Rx (or set the material) is not
+   * stored; the decision is drafted again from what the confirm left, up to
    * MAX_DRAFT_ATTEMPTS times. After that it stays DRAFTING for the sweep.
    */
   async handle(decisionId: string): Promise<DraftHandleResult> {
     for (let attempt = 1; attempt <= MAX_DRAFT_ATTEMPTS; attempt++) {
       const result = await this.draftOnce(decisionId);
-      if (result !== 'material_changed') return result;
+      if (result !== 'rx_changed') return result;
     }
     this.logger.warn(
-      `decision ${decisionId}: the material changed during each of ${MAX_DRAFT_ATTEMPTS} drafts; left DRAFTING for the sweep`,
+      `decision ${decisionId}: the material or the Rx confirm changed during each of ${MAX_DRAFT_ATTEMPTS} drafts; left DRAFTING for the sweep`,
     );
     return 'skipped';
   }
 
   private async draftOnce(
     decisionId: string,
-  ): Promise<DraftHandleResult | 'material_changed'> {
+  ): Promise<DraftHandleResult | 'rx_changed'> {
     const d = await this.prisma.decision.findUnique({
       where: { id: decisionId },
       include: { case: { select: FINDING_CASE_SELECT } },
@@ -109,19 +109,24 @@ export class DraftWorker implements OnApplicationBootstrap {
         where: { id: { in: d.findingIds } },
         orderBy: { createdAt: 'asc' },
       }),
-      d.case.materialSource,
+      d.case,
     );
     const res = await this.engine.draftMessage({
       findings: findings.map((f) => findingContext(f, d.case)),
       // The drafter writes English only for now.
       language: 'en',
     });
-    // Guarded: a concurrent delivery of the same job may have stored first.
+    // Guarded: a concurrent delivery of the same job may have stored first,
+    // and a confirm meanwhile settles findings this draft still raises.
+    const confirmedBy = d.case.rxExtraction?.confirmedBy ?? null;
     const { count } = await this.prisma.decision.updateMany({
       where: {
         id: decisionId,
         status: DecisionStatus.DRAFTING,
-        case: { materialSource: d.case.materialSource },
+        case: {
+          materialSource: d.case.materialSource,
+          rxExtraction: d.case.rxExtraction ? { is: { confirmedBy } } : null,
+        },
       },
       data: {
         status: DecisionStatus.DRAFT_READY,
@@ -132,11 +137,20 @@ export class DraftWorker implements OnApplicationBootstrap {
     if (count === 0) {
       const now = await this.prisma.decision.findUnique({
         where: { id: decisionId },
-        select: { status: true, case: { select: { materialSource: true } } },
+        select: {
+          status: true,
+          case: {
+            select: {
+              materialSource: true,
+              rxExtraction: { select: { confirmedBy: true } },
+            },
+          },
+        },
       });
       return now?.status === DecisionStatus.DRAFTING &&
-        now.case.materialSource !== d.case.materialSource
-        ? 'material_changed'
+        (now.case.materialSource !== d.case.materialSource ||
+          (now.case.rxExtraction?.confirmedBy ?? null) !== confirmedBy)
+        ? 'rx_changed'
         : 'skipped';
     }
     await this.transitions.publishCurrentStatus(d.caseId);
