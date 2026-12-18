@@ -23,12 +23,13 @@ import {
   CONFIRM_KEY,
   type ConfirmedFields,
   confirmedFieldsOf,
-  fieldsToConfirm,
+  confirmableFields,
   openFieldsOf,
 } from '../rx/confirm-fields.js';
 import {
   ALREADY_CONFIRMED,
   missingFields,
+  noFieldGiven,
   NOT_MEASURED,
   NOTHING_TO_CONFIRM,
   notConfirmableIn,
@@ -74,17 +75,28 @@ const WAITING = new Set<CaseStatus>([
   CaseStatus.ON_HOLD,
 ]);
 
-/** 400 unless `fields` gives exactly the fields in `required`. */
-function checkFieldsGiven(fields: ConfirmedFields, required: RxField[]): void {
-  const given = (f: RxField) => fields[CONFIRM_KEY[f]] !== undefined;
-  const missing = required.filter((f) => !given(f));
-  if (missing.length > 0) {
-    throw new BadRequestException(missingFields(missing));
-  }
+const given = (fields: ConfirmedFields, f: RxField) =>
+  fields[CONFIRM_KEY[f]] !== undefined;
+
+/**
+ * 400 unless `fields` gives only fields in `confirmable`, at least one of
+ * them, and in RX_REVIEW the material.
+ */
+function checkFieldsGiven(
+  fields: ConfirmedFields,
+  confirmable: RxField[],
+  status: CaseStatus,
+): void {
   const extra = (Object.keys(CONFIRM_KEY) as RxField[]).find(
-    (f) => given(f) && !required.includes(f),
+    (f) => given(fields, f) && !confirmable.includes(f),
   );
   if (extra) throw new BadRequestException(notOpen(extra));
+  if (status === CaseStatus.RX_REVIEW && !given(fields, 'material')) {
+    throw new BadRequestException(missingFields(['material']));
+  }
+  if (!confirmable.some((f) => given(fields, f))) {
+    throw new BadRequestException(noFieldGiven(confirmable));
+  }
 }
 
 const STATUS_OF: Record<DecideOutcome['kind'], CaseStatus> = {
@@ -306,16 +318,19 @@ export class QcDecider {
 
   /**
    * A technician's confirm of the case's Rx, under the case lock. It gives a
-   * value for every field with an open issue, and for no other (400 with a
-   * plain reason otherwise; see fieldsToConfirm), so one confirm settles them
-   * all: who confirmed, when and the values are recorded on the extraction,
-   * and a confirmed material is set on the case (source TECHNICIAN). A
-   * confirmed tooth must be the case's tooth, the one the scan was measured
-   * on.
+   * value for at least one field with an open issue and for no other (400
+   * with a plain reason otherwise; see checkFieldsGiven), and settles the
+   * fields it gives: who confirmed, when and the values are recorded on the
+   * extraction (with those earlier confirms gave), and a confirmed material
+   * is set on the case (source TECHNICIAN). A confirmed tooth must be the
+   * case's tooth, the one the scan was measured on (400 otherwise). Fields
+   * left open stay open for a later confirm.
    *
-   * - RX_REVIEW: measures the latest run against the material's threshold and
-   *   records the result, like decide.
-   * - QC_PASSED with the guarantee PENDING_RX: the guarantee becomes ELIGIBLE.
+   * - RX_REVIEW: the material is required. Measures the latest run against
+   *   its threshold and records the result, like decide; a pass is ELIGIBLE
+   *   only if no Rx question is left open, otherwise PENDING_RX.
+   * - QC_PASSED with the guarantee PENDING_RX: the guarantee becomes ELIGIBLE
+   *   once no Rx question is left open; until then it stays PENDING_RX.
    *   A confirmed material the measured clearance would not pass is refused.
    * - PENDING_REVIEW: the draft is written again without the settled
    *   questions. A confirmed material makes the threshold the material's,
@@ -326,8 +341,8 @@ export class QcDecider {
    *   the confirm.
    *
    * Outside RX_REVIEW the status stays and the log gets a same-status event
-   * with kind `rx_confirmed` and the confirmed `fields`. Outside RX_REVIEW a
-   * confirm needs an open question on the Rx. Any refusal of the case's
+   * with kind `rx_confirmed` and exactly the `fields` this confirm settled.
+   * Outside RX_REVIEW a confirm needs an open question on the Rx. Any refusal of the case's
    * state is a 409 with a plain reason; an already confirmed Rx or one with
    * no open question is named before the status.
    */
@@ -370,12 +385,14 @@ export class QcDecider {
               : NOTHING_TO_CONFIRM,
           );
         }
-        checkFieldsGiven(fields, fieldsToConfirm(c.status, open));
+        checkFieldsGiven(fields, confirmableFields(c.status, open), c.status);
         if (fields.toothFdi !== undefined && fields.toothFdi !== c.toothFdi) {
-          throw new ConflictException(
+          throw new BadRequestException(
             toothNotScanned(c.toothFdi, fields.toothFdi),
           );
         }
+        // The questions this confirm leaves for a later one.
+        const leftOpen = open.some((f) => !given(fields, f));
 
         const settle = async (t: TxClient) => {
           if (material) {
@@ -441,13 +458,18 @@ export class QcDecider {
           confirmed = after(outcome?.thresholdMm ?? c.thresholdMm);
           return {
             to: CaseStatus.QC_PASSED,
-            payload: { ...event, guarantee: GuaranteeStatus.ELIGIBLE },
+            payload: {
+              ...event,
+              ...(!leftOpen && { guarantee: GuaranteeStatus.ELIGIBLE }),
+            },
             // Leaves qcDoneAt and the rest of the timeline as they are.
             apply: async (t) => {
               await t.case.update({
                 where: { id: c.id },
                 data: {
-                  guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+                  ...(!leftOpen && {
+                    guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+                  }),
                   ...(outcome && { thresholdMm: outcome.thresholdMm }),
                 },
               });
@@ -498,7 +520,7 @@ export class QcDecider {
           };
         }
 
-        // RX_REVIEW: fieldsToConfirm made the material required.
+        // RX_REVIEW: checkFieldsGiven made the material required.
         if (!material || !outcome) {
           throw new Error('unreachable: a confirm in Rx review has a material');
         }
@@ -514,8 +536,8 @@ export class QcDecider {
             min_clearance_mm: run.minClearanceMm,
           },
           apply: async (t) => {
-            // This confirm settles the Rx, so nothing is left open.
-            await applyQcOutcome(t, c, run, outcome, { openIssues: false });
+            // A pass is ELIGIBLE only if this confirm left nothing open.
+            await applyQcOutcome(t, c, run, outcome, { openIssues: leftOpen });
             await settle(t);
           },
         };

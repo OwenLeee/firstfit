@@ -2,6 +2,7 @@ import { CaseStatus, Material } from '../generated/prisma/enums.js';
 import {
   ALREADY_CONFIRMED,
   missingFields,
+  noFieldGiven,
   NOTHING_TO_CONFIRM,
   notConfirmableIn,
   notOpen,
@@ -44,6 +45,15 @@ describe('Rx confirm refusals', () => {
     );
     expect(missingFields(['material', 'fdi', 'shade'])).toBe(
       'The confirm must give the material, the tooth and the shade: the prescription has an open question about each.',
+    );
+  });
+
+  it('name the open fields when a confirm gave none of them', () => {
+    expect(noFieldGiven(['shade'])).toBe(
+      'The confirm must give the shade: the prescription has an open question about it.',
+    );
+    expect(noFieldGiven(['fdi', 'shade'])).toBe(
+      'The confirm must give at least one of the tooth and the shade: the prescription has an open question about each.',
     );
   });
 

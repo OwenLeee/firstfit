@@ -242,8 +242,6 @@ describe('Rx confirm of every open field (integration)', () => {
           ],
         },
       });
-      expect(open.rx!.teeth).toHaveLength(32);
-      expect(open.rx!.teeth).toContain(36);
 
       await confirm(before.id, { toothFdi: 36 }).expect(200);
 
@@ -273,7 +271,7 @@ describe('Rx confirm of every open field (integration)', () => {
       ]);
     });
 
-    it('a confirm leaving out an open field is 400 with a plain reason and changes nothing', async () => {
+    it('settles one field at a time; ELIGIBLE only once the last open question is settled', async () => {
       const rx = lowToothRx();
       rx.merge.issues.push({
         type: 'rx_missing',
@@ -282,17 +280,71 @@ describe('Rx confirm of every open field (integration)', () => {
       });
       const before = await pendingRx(rx);
 
+      const tooth = await confirm(before.id, { toothFdi: 36 }).expect(200);
+
+      expect(tooth.body.status).toBe(CaseStatus.QC_PASSED);
+      const partly = await load(before.id);
+      expect(partly).toMatchObject({
+        guaranteeStatus: GuaranteeStatus.PENDING_RX,
+        rxExtraction: { confirmedFields: { toothFdi: 36 } },
+      });
+      // The payload lists exactly what this confirm settled.
+      expect(partly.events.at(-1)!.payload).toEqual({
+        kind: 'rx_confirmed',
+        fields: { toothFdi: 36 },
+      });
+      expect((await detail(before.id)).rx!.confirmFields).toEqual(['shade']);
+
+      await confirm(before.id, { shade: 'A2' }).expect(200);
+
+      const after = await load(before.id);
+      expect(after).toMatchObject({
+        guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+        rxExtraction: { confirmedFields: { toothFdi: 36, shade: 'A2' } },
+      });
+      expect(after.events.at(-1)!.payload).toEqual({
+        kind: 'rx_confirmed',
+        fields: { shade: 'A2' },
+        guarantee: GuaranteeStatus.ELIGIBLE,
+      });
+      expect(after.events).toHaveLength(before.events.length + 2);
+      expect(verifyChain(after.events).valid).toBe(true);
+    });
+
+    it('a confirm giving no field is 400 and changes nothing', async () => {
+      const rx = lowToothRx();
+      rx.merge.issues.push({
+        type: 'rx_missing',
+        field: 'shade',
+        detail: 'shade not found',
+      });
+      const before = await pendingRx(rx);
+
+      const res = await confirm(before.id, {}).expect(400);
+
+      expect(res.body.message).toBe(
+        'The confirm must give at least one of the tooth and the shade: the prescription has an open question about each.',
+      );
+      expect(await load(before.id)).toEqual(before);
+    });
+
+    it('a field settled by an earlier confirm is 400 the second time', async () => {
+      const rx = lowToothRx();
+      rx.merge.issues.push({
+        type: 'rx_missing',
+        field: 'shade',
+        detail: 'shade not found',
+      });
+      const before = await pendingRx(rx);
+      await confirm(before.id, { toothFdi: 36 }).expect(200);
+      const partly = await load(before.id);
+
       const res = await confirm(before.id, { toothFdi: 36 }).expect(400);
 
       expect(res.body.message).toBe(
-        'The confirm must give the shade: the prescription has an open question about it.',
+        "The prescription has no open question about the tooth, so the confirm can't give one.",
       );
-      expect(await load(before.id)).toEqual(before);
-
-      await confirm(before.id, { toothFdi: 36, shade: 'A2' }).expect(200);
-      expect((await load(before.id)).guaranteeStatus).toBe(
-        GuaranteeStatus.ELIGIBLE,
-      );
+      expect(await load(before.id)).toEqual(partly);
     });
 
     it('a value for a field with no open question is 400 and changes nothing', async () => {
@@ -316,10 +368,10 @@ describe('Rx confirm of every open field (integration)', () => {
       );
     });
 
-    it('a tooth other than the scanned tooth is 409 and changes nothing', async () => {
+    it('a tooth other than the scanned tooth is 400 and changes nothing', async () => {
       const before = await pendingRx(otherToothRx());
 
-      const res = await confirm(before.id, { toothFdi: 46 }).expect(409);
+      const res = await confirm(before.id, { toothFdi: 46 }).expect(400);
 
       expect(res.body.message).toBe(
         "The scan is of tooth 36, so the prescription can't be confirmed for tooth 46. Check the tooth with the dentist.",
@@ -369,7 +421,7 @@ describe('Rx confirm of every open field (integration)', () => {
   });
 
   describe('in RX_REVIEW', () => {
-    it('a material and a shade both open are confirmed together; passed is ELIGIBLE', async () => {
+    it('the material alone finishes QC; the guarantee waits for the shade, then is ELIGIBLE', async () => {
       const c = await decided(conflictNoShadeRx());
       expect((await load(c.id)).status).toBe(CaseStatus.RX_REVIEW);
       expect((await detail(c.id)).rx!.confirmFields).toEqual([
@@ -377,12 +429,40 @@ describe('Rx confirm of every open field (integration)', () => {
         'shade',
       ]);
 
-      const missing = await confirm(c.id, {
+      await confirm(c.id, { material: Material.ZIRCONIA }).expect(200);
+
+      const passed = await load(c.id);
+      expect(passed).toMatchObject({
+        status: CaseStatus.QC_PASSED,
+        guaranteeStatus: GuaranteeStatus.PENDING_RX,
         material: Material.ZIRCONIA,
-      }).expect(400);
-      expect(missing.body.message).toBe(
-        'The confirm must give the shade: the prescription has an open question about it.',
-      );
+        materialSource: FieldSource.TECHNICIAN,
+        rxExtraction: { confirmedFields: { material: Material.ZIRCONIA } },
+      });
+      expect(passed.events.at(-1)!.payload).toMatchObject({
+        fields: { material: Material.ZIRCONIA },
+      });
+      expect((await detail(c.id)).rx!.confirmFields).toEqual(['shade']);
+
+      await confirm(c.id, { shade: 'A2' }).expect(200);
+
+      const after = await load(c.id);
+      expect(after).toMatchObject({
+        status: CaseStatus.QC_PASSED,
+        guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+        rxExtraction: {
+          confirmedFields: { material: Material.ZIRCONIA, shade: 'A2' },
+        },
+      });
+      expect(after.events.at(-1)!.payload).toEqual({
+        kind: 'rx_confirmed',
+        fields: { shade: 'A2' },
+        guarantee: GuaranteeStatus.ELIGIBLE,
+      });
+    });
+
+    it('a material and a shade both open may be confirmed together; passed is ELIGIBLE', async () => {
+      const c = await decided(conflictNoShadeRx());
 
       await confirm(c.id, { material: Material.ZIRCONIA, shade: 'A2' }).expect(
         200,
@@ -475,6 +555,41 @@ describe('Rx confirm of every open field (integration)', () => {
       const req = engine.draftMessage.mock.calls.at(-1)![0] as DraftRequest;
       expect(req.findings.map((f) => f.type)).toEqual(['clearance']);
       expect(req.findings[0]).toMatchObject({ threshold_mm: 1.0 });
+    });
+
+    it('a material confirm, then a shade confirm, each redraft without only what they settled', async () => {
+      const { id, decisionId } = await reviewable(conflictNoShadeRx());
+      const types = () =>
+        (engine.draftMessage.mock.calls.at(-1)![0] as DraftRequest).findings
+          .map((f) => f.type)
+          .sort();
+
+      await confirm(id, { material: Material.LITHIUM_DISILICATE }).expect(200);
+
+      let c = await load(id);
+      expect(c).toMatchObject({
+        status: CaseStatus.PENDING_REVIEW,
+        thresholdMm: 1.5,
+      });
+      expect(c.events.at(-1)!.payload).toEqual({
+        kind: 'rx_confirmed',
+        fields: { material: Material.LITHIUM_DISILICATE },
+        material: Material.LITHIUM_DISILICATE,
+        threshold_mm: 1.5,
+      });
+      await expect(drafts.handle(decisionId)).resolves.toBe('drafted');
+      expect(types()).toEqual(['clearance', 'rx_missing']);
+
+      await confirm(id, { shade: 'A2' }).expect(200);
+
+      c = await load(id);
+      expect(c.thresholdMm).toBe(1.5);
+      expect(c.events.at(-1)!.payload).toEqual({
+        kind: 'rx_confirmed',
+        fields: { shade: 'A2' },
+      });
+      await expect(drafts.handle(decisionId)).resolves.toBe('drafted');
+      expect(types()).toEqual(['clearance']);
     });
 
     it('a tooth confirm landing during a draft is not drafted over', async () => {

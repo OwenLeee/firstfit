@@ -34,12 +34,18 @@ export function missingFields(fields: RxField[]): string {
   return `The confirm must give ${list(fields.map((f) => FIELD_WORDS[f]))}: the prescription has an open question about ${about}.`;
 }
 
+/** A confirm that gave none of the fields the Rx has an open question about (400). */
+export function noFieldGiven(open: RxField[]): string {
+  if (open.length === 1) return missingFields(open);
+  return `The confirm must give at least one of ${list(open.map((f) => FIELD_WORDS[f]))}: the prescription has an open question about each.`;
+}
+
 /** A confirm that gave a field the Rx has no open question about (400). */
 export function notOpen(field: RxField): string {
   return `The prescription has no open question about ${FIELD_WORDS[field]}, so the confirm can't give one.`;
 }
 
-/** A confirmed tooth that is not the tooth the scan was measured on. */
+/** A confirmed tooth that is not the tooth the scan was measured on (400). */
 export function toothNotScanned(caseTooth: number, tooth: number): string {
   return `The scan is of tooth ${caseTooth}, so the prescription can't be confirmed for tooth ${tooth}. Check the tooth with the dentist.`;
 }

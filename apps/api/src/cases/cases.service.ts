@@ -16,8 +16,7 @@ import type { RxExtractResponse } from '../qc/engine.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   confirmedFieldsOf,
-  FDI_TEETH,
-  fieldsToConfirm,
+  confirmableFields,
   SHADE_MAX_LENGTH,
   openFieldsOf,
 } from '../rx/confirm-fields.js';
@@ -191,11 +190,10 @@ export class CasesService {
               rx.confirmedFields === null
                 ? null
                 : confirmedFieldsOf(rx.confirmedFields),
-            confirmFields: fieldsToConfirm(
+            confirmFields: confirmableFields(
               c.status,
               openFieldsOf(rx, c.materialSource),
             ),
-            teeth: [...FDI_TEETH],
             shadeMaxLength: SHADE_MAX_LENGTH,
           }
         : null,

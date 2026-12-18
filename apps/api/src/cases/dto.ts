@@ -437,17 +437,9 @@ export class CaseRxDto {
     enumName: 'RxField',
     isArray: true,
     description:
-      'The fields a confirm must give now, in the order material, fdi (the tooth), shade: each field with an open issue, and in RX_REVIEW always the material. Empty when the Rx has no open question',
+      'The fields a confirm may give now, in the order material, fdi (the tooth), shade: each field with an open issue, and in RX_REVIEW always the material (required there). A confirm gives at least one; the rest stay open for a later confirm. Empty when the Rx has no open question',
   })
   confirmFields: ('material' | 'fdi' | 'shade')[];
-
-  @ApiProperty({
-    type: 'integer',
-    isArray: true,
-    description:
-      "Every FDI tooth number a confirmed tooth may be, from the engine's vocabulary",
-  })
-  teeth: number[];
 
   @ApiProperty({
     type: 'integer',
@@ -462,14 +454,14 @@ export class ConfirmRxDto {
     enum: Material,
     enumName: 'Material',
     description:
-      'The confirmed material. Required when the material has an open question, and in RX_REVIEW',
+      'The confirmed material. Given only when the material has an open question, or in RX_REVIEW, where it is required',
   })
   material?: Material;
 
   @ApiPropertyOptional({
     type: 'integer',
     description:
-      "The confirmed FDI tooth number (11-18, 21-28, 31-38, 41-48). Required when the tooth has an open question; it must be the case's tooth, the one the scan was measured on (otherwise 409)",
+      "The confirmed tooth: only the case's tooth, the one the scan was measured on, is taken (any other FDI number is 400; a number outside 11-18, 21-28, 31-38, 41-48 too). Given only when the tooth has an open question",
   })
   toothFdi?: number;
 
@@ -478,7 +470,7 @@ export class ConfirmRxDto {
     minLength: 1,
     maxLength: SHADE_MAX_LENGTH,
     description:
-      'The confirmed shade, e.g. "A2"; trimmed, then 1 to 16 characters. Required when the shade has an open question',
+      'The confirmed shade, e.g. "A2"; trimmed, then 1 to 16 characters. Given only when the shade has an open question',
   })
   shade?: string;
 

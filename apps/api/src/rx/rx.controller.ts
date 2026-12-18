@@ -78,21 +78,21 @@ export class RxController {
   @ApiBody({
     type: ConfirmRxDto,
     description:
-      'One confirm settles every open question on the Rx at once, so it gives a value for each field with an open issue (see `rx.confirmFields` on the case) and for no other: a field left out, or one given without an open issue, is 400 with a plain reason.',
+      'A confirm settles the open questions it gives a value for: at least one field with an open issue (see `rx.confirmFields` on the case), and in RX_REVIEW the material. Fields left out stay open for a later confirm. Giving no open field, leaving out the material in RX_REVIEW, or giving a field without an open issue (including one an earlier confirm settled) is 400 with a plain reason.',
   })
   @ApiOkResponse({
     type: RxConfirmResultDto,
     description:
-      "Rx confirmed: every open question on it is settled. In RX_REVIEW the QC result is recorded. Otherwise the status stays: a passed case whose guarantee was PENDING_RX is now ELIGIBLE; in PENDING_REVIEW the message is redrafted without the settled questions, and a confirmed material makes the threshold the material's; in AWAITING_DECISION or ON_HOLD the confirm is recorded only",
+      "The given fields are settled. In RX_REVIEW the QC result is recorded (a pass is PENDING_RX while any Rx question is left open). Otherwise the status stays: a passed case whose guarantee was PENDING_RX becomes ELIGIBLE once no Rx question is left open; in PENDING_REVIEW the message is redrafted without the settled questions, and a confirmed material makes the threshold the material's; in AWAITING_DECISION or ON_HOLD the confirm is recorded only",
   })
   @ApiBadRequestResponse({
     description:
-      'A field with an invalid value (unknown material, a tooth not in the FDI set, an empty or too long shade), no confirmedBy, an open field left out, or a field given that has no open question',
+      "A field with an invalid value (unknown material, a tooth not in the FDI set or not the case's tooth, an empty or too long shade), no confirmedBy, no open field given, no material in RX_REVIEW, or a field given that has no open question",
   })
   @ApiNotFoundResponse({ description: 'No case with this id' })
   @ApiConflictResponse({
     description:
-      "Refused, with a plain reason in `message`: the case is in no status that takes a confirm, its Rx is already confirmed or has no open question, the confirmed tooth is not the case's tooth, or the measured clearance does not fit the confirmed material (a passed case would fail, a flagged case in review would pass)",
+      'Refused, with a plain reason in `message`: the case is in no status that takes a confirm, its Rx has no open question of any kind (already confirmed, or none raised), or the measured clearance does not fit the confirmed material (a passed case would fail, a flagged case in review would pass)',
   })
   confirm(
     @Param('id', ParseUUIDPipe) id: string,

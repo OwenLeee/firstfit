@@ -36,10 +36,10 @@ export function openFieldsOf(
 }
 
 /**
- * The fields a confirm must give: each one with an open issue, and in
- * RX_REVIEW the material, which QC needs to decide.
+ * The fields a confirm may give now: each one with an open issue, and in
+ * RX_REVIEW the material, which QC needs to decide (there it is required).
  */
-export function fieldsToConfirm(
+export function confirmableFields(
   status: CaseStatus,
   open: RxField[],
 ): RxField[] {

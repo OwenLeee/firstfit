@@ -36,6 +36,31 @@ describe('buildTimeline', () => {
     expect(steps.at(-1)?.at).toBeNull();
   });
 
+  it('shows each of several confirms of one Rx, in order', () => {
+    const steps = buildTimeline({ ...base, status: S.QC_PASSED }, [
+      event(1, null, S.RECEIVED),
+      event(2, S.RECEIVED, S.QC_RUNNING),
+      event(3, S.QC_RUNNING, S.RX_REVIEW),
+      event(4, S.RX_REVIEW, S.QC_PASSED, 'J. Park', {
+        fields: { material: 'ZIRCONIA' },
+        material: 'ZIRCONIA',
+        confirmed_by: 'J. Park',
+      }),
+      event(5, S.QC_PASSED, S.QC_PASSED, 'Dana', {
+        kind: 'rx_confirmed',
+        fields: { shade: 'A2' },
+        guarantee: 'ELIGIBLE',
+      }),
+    ]);
+    expect(steps.map((s) => s.label)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Rx confirmed by J. Park',
+      'Rx confirmed by Dana',
+    ]);
+  });
+
   it('waits for QC while the case is running and for nothing once decided', () => {
     const running = buildTimeline({ ...base, status: S.QC_RUNNING }, [
       event(1, null, S.RECEIVED),
