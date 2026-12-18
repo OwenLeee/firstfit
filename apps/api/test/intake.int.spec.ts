@@ -229,6 +229,15 @@ describe('portal intake (integration)', () => {
     const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
       where: { id: sub.id },
     });
+    // The first scan came in through the portal.
+    const first = await prisma.caseEvent.findFirstOrThrow({
+      where: {
+        caseId: caseId!,
+        fromStatus: CaseStatus.RECEIVED,
+        toStatus: CaseStatus.QC_RUNNING,
+      },
+    });
+    expect(first.actor).toBe('portal');
     await h.transitions.transition(
       caseId!,
       CaseStatus.QC_FLAGGED,

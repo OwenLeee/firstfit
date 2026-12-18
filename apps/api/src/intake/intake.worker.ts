@@ -87,11 +87,8 @@ export class IntakeWorker implements OnApplicationBootstrap {
     );
 
     if (await this.needsStart(sub.kind, caseId, prepKey)) {
-      // A rescan arrives through the portal, as the first scan's case does.
-      await this.queue.start(
-        caseId,
-        sub.kind === IntakeKind.RESCAN ? 'portal' : 'system',
-      );
+      // Every scan, first or rescan, arrives through the portal.
+      await this.queue.start(caseId, 'portal');
     }
     await this.prisma.intakeSubmission.update({
       where: { id: submissionId },
