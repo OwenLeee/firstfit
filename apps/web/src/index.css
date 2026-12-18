@@ -431,3 +431,20 @@ code {
   padding: 14px 16px;
   background: #f4f5f7;
 }
+
+.viewer {
+  position: relative;
+}
+
+.viewer-notice {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #fff4e5;
+  color: #8a4b00;
+  font-size: 13px;
+}

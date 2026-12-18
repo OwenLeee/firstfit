@@ -1,6 +1,6 @@
 import { Html, OrbitControls, useGLTF } from '@react-three/drei'
 import { Canvas, useLoader, useThree } from '@react-three/fiber'
-import { Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   type BufferGeometry,
   Mesh,
@@ -9,6 +9,7 @@ import {
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type Point3, type Roi, occlusalPose } from './camera'
 import { applyHeatmapColors } from './heatmap-colors'
+import { OpposingBoundary } from './OpposingBoundary'
 
 export type { Point3 }
 
@@ -36,8 +37,17 @@ const FOV_DEG = 35
  * measured it.
  */
 export function HeatmapViewer(props: HeatmapViewerProps) {
+  // The URL that failed, so a fresh URL after a reload is tried again.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const opposingFailed =
+    props.showOpposing && !!props.opposingUrl && props.opposingUrl === failedUrl
   return (
     <div className="viewer">
+      {opposingFailed && (
+        <p className="viewer-notice" role="status">
+          The opposing arch could not load.
+        </p>
+      )}
       <Canvas
         camera={{ fov: FOV_DEG, near: 0.5, far: 5000, up: [0, 1, 0] }}
         dpr={[1, 2]}
@@ -47,7 +57,7 @@ export function HeatmapViewer(props: HeatmapViewerProps) {
         <directionalLight position={[20, -40, 60]} intensity={1.6} />
         {/* An <Html> fallback here would unmount its own React root mid-render. */}
         <Suspense fallback={null}>
-          <Scene {...props} />
+          <Scene {...props} onOpposingError={setFailedUrl} />
         </Suspense>
       </Canvas>
     </div>
@@ -63,7 +73,8 @@ function Scene({
   roi,
   toothFdi,
   minClearanceMm,
-}: HeatmapViewerProps) {
+  onOpposingError,
+}: HeatmapViewerProps & { onOpposingError: (url: string) => void }) {
   // Presigned MinIO URLs; the engine never Draco/meshopt-compresses, so skip
   // those decoders (drei would otherwise fetch the Draco decoder from a CDN).
   const { scene } = useGLTF(heatmapUrl, false, false)
@@ -102,7 +113,18 @@ function Scene({
   return (
     <>
       <primitive object={scene} />
-      {opposingUrl && showOpposing && <Opposing url={opposingUrl} />}
+      {opposingUrl && showOpposing && (
+        // Its own boundary and Suspense: a failed or slow opposing arch must
+        // not blank or hold back the prep arch.
+        <OpposingBoundary
+          key={opposingUrl}
+          onError={() => onOpposingError(opposingUrl)}
+        >
+          <Suspense fallback={null}>
+            <Opposing url={opposingUrl} />
+          </Suspense>
+        </OpposingBoundary>
+      )}
       {minPoint && (
         <Pin
           point={minPoint}
