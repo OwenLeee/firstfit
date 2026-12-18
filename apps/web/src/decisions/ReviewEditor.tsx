@@ -32,7 +32,10 @@ export function ReviewEditor({
   send: ReturnType<typeof useSendDecision>
 }) {
   const ai = decision.aiDraft
-  const [draft, setDraft] = useState<DecisionDraft>(ai?.draft ?? EMPTY_DRAFT)
+  const [initial] = useState<DecisionDraft>(ai?.draft ?? EMPTY_DRAFT)
+  const [draft, setDraft] = useState<DecisionDraft>(initial)
+  const [confirming, setConfirming] = useState(false)
+  const edited = JSON.stringify(draft) !== JSON.stringify(initial)
   const redraft = useRedraft(caseId)
 
   const complete =
@@ -121,13 +124,32 @@ export function ReviewEditor({
       )}
       {redraft.error && <p className="error">{redraft.error.message}</p>}
       <div className="actions">
-        <button
-          type="button"
-          onClick={() => redraft.mutate()}
-          disabled={redraft.isPending || send.isPending}
-        >
-          {redraft.isPending ? 'Redrafting…' : 'Redraft'}
-        </button>
+        {confirming ? (
+          <span className="redraft-confirm" role="alertdialog">
+            <span>Redraft and discard your edits?</span>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(false)
+                redraft.mutate()
+              }}
+              disabled={redraft.isPending || send.isPending}
+            >
+              Discard and redraft
+            </button>
+            <button type="button" onClick={() => setConfirming(false)}>
+              Keep editing
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => (edited ? setConfirming(true) : redraft.mutate())}
+            disabled={redraft.isPending || send.isPending}
+          >
+            {redraft.isPending ? 'Redrafting…' : 'Redraft'}
+          </button>
+        )}
         <button type="submit" disabled={!complete || send.isPending}>
           {send.isPending ? 'Sending…' : 'Send to dentist'}
         </button>

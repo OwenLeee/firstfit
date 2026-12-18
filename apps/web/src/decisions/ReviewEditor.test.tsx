@@ -1,0 +1,80 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CaseDecision, DecisionDraft } from '../api'
+
+const mutate = vi.fn()
+vi.mock('../api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api')>()),
+  useRedraft: () => ({ mutate, isPending: false, error: null }),
+}))
+
+const { ReviewEditor } = await import('./ReviewEditor')
+
+const draft: DecisionDraft = {
+  subject: 'Margin check',
+  body: 'Please review the margin.',
+  cited_findings: [],
+  options: [
+    { key: 'rescan', label: 'Rescan', consequence: 'New scan' },
+    { key: 'proceed', label: 'Proceed', consequence: 'As is' },
+    { key: 'call_me', label: 'Call me', consequence: 'We talk' },
+  ],
+}
+
+const decision = {
+  aiDraft: {
+    source: 'llm',
+    draft,
+    guardrail: { passed: true, violations: [] },
+  },
+} as unknown as CaseDecision
+
+const send = { mutate: vi.fn(), isPending: false, error: null } as never
+
+function setup() {
+  render(<ReviewEditor caseId="c1" decision={decision} send={send} />)
+}
+
+const edit = () =>
+  fireEvent.change(screen.getByLabelText('Subject'), {
+    target: { value: 'Changed subject' },
+  })
+
+describe('ReviewEditor redraft', () => {
+  beforeEach(() => mutate.mockClear())
+
+  it('redrafts immediately when nothing was edited', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    expect(mutate).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Redraft and discard your edits?')).toBeNull()
+  })
+
+  it('asks first after an edit and does not redraft yet', () => {
+    setup()
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    expect(screen.getByText('Redraft and discard your edits?')).toBeTruthy()
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('keeps the edits when the technician keeps editing', () => {
+    setup()
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(mutate).not.toHaveBeenCalled()
+    expect(screen.queryByText('Redraft and discard your edits?')).toBeNull()
+    expect((screen.getByLabelText('Subject') as HTMLInputElement).value).toBe(
+      'Changed subject',
+    )
+  })
+
+  it('redrafts once after the technician confirms', () => {
+    setup()
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard and redraft' }))
+    expect(mutate).toHaveBeenCalledTimes(1)
+  })
+})
