@@ -5,11 +5,12 @@ arch), so an unprepped tooth in contact becomes a "prepared" tooth with a chosen
 clearance.
 
 Weight: w = 1 for r <= roi.radius_mm (the whole ROI moves by reduction_mm), then
-smoothstep down to 0 at r = radius + taper_mm. This deviates from the plan's
-full-reduction core of 0.6 * radius: the whole ROI is the prepped tooth, and a
-real occlusal reduction covers the whole occlusal table. With the 0.6 * radius
-core, cusp contacts near the ROI edge kept their natural clearance on a real
-bite-aligned scan, so the measured minimum could not be raised.
+smoothstep down to 0 at r = radius + taper_mm. The full-reduction core is the
+whole ROI rather than a smaller core such as 0.6 * radius: the whole ROI is the
+prepped tooth, and a real occlusal reduction covers the whole occlusal table.
+With a 0.6 * radius core, cusp contacts near the ROI edge kept their natural
+clearance on a real bite-aligned scan, so the measured minimum could not be
+raised.
 """
 
 import argparse
