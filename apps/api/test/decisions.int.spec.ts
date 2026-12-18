@@ -46,7 +46,7 @@ const AI_DRAFT: DecisionDraft = {
     {
       key: 'proceed',
       label: 'Proceed as is',
-      consequence: 'Not covered by the fit guarantee.',
+      consequence: 'The clearance guarantee does not apply to tooth 36.',
     },
   ],
 };
@@ -290,7 +290,7 @@ describe('Decisions (integration)', () => {
       {
         key: 'proceed',
         label: 'Go ahead with this scan',
-        consequence: 'Not covered by the fit guarantee.',
+        consequence: 'The clearance guarantee does not apply to tooth 36.',
       },
       { key: 'call_me', consequence: 'We call you today.' },
     ];
@@ -302,7 +302,7 @@ describe('Decisions (integration)', () => {
       {
         key: 'proceed',
         label: 'Proceed as is',
-        consequence: 'Not covered by the fit guarantee.',
+        consequence: 'The clearance guarantee does not apply to tooth 36.',
       },
       { key: 'call_me', label: 'Call me', consequence: 'We call you today.' },
     ];
@@ -332,7 +332,7 @@ describe('Decisions (integration)', () => {
           {
             key: 'proceed',
             label: 'Go ahead with this scan',
-            consequence: 'Not covered by the fit guarantee.',
+            consequence: 'The clearance guarantee does not apply to tooth 36.',
           },
         ],
       },

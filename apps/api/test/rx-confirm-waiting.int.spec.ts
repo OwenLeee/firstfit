@@ -50,7 +50,7 @@ const DRAFT: DecisionDraft = {
     {
       key: 'proceed',
       label: 'Go ahead',
-      consequence: 'Not covered by the fit guarantee.',
+      consequence: 'The clearance guarantee does not apply to tooth 36.',
     },
   ],
 };

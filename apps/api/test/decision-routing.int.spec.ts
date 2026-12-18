@@ -51,7 +51,7 @@ function message(subject = 'Tooth 36: your choice'): DecisionDraft {
       {
         key: 'proceed',
         label: 'Proceed as is',
-        consequence: 'Not covered by the fit guarantee.',
+        consequence: 'The clearance guarantee does not apply to tooth 36.',
       },
     ],
   };
