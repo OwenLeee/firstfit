@@ -26,7 +26,7 @@ export function formatStatus(status: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-/** A technician confirming the Rx of a passed case; it changes no status. */
+/** A technician confirming the Rx material; it may leave the status as it was. */
 export function isRxConfirmed(e: Pick<CaseEvent, 'payload'>): boolean {
   return e.payload.kind === 'rx_confirmed'
 }

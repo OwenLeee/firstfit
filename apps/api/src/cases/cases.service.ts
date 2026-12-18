@@ -17,6 +17,7 @@ import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
 import { verifyChain } from './case-hash.js';
 import { runFiles } from './run-files.js';
+import { buildTimeline } from './timeline.js';
 import type { Roi } from './case-transitions.service.js';
 import type {
   CaseDetailDto,
@@ -115,13 +116,7 @@ export class CasesService {
     return Object.assign(toSummary(c, run), {
       material: c.material,
       materialSource: c.materialSource,
-      timeline: {
-        scanSubmittedAt: c.scanSubmittedAt.toISOString(),
-        ingestedAt: c.ingestedAt.toISOString(),
-        qcDoneAt: iso(c.qcDoneAt),
-        notifiedAt: iso(c.notifiedAt),
-        decidedAt: iso(c.decidedAt),
-      },
+      timeline: buildTimeline(c, c.events),
       rx: rx
         ? {
             notes: c.rxNotes,

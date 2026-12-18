@@ -282,17 +282,18 @@ export interface components {
         Material: "ZIRCONIA" | "LITHIUM_DISILICATE" | "PFM" | "FULL_METAL" | "OTHER";
         /** @enum {string} */
         FieldSource: "STRUCTURED" | "LLM" | "TECHNICIAN";
-        CaseTimelineDto: {
-            /** Format: date-time */
-            scanSubmittedAt: string;
-            /** Format: date-time */
-            ingestedAt: string;
-            /** Format: date-time */
-            qcDoneAt: string | null;
-            /** Format: date-time */
-            notifiedAt: string | null;
-            /** Format: date-time */
-            decidedAt: string | null;
+        CaseTimelineStepDto: {
+            /** @description Unique within the timeline */
+            key: string;
+            /** @example QC done (rescan) */
+            label: string;
+            /**
+             * Format: date-time
+             * @description When the step happened; null while it is still waiting
+             */
+            at: string | null;
+            /** @description The QC run the step belongs to, 1 for the first scan */
+            runNumber?: number;
         };
         /** @enum {string} */
         RxExtractionStatus: "DONE" | "FAILED";
@@ -482,7 +483,8 @@ export interface components {
             updatedAt: string;
             material: components["schemas"]["Material"] | null;
             materialSource: components["schemas"]["FieldSource"] | null;
-            timeline: components["schemas"]["CaseTimelineDto"];
+            /** @description Steps in time order, one set per QC run, then the steps the current run is still waiting for */
+            timeline: components["schemas"]["CaseTimelineStepDto"][];
             /** @description The Rx extraction; null until one is stored */
             rx: components["schemas"]["CaseRxDto"] | null;
             /** @description Region of interest around the prep tooth */

@@ -74,7 +74,7 @@ function CaseDetailView({
         )}
       </header>
 
-      <CaseTimeline timeline={c.timeline} events={c.events} />
+      <CaseTimeline timeline={c.timeline} />
       <DraftEditsProvider>
         <RxCard c={c} />
         <DecisionPanel c={c} />

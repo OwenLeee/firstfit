@@ -1,4 +1,8 @@
-import { ApiProperty, type ApiPropertyOptions } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  type ApiPropertyOptions,
+} from '@nestjs/swagger';
 import { CaseDecisionDto } from '../decisions/dto.js';
 import {
   ApprovalMode,
@@ -184,21 +188,26 @@ export class ChainStatusDto {
   brokenAtSeq: number | null;
 }
 
-export class CaseTimelineDto {
-  @ApiProperty({ type: String, format: 'date-time' })
-  scanSubmittedAt: string;
+export class CaseTimelineStepDto {
+  @ApiProperty({ type: String, description: 'Unique within the timeline' })
+  key: string;
 
-  @ApiProperty({ type: String, format: 'date-time' })
-  ingestedAt: string;
+  @ApiProperty({ type: String, example: 'QC done (rescan)' })
+  label: string;
 
-  @ApiProperty({ type: String, format: 'date-time', nullable: true })
-  qcDoneAt: string | null;
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the step happened; null while it is still waiting',
+  })
+  at: string | null;
 
-  @ApiProperty({ type: String, format: 'date-time', nullable: true })
-  notifiedAt: string | null;
-
-  @ApiProperty({ type: String, format: 'date-time', nullable: true })
-  decidedAt: string | null;
+  @ApiPropertyOptional({
+    type: Number,
+    description: 'The QC run the step belongs to, 1 for the first scan',
+  })
+  runNumber?: number;
 }
 
 const ENGINE_MATERIAL_NAMES = [
@@ -346,8 +355,13 @@ export class CaseDetailDto extends CaseSummaryDto {
   @ApiProperty({ enum: FieldSource, enumName: 'FieldSource', nullable: true })
   materialSource: FieldSource | null;
 
-  @ApiProperty({ type: CaseTimelineDto })
-  timeline: CaseTimelineDto;
+  @ApiProperty({
+    type: CaseTimelineStepDto,
+    isArray: true,
+    description:
+      'Steps in time order, one set per QC run, then the steps the current run is still waiting for',
+  })
+  timeline: CaseTimelineStepDto[];
 
   @ApiProperty({
     type: CaseRxDto,

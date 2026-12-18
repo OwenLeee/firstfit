@@ -233,6 +233,97 @@ describe('CasesController (integration)', () => {
     expect(await prisma.qcFinding.count({ where: { caseId: id } })).toBe(1);
   });
 
+  it('timeline lists every QC run in order after a rescan', async () => {
+    const id = await runningCase();
+    await runQc(id, 0.62);
+    await transitions.transition(
+      id,
+      CaseStatus.AWAITING_DECISION,
+      'system',
+      {},
+    );
+    await transitions.transition(id, CaseStatus.ON_HOLD, 'dentist', {
+      choice: 'RESCAN',
+    });
+    await queue.start(id);
+    await runQc(id, 1.2);
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    const steps = res.body.timeline as {
+      key: string;
+      label: string;
+      at: string | null;
+      runNumber?: number;
+    }[];
+    expect(steps.map((s) => s.label)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Dentist notified',
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+      'Dentist notified',
+      'Decided',
+    ]);
+    expect(steps.map((s) => s.at === null)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(
+      steps
+        .filter((s) => s.label.startsWith('QC done'))
+        .map((s) => s.runNumber),
+    ).toEqual([1, 2]);
+    expect(new Set(steps.map((s) => s.key)).size).toBe(steps.length);
+    const times = steps.flatMap((s) => (s.at ? [Date.parse(s.at)] : []));
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  it('timeline places an Rx confirm after the notification where it happened', async () => {
+    const id = await runningCase();
+    await runQc(id, 0.62);
+    await transitions.transition(
+      id,
+      CaseStatus.AWAITING_DECISION,
+      'system',
+      {},
+    );
+    await transitions.transitionWith(
+      id,
+      'Lab technician',
+      () =>
+        Promise.resolve({
+          to: CaseStatus.AWAITING_DECISION,
+          payload: { kind: 'rx_confirmed', material: 'ZIRCONIA' },
+        }),
+      { allowRxConfirm: true },
+    );
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect(
+      (res.body.timeline as { label: string; at: string | null }[]).map(
+        (s) => `${s.label}${s.at ? '' : ' (waiting)'}`,
+      ),
+    ).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Dentist notified',
+      'Rx confirmed by Lab technician',
+      'Decided (waiting)',
+    ]);
+  });
+
   it('GET /cases/:id has no heatmap, minimum or pin before QC', async () => {
     const id = await runningCase();
 

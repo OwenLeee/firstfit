@@ -1,0 +1,109 @@
+import { CaseStatus } from '../generated/prisma/enums.js';
+import type { CaseTimelineStepDto } from './dto.js';
+
+type TimelineEvent = {
+  seq: number;
+  fromStatus: CaseStatus | null;
+  toStatus: CaseStatus;
+  actor: string;
+  payload: unknown;
+  createdAt: Date;
+};
+
+const QC_RESULTS: CaseStatus[] = [
+  CaseStatus.QC_PASSED,
+  CaseStatus.QC_FLAGGED,
+  CaseStatus.RX_REVIEW,
+];
+
+/** "Rescan received" for run 2, "Rescan 2 received" for run 3, and so on. */
+function rescanReceived(run: number): string {
+  const n = run - 1;
+  return n === 1 ? 'Rescan received' : `Rescan ${n} received`;
+}
+
+/** "QC done" for run 1, "QC done (rescan)" for run 2, "QC done (rescan 2)" for run 3. */
+function qcDone(run: number): string {
+  if (run <= 1) return 'QC done';
+  const n = run - 1;
+  return n === 1 ? 'QC done (rescan)' : `QC done (rescan ${n})`;
+}
+
+/**
+ * The case's steps in time order, built from its event log: one QC result,
+ * notification and decision per run, and each Rx confirm where it happened.
+ * Steps the current run has not reached yet follow with `at: null`.
+ */
+export function buildTimeline(
+  c: { scanSubmittedAt: Date; ingestedAt: Date },
+  events: TimelineEvent[],
+): CaseTimelineStepDto[] {
+  const steps: CaseTimelineStepDto[] = [
+    {
+      key: 'scan-submitted',
+      label: 'Scan submitted',
+      at: c.scanSubmittedAt.toISOString(),
+    },
+    { key: 'ingested', label: 'Ingested', at: c.ingestedAt.toISOString() },
+  ];
+  let run = 0;
+  let hasQc = false;
+  let notified = false;
+  let decided = false;
+
+  for (const e of events) {
+    const at = e.createdAt.toISOString();
+    const payload = (e.payload ?? {}) as Record<string, unknown>;
+    const runNumber = Math.max(run, 1);
+    if (e.toStatus === CaseStatus.QC_RUNNING && e.fromStatus !== e.toStatus) {
+      run += 1;
+      hasQc = notified = decided = false;
+      if (run > 1) {
+        steps.push({
+          key: `rescan-${e.seq}`,
+          label: rescanReceived(run),
+          at,
+          runNumber: run,
+        });
+      }
+    } else if (payload.kind === 'rx_confirmed') {
+      steps.push({
+        key: `rx-confirmed-${e.seq}`,
+        label: `Rx confirmed by ${e.actor}`,
+        at,
+        runNumber,
+      });
+    } else if (
+      e.fromStatus === CaseStatus.QC_RUNNING &&
+      QC_RESULTS.includes(e.toStatus)
+    ) {
+      hasQc = true;
+      steps.push({
+        key: `qc-done-${e.seq}`,
+        label: qcDone(runNumber),
+        at,
+        runNumber,
+      });
+    } else if (e.toStatus === CaseStatus.AWAITING_DECISION) {
+      notified = true;
+      steps.push({
+        key: `notified-${e.seq}`,
+        label: 'Dentist notified',
+        at,
+        runNumber,
+      });
+    } else if (e.fromStatus === CaseStatus.AWAITING_DECISION) {
+      decided = true;
+      steps.push({ key: `decided-${e.seq}`, label: 'Decided', at, runNumber });
+    }
+  }
+
+  // What the current run is still waiting for.
+  const runNumber = Math.max(run, 1);
+  const waiting = (key: string, label: string) =>
+    steps.push({ key: `${key}-${runNumber}`, label, at: null, runNumber });
+  if (!hasQc) waiting('qc-done', qcDone(runNumber));
+  if (!notified) waiting('notified', 'Dentist notified');
+  if (!decided) waiting('decided', 'Decided');
+  return steps;
+}

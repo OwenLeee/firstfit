@@ -725,39 +725,32 @@
           "TECHNICIAN"
         ]
       },
-      "CaseTimelineDto": {
+      "CaseTimelineStepDto": {
         "type": "object",
         "properties": {
-          "scanSubmittedAt": {
+          "key": {
             "type": "string",
-            "format": "date-time"
+            "description": "Unique within the timeline"
           },
-          "ingestedAt": {
+          "label": {
             "type": "string",
-            "format": "date-time"
+            "example": "QC done (rescan)"
           },
-          "qcDoneAt": {
+          "at": {
             "type": "string",
             "format": "date-time",
-            "nullable": true
+            "nullable": true,
+            "description": "When the step happened; null while it is still waiting"
           },
-          "notifiedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "decidedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+          "runNumber": {
+            "type": "number",
+            "description": "The QC run the step belongs to, 1 for the first scan"
           }
         },
         "required": [
-          "scanSubmittedAt",
-          "ingestedAt",
-          "qcDoneAt",
-          "notifiedAt",
-          "decidedAt"
+          "key",
+          "label",
+          "at"
         ]
       },
       "RxExtractionStatus": {
@@ -1506,7 +1499,11 @@
             ]
           },
           "timeline": {
-            "$ref": "#/components/schemas/CaseTimelineDto"
+            "description": "Steps in time order, one set per QC run, then the steps the current run is still waiting for",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseTimelineStepDto"
+            }
           },
           "rx": {
             "nullable": true,
