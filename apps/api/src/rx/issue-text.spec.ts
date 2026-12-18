@@ -181,10 +181,10 @@ describe('issuesForLab', () => {
     field: 'shade',
     detail: 'shade not found',
   } as const;
-  const open = { materialSource: null, confirmedBy: null };
+  const open = { materialSource: null, confirmed: {} };
 
   it('leaves open issues in their plain words', () => {
-    expect(issuesForLab([conflict, lowTooth], open, {})).toEqual([
+    expect(issuesForLab([conflict, lowTooth], open, null)).toEqual([
       {
         ...conflict,
         text: 'The form says zirconia but the notes say PFM.',
@@ -201,8 +201,11 @@ describe('issuesForLab', () => {
   it('names what the technician confirmed for each settled issue', () => {
     const issues = issuesForLab(
       [conflict, lowTooth, noShade],
-      { materialSource: FieldSource.TECHNICIAN, confirmedBy: 'J. Park' },
-      { material: Material.PFM, toothFdi: 36, shade: 'A2' },
+      {
+        materialSource: FieldSource.TECHNICIAN,
+        confirmed: { material: Material.PFM, toothFdi: 36, shade: 'A2' },
+      },
+      Material.PFM,
     );
     expect(issues.map((i) => [i.text, i.settled])).toEqual([
       ['Confirmed: PFM · Technician', true],
@@ -211,27 +214,30 @@ describe('issuesForLab', () => {
     ]);
   });
 
-  it('settles only the material when a technician set it without a confirm', () => {
+  it('settles only the material when a technician set it without a recorded confirm', () => {
+    // Also a confirm stored before the confirmed fields were kept.
     const issues = issuesForLab(
-      [conflict, noShade],
-      { materialSource: FieldSource.TECHNICIAN, confirmedBy: null },
-      { material: Material.ZIRCONIA },
+      [conflict, noShade, lowTooth],
+      { materialSource: FieldSource.TECHNICIAN, confirmed: {} },
+      Material.ZIRCONIA,
     );
     expect(issues.map((i) => [i.text, i.settled])).toEqual([
       ['Confirmed: zirconia · Technician', true],
       ['No shade was found on the form or in the notes.', false],
+      [
+        'The notes seem to say tooth 36, but not clearly enough to be sure.',
+        false,
+      ],
     ]);
   });
 
-  it('says confirmed without a value a confirm did not record', () => {
-    const [issue] = issuesForLab(
-      [noShade],
-      { materialSource: null, confirmedBy: 'J. Park' },
-      {},
+  it('settles only the fields the confirm gave', () => {
+    const issues = issuesForLab(
+      [lowTooth, noShade],
+      { materialSource: null, confirmed: { shade: 'A3' } },
+      Material.ZIRCONIA,
     );
-    expect(issue).toMatchObject({
-      text: 'Confirmed · Technician',
-      settled: true,
-    });
+    expect(issues.map((i) => i.settled)).toEqual([false, true]);
+    expect(issues[1].text).toBe('Confirmed: shade A3 · Technician');
   });
 });

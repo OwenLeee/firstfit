@@ -12,14 +12,13 @@ import type {
   Doctor,
   QcRun,
 } from '../generated/prisma/client.js';
-import { FieldSource } from '../generated/prisma/enums.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
-  type ConfirmedFields,
   confirmedFieldsOf,
   FDI_TEETH,
   fieldsToConfirm,
+  SHADE_MAX_LENGTH,
   openFieldsOf,
 } from '../rx/confirm-fields.js';
 import { issuesForLab } from '../rx/issue-text.js';
@@ -84,19 +83,17 @@ function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
 function withIssueText(
   merge: RxExtractResponse['merge'],
   c: Pick<Case, 'material' | 'materialSource'>,
-  rx: { confirmedBy: string | null; confirmedFields: unknown },
+  rx: { confirmedFields: unknown },
 ): RxMergeDto {
-  const confirmed: ConfirmedFields = {
-    ...(c.materialSource === FieldSource.TECHNICIAN &&
-      c.material !== null && { material: c.material }),
-    ...confirmedFieldsOf(rx.confirmedFields),
-  };
   return {
     ...merge,
     issues: issuesForLab(
       merge.issues,
-      { materialSource: c.materialSource, confirmedBy: rx.confirmedBy },
-      confirmed,
+      {
+        materialSource: c.materialSource,
+        confirmed: confirmedFieldsOf(rx.confirmedFields),
+      },
+      c.material,
     ),
   };
 }
@@ -199,6 +196,7 @@ export class CasesService {
               openFieldsOf(rx, c.materialSource),
             ),
             teeth: [...FDI_TEETH],
+            shadeMaxLength: SHADE_MAX_LENGTH,
           }
         : null,
       roi: c.roi as unknown as Roi,

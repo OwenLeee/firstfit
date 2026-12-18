@@ -17,7 +17,7 @@ import { BossService } from '../jobs/boss.service.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import type { DecisionRouter, RouteResult } from '../qc/decision-router.js';
-import { isSettledRxIssue } from '../qc/guarantee.js';
+import { confirmedFieldsOf, isSettledRxIssue } from '../qc/guarantee.js';
 import {
   EngineClient,
   type FindingContext,
@@ -43,8 +43,8 @@ type FindingRow = Pick<
 
 /**
  * The run's findings the dentist still has to hear about. An Rx finding is
- * settled once a technician confirmed the Rx, and a material one once a
- * technician set the material (see isSettledRxIssue).
+ * settled once a technician's confirm gave its field, and a material one once
+ * a technician set the material (see isSettledRxIssue).
  */
 export function openFindings<T extends Pick<FindingRow, 'type' | 'detail'>>(
   findings: T[],
@@ -52,7 +52,7 @@ export function openFindings<T extends Pick<FindingRow, 'type' | 'detail'>>(
 ): T[] {
   const settled = {
     materialSource: c.materialSource,
-    confirmedBy: c.rxExtraction?.confirmedBy ?? null,
+    confirmed: confirmedFieldsOf(c.rxExtraction?.confirmedFields ?? null),
   };
   return findings.filter(
     (f) =>
@@ -64,10 +64,13 @@ export function openFindings<T extends Pick<FindingRow, 'type' | 'detail'>>(
   );
 }
 
-/** What openFindings reads of a case. */
+/**
+ * What openFindings reads of a case. The extraction is required (null when
+ * the case has none), so a caller cannot leave it out of its select.
+ */
 export type SettledCase = {
   materialSource: FieldSource | null;
-  rxExtraction?: { confirmedBy: string | null } | null;
+  rxExtraction: { confirmedFields: unknown } | null;
 };
 
 const CONTEXT_TYPE: Record<QcFindingType, FindingContext['type']> = {
@@ -119,7 +122,9 @@ export const FINDING_CASE_SELECT = {
   toothFdi: true,
   material: true,
   materialSource: true,
-  rxExtraction: { select: { response: true, confirmedBy: true } },
+  rxExtraction: {
+    select: { response: true, confirmedAt: true, confirmedFields: true },
+  },
 } as const;
 
 const latestRunOf = (tx: TxClient, caseId: string) =>
@@ -159,7 +164,7 @@ export class DecisionRouterService implements DecisionRouter {
       where: { id: caseId },
       include: {
         doctor: true,
-        rxExtraction: { select: { confirmedBy: true } },
+        rxExtraction: { select: { confirmedFields: true } },
       },
     });
     if (c?.status !== CaseStatus.QC_FLAGGED) return 'skipped';

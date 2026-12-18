@@ -22,6 +22,7 @@ import type { TxClient } from '../prisma/prisma.service.js';
 import {
   CONFIRM_KEY,
   type ConfirmedFields,
+  confirmedFieldsOf,
   fieldsToConfirm,
   openFieldsOf,
 } from '../rx/confirm-fields.js';
@@ -245,7 +246,7 @@ export class QcDecider {
       // technician's confirm (or a material they set) settles them.
       const settled = {
         materialSource: c.materialSource,
-        confirmedBy: rx?.confirmedBy ?? null,
+        confirmed: confirmedFieldsOf(rx?.confirmedFields ?? null),
       };
       const issues = (merge?.issues ?? []).filter(
         (i) => !isSettledRxIssue(i, settled),
@@ -277,7 +278,10 @@ export class QcDecider {
             await applyQcOutcome(t, c, run, outcome, {
               openIssues: hasOpenRxIssues(
                 rx && merge
-                  ? { issues: merge.issues, confirmedBy: rx.confirmedBy }
+                  ? {
+                      issues: merge.issues,
+                      confirmedFields: rx.confirmedFields,
+                    }
                   : null,
                 c.materialSource,
               ),
@@ -385,7 +389,11 @@ export class QcDecider {
             data: {
               confirmedBy,
               confirmedAt: new Date(),
-              confirmedFields: fields,
+              // Kept with any fields an earlier confirm settled.
+              confirmedFields: {
+                ...confirmedFieldsOf(rx?.confirmedFields ?? null),
+                ...fields,
+              },
             },
           });
         };

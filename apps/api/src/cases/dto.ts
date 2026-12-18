@@ -4,6 +4,7 @@ import {
   type ApiPropertyOptions,
 } from '@nestjs/swagger';
 import { CaseDecisionDto } from '../decisions/dto.js';
+import { SHADE_MAX_LENGTH } from '../rx/confirm-fields.js';
 import {
   ApprovalMode,
   CaseStatus,
@@ -249,8 +250,8 @@ export class RxIssueDto {
   })
   type: 'rx_missing' | 'rx_conflict' | 'rx_low_confidence';
 
-  @ApiProperty({ enum: ['material', 'shade', 'fdi'], enumName: 'RxField' })
-  field: 'material' | 'shade' | 'fdi';
+  @ApiProperty({ enum: ['material', 'fdi', 'shade'], enumName: 'RxField' })
+  field: 'material' | 'fdi' | 'shade';
 
   @ApiProperty({
     type: String,
@@ -432,13 +433,13 @@ export class CaseRxDto {
   confirmedFields: RxConfirmedFieldsDto | null;
 
   @ApiProperty({
-    enum: ['material', 'shade', 'fdi'],
+    enum: ['material', 'fdi', 'shade'],
     enumName: 'RxField',
     isArray: true,
     description:
       'The fields a confirm must give now, in the order material, fdi (the tooth), shade: each field with an open issue, and in RX_REVIEW always the material. Empty when the Rx has no open question',
   })
-  confirmFields: ('material' | 'shade' | 'fdi')[];
+  confirmFields: ('material' | 'fdi' | 'shade')[];
 
   @ApiProperty({
     type: 'integer',
@@ -447,6 +448,13 @@ export class CaseRxDto {
       "Every FDI tooth number a confirmed tooth may be, from the engine's vocabulary",
   })
   teeth: number[];
+
+  @ApiProperty({
+    type: 'integer',
+    description:
+      'The longest shade a confirm takes, after trimming (the confirm body `shade` maxLength)',
+  })
+  shadeMaxLength: number;
 }
 
 export class ConfirmRxDto {
@@ -468,7 +476,7 @@ export class ConfirmRxDto {
   @ApiPropertyOptional({
     type: String,
     minLength: 1,
-    maxLength: 16,
+    maxLength: SHADE_MAX_LENGTH,
     description:
       'The confirmed shade, e.g. "A2"; trimmed, then 1 to 16 characters. Required when the shade has an open question',
   })

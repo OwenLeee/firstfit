@@ -118,14 +118,14 @@ export class DraftWorker implements OnApplicationBootstrap {
     });
     // Guarded: a concurrent delivery of the same job may have stored first,
     // and a confirm meanwhile settles findings this draft still raises.
-    const confirmedBy = d.case.rxExtraction?.confirmedBy ?? null;
+    const confirmedAt = d.case.rxExtraction?.confirmedAt ?? null;
     const { count } = await this.prisma.decision.updateMany({
       where: {
         id: decisionId,
         status: DecisionStatus.DRAFTING,
         case: {
           materialSource: d.case.materialSource,
-          rxExtraction: d.case.rxExtraction ? { is: { confirmedBy } } : null,
+          rxExtraction: d.case.rxExtraction ? { is: { confirmedAt } } : null,
         },
       },
       data: {
@@ -142,14 +142,15 @@ export class DraftWorker implements OnApplicationBootstrap {
           case: {
             select: {
               materialSource: true,
-              rxExtraction: { select: { confirmedBy: true } },
+              rxExtraction: { select: { confirmedAt: true } },
             },
           },
         },
       });
       return now?.status === DecisionStatus.DRAFTING &&
         (now.case.materialSource !== d.case.materialSource ||
-          (now.case.rxExtraction?.confirmedBy ?? null) !== confirmedBy)
+          (now.case.rxExtraction?.confirmedAt?.getTime() ?? null) !==
+            (confirmedAt?.getTime() ?? null))
         ? 'rx_changed'
         : 'skipped';
     }

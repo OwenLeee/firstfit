@@ -339,7 +339,12 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     await h.qcWorker.handle(first.id, first.qcRunId);
     await prisma.rxExtraction.update({
       where: { caseId: first.id },
-      data: { confirmedBy: 'J. Park', confirmedAt: new Date() },
+      // The confirm gave the shade, the field in question.
+      data: {
+        confirmedBy: 'J. Park',
+        confirmedAt: new Date(),
+        confirmedFields: { shade: 'A2' },
+      },
     });
     await putOnHold(h, first.id);
 

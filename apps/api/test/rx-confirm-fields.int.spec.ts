@@ -495,4 +495,213 @@ describe('Rx confirm of every open field (integration)', () => {
       expect(req.findings.map((f) => f.type)).toEqual(['clearance']);
     });
   });
+
+  describe('settles per field', () => {
+    /**
+     * Like `decided`, with the stored extraction changed (`edit`) before QC
+     * decides on it.
+     */
+    async function decidedAfter(
+      rx: RxExtractResponse,
+      minMm: number,
+      edit: (caseId: string) => Promise<unknown>,
+    ) {
+      const c = await startedCase(prisma, h);
+      h.rxExtract.mockResolvedValue(rx);
+      h.clearance.mockResolvedValue(clearanceResponse(minMm));
+      await h.rxWorker.handle(c.id);
+      await edit(c.id);
+      await h.qcWorker.handle(c.id, c.qcRunId);
+      return c;
+    }
+    /** A confirm stored before the confirmed fields were kept. */
+    const oldStyleConfirm = (caseId: string) =>
+      prisma.rxExtraction.update({
+        where: { caseId },
+        data: { confirmedBy: 'Earlier tech', confirmedAt: new Date() },
+      });
+
+    it('an old-style confirm leaves an open shade open: PENDING_RX, not labelled confirmed', async () => {
+      const { id } = await decidedAfter(noShadeRx(), 1.2, oldStyleConfirm);
+
+      expect(await load(id)).toMatchObject({
+        status: CaseStatus.QC_PASSED,
+        guaranteeStatus: GuaranteeStatus.PENDING_RX,
+        rxExtraction: { confirmedBy: 'Earlier tech', confirmedFields: null },
+      });
+      const open = await detail(id);
+      expect(open.rx).toMatchObject({
+        confirmFields: ['shade'],
+        merge: {
+          issues: [
+            {
+              settled: false,
+              text: 'No shade was found on the form or in the notes.',
+            },
+          ],
+        },
+      });
+
+      await confirm(id, { shade: 'A2' }).expect(200);
+
+      expect(await load(id)).toMatchObject({
+        guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+        rxExtraction: {
+          confirmedBy: 'J. Park',
+          confirmedFields: { shade: 'A2' },
+        },
+      });
+    });
+
+    it('an old-style confirm leaves the open shade in the findings, the routing and the draft', async () => {
+      const { id, qcRunId } = await decidedAfter(
+        noShadeRx(),
+        0.6,
+        oldStyleConfirm,
+      );
+      const findings = await prisma.qcFinding.findMany({ where: { qcRunId } });
+      expect(findings.map((f) => f.type).sort()).toEqual([
+        QcFindingType.CLEARANCE,
+        QcFindingType.RX_MISSING,
+      ]);
+
+      await expect(router.route(id)).resolves.toBe('review');
+      const [d] = (await load(id)).decisions;
+      await expect(drafts.handle(d.id)).resolves.toBe('drafted');
+
+      const req = engine.draftMessage.mock.calls.at(-1)![0] as DraftRequest;
+      expect(req.findings.map((f) => f.type)).toEqual([
+        'clearance',
+        'rx_missing',
+      ]);
+    });
+
+    it.each([
+      ['a string', 'shade A2'],
+      ['an array', [{ shade: 'A2' }]],
+      ['values of the wrong kind', { shade: 5, toothFdi: '36' }],
+    ])(
+      'reads stored confirmed fields that are %s as nothing confirmed',
+      async (_, stored) => {
+        const { id } = await decidedAfter(lowToothRx(), 1.2, (caseId) =>
+          prisma.rxExtraction.update({
+            where: { caseId },
+            data: { confirmedFields: stored },
+          }),
+        );
+
+        expect((await load(id)).guaranteeStatus).toBe(
+          GuaranteeStatus.PENDING_RX,
+        );
+        const c = await detail(id);
+        expect(c.rx!.confirmedFields).toEqual({});
+        expect(c.rx).toMatchObject({
+          confirmFields: ['fdi'],
+          merge: { issues: [{ settled: false }] },
+        });
+      },
+    );
+
+    it('a confirm giving every open field settles them all', async () => {
+      const rx = lowToothRx();
+      rx.merge.issues.push({
+        type: 'rx_missing',
+        field: 'shade',
+        detail: 'shade not found',
+      });
+      const before = await pendingRx(rx);
+
+      await confirm(before.id, { toothFdi: 36, shade: 'A2' }).expect(200);
+
+      const c = await detail(before.id);
+      expect(c.rx!.confirmFields).toEqual([]);
+      expect(c.rx!.merge.issues.map((i) => [i.settled, i.text])).toEqual([
+        [true, 'Confirmed: tooth 36 · Technician'],
+        [true, 'Confirmed: shade A2 · Technician'],
+      ]);
+      expect(c.rx!.shadeMaxLength).toBe(16);
+    });
+  });
+
+  describe.each([CaseStatus.AWAITING_DECISION, CaseStatus.ON_HOLD])(
+    'in %s',
+    (status) => {
+      /** Flagged at 0.6 mm with `rx`'s issues, reviewed and sent, then `status`. */
+      async function waiting(rx: RxExtractResponse) {
+        const c = await decided(rx, 0.6);
+        await expect(router.route(c.id)).resolves.toBe('review');
+        const [d] = (await load(c.id)).decisions;
+        await expect(drafts.handle(d.id)).resolves.toBe('drafted');
+        await http()
+          .post(`/cases/${c.id}/decision-request/send`)
+          .send({
+            subject: DRAFT.subject,
+            body: DRAFT.body,
+            options: DRAFT.options,
+            reviewedBy: 'Dana',
+          })
+          .expect(200);
+        if (status === CaseStatus.ON_HOLD) {
+          await h.transitions.transition(
+            c.id,
+            CaseStatus.ON_HOLD,
+            'dentist',
+            {},
+          );
+        }
+        send.mockClear();
+        engine.draftMessage.mockClear();
+        return c;
+      }
+
+      it.each([
+        ['tooth', lowToothRx, { toothFdi: 36 }],
+        ['shade', noShadeRx, { shade: 'A2' }],
+      ] as const)(
+        'records a %s-only confirm only: no job, the decision as it was',
+        async (_, rx, fields) => {
+          const { id, qcRunId } = await waiting(rx());
+          const before = await load(id);
+          expect(before.status).toBe(status);
+          const findings = await prisma.qcFinding.findMany({
+            where: { qcRunId },
+          });
+
+          const res = await confirm(id, fields).expect(200);
+
+          expect(res.body).toEqual({
+            status,
+            material: Material.ZIRCONIA,
+            thresholdMm: before.thresholdMm,
+          });
+          const after = await load(id);
+          expect(after).toMatchObject({
+            status,
+            material: before.material,
+            materialSource: before.materialSource,
+            thresholdMm: before.thresholdMm,
+            notifiedAt: before.notifiedAt,
+            rxExtraction: { confirmedBy: 'J. Park', confirmedFields: fields },
+          });
+          expect(after.events).toHaveLength(before.events.length + 1);
+          expect(after.events.at(-1)).toMatchObject({
+            fromStatus: status,
+            toStatus: status,
+            payload: { kind: 'rx_confirmed', fields },
+          });
+          expect(after.events.at(-1)!.payload).toEqual({
+            kind: 'rx_confirmed',
+            fields,
+          });
+          expect(verifyChain(after.events).valid).toBe(true);
+          expect(after.decisions).toEqual(before.decisions);
+          expect(
+            await prisma.qcFinding.findMany({ where: { qcRunId } }),
+          ).toEqual(findings);
+          expect(send).not.toHaveBeenCalled();
+          expect(engine.draftMessage).not.toHaveBeenCalled();
+        },
+      );
+    },
+  );
 });

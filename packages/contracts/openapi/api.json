@@ -870,8 +870,8 @@
         "type": "string",
         "enum": [
           "material",
-          "shade",
-          "fdi"
+          "fdi",
+          "shade"
         ]
       },
       "RxIssueDto": {
@@ -1122,6 +1122,10 @@
             "items": {
               "type": "integer"
             }
+          },
+          "shadeMaxLength": {
+            "type": "integer",
+            "description": "The longest shade a confirm takes, after trimming (the confirm body `shade` maxLength)"
           }
         },
         "required": [
@@ -1137,7 +1141,8 @@
           "confirmedBy",
           "confirmedFields",
           "confirmFields",
-          "teeth"
+          "teeth",
+          "shadeMaxLength"
         ]
       },
       "RoiDto": {

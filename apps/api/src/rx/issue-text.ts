@@ -1,6 +1,7 @@
 import type { components } from '@firstfit/contracts/engine';
 import { isSettledRxIssue, type RxSettled } from '../qc/guarantee.js';
-import type { ConfirmedFields } from './confirm-fields.js';
+import type { Material } from '../generated/prisma/enums.js';
+import type { ConfirmedFields } from '../qc/guarantee.js';
 import { displayEngineMaterialName, displayMaterial } from './material.js';
 import { RX_UNAVAILABLE_DETAIL, RX_UNREADABLE_DETAIL } from './stand-in.js';
 
@@ -81,10 +82,15 @@ export function issueText(issue: RxIssue): string {
 /** Who a settled issue reads as confirmed by: the source, as the Rx card's chip names it. */
 const CONFIRMED_BY = 'Technician';
 
-/** The confirmed value of a field as it reads in a sentence; null when not recorded. */
-function confirmedValue(field: Field, c: ConfirmedFields): string | null {
+/** The confirmed value of a settled issue's field as it reads in a sentence. */
+function confirmedValue(
+  field: Field,
+  c: ConfirmedFields,
+  caseMaterial: Material | null,
+): string | null {
   if (field === 'material') {
-    return c.material ? displayMaterial(c.material) : null;
+    const m = c.material ?? caseMaterial;
+    return m ? displayMaterial(m) : null;
   }
   if (field === 'fdi') {
     return c.toothFdi === undefined ? null : `tooth ${c.toothFdi}`;
@@ -94,20 +100,20 @@ function confirmedValue(field: Field, c: ConfirmedFields): string | null {
 
 /**
  * The Rx issues as the lab reads them: each open one in plain words, each one
- * a technician settled as what they confirmed, e.g. "Confirmed: tooth 36 ·
- * Technician". `confirmed` holds the confirmed values (the material a
- * technician set, and what a confirm recorded).
+ * a technician settled (see isSettledRxIssue) as what they confirmed, e.g.
+ * "Confirmed: tooth 36 · Technician". `caseMaterial` names a material a
+ * technician set.
  */
 export function issuesForLab(
   issues: readonly RxIssue[],
   settled: RxSettled,
-  confirmed: ConfirmedFields,
+  caseMaterial: Material | null,
 ): (RxIssue & { text: string; settled: boolean })[] {
   return issues.map((issue) => {
     if (!isSettledRxIssue(issue, settled)) {
       return { ...issue, text: issueText(issue), settled: false };
     }
-    const value = confirmedValue(issue.field, confirmed);
+    const value = confirmedValue(issue.field, settled.confirmed, caseMaterial);
     return {
       ...issue,
       text: value

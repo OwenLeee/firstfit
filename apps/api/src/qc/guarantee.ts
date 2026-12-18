@@ -1,39 +1,78 @@
-import { FieldSource } from '../generated/prisma/enums.js';
+import { FieldSource, Material } from '../generated/prisma/enums.js';
 
 /** A field of the Rx an issue can be about, named as the engine's merge names it. */
 export type RxField = 'material' | 'fdi' | 'shade';
 
 const FIELDS: readonly RxField[] = ['material', 'fdi', 'shade'];
 
+/**
+ * What a technician's confirm gave for each Rx field it settled, keyed as the
+ * confirm request names them. Stored on the Rx extraction and logged in the
+ * `rx_confirmed` event.
+ */
+export type ConfirmedFields = {
+  material?: Material;
+  toothFdi?: number;
+  shade?: string;
+};
+
+const MATERIALS = new Set<unknown>(Object.values(Material));
+
+/**
+ * The confirmed fields stored on an Rx extraction. Only known keys with a
+ * value of the right kind count; anything else (null for a confirm stored
+ * before the fields were kept, or malformed JSON) reads as nothing confirmed.
+ */
+export function confirmedFieldsOf(stored: unknown): ConfirmedFields {
+  if (stored === null || typeof stored !== 'object' || Array.isArray(stored)) {
+    return {};
+  }
+  const s = stored as Record<string, unknown>;
+  const out: ConfirmedFields = {};
+  if (MATERIALS.has(s.material)) out.material = s.material as Material;
+  if (Number.isInteger(s.toothFdi)) out.toothFdi = s.toothFdi as number;
+  if (typeof s.shade === 'string' && s.shade !== '') out.shade = s.shade;
+  return out;
+}
+
 /** The parts of a case's Rx extraction that decide whether it is settled. */
 export type RxSettlement = {
   /** The merge's issues: conflicts, missing fields, low-confidence reads. */
   issues: readonly { field: string }[];
-  /** Set when a technician confirmed the Rx. */
-  confirmedBy: string | null;
+  /** The extraction's stored confirmedFields (see confirmedFieldsOf). */
+  confirmedFields: unknown;
 };
 
 /** What a technician has settled on a case. */
 export type RxSettled = {
   materialSource: FieldSource | null;
-  /** The Rx extraction's confirmedBy; null when unconfirmed or there is none. */
-  confirmedBy: string | null;
+  /** What a confirm gave; empty when no confirm recorded any field. */
+  confirmed: ConfirmedFields;
 };
 
 /**
- * Whether a technician has settled this Rx issue. A confirm settles every
- * issue on the Rx at once (it must give a value for each field with one); a
- * technician-set material settles the issues about the material too.
+ * Whether a technician has settled this Rx issue: a confirm gave its field,
+ * or, for a material issue, a technician set the material. A confirm stored
+ * before the fields were kept settled only the material it set.
  */
 export function isSettledRxIssue(
   issue: { field: string },
   settled: RxSettled,
 ): boolean {
-  return (
-    settled.confirmedBy !== null ||
-    (issue.field === 'material' &&
-      settled.materialSource === FieldSource.TECHNICIAN)
-  );
+  const { confirmed } = settled;
+  switch (issue.field) {
+    case 'material':
+      return (
+        settled.materialSource === FieldSource.TECHNICIAN ||
+        confirmed.material !== undefined
+      );
+    case 'fdi':
+      return confirmed.toothFdi !== undefined;
+    case 'shade':
+      return confirmed.shade !== undefined;
+    default:
+      return false;
+  }
 }
 
 /**
@@ -53,7 +92,10 @@ export function openRxFields(
   materialSource: FieldSource | null,
 ): RxField[] {
   if (!rx) return [];
-  const settled = { materialSource, confirmedBy: rx.confirmedBy };
+  const settled = {
+    materialSource,
+    confirmed: confirmedFieldsOf(rx.confirmedFields),
+  };
   const open = new Set(
     rx.issues.filter((i) => !isSettledRxIssue(i, settled)).map((i) => i.field),
   );

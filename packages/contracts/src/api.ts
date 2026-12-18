@@ -316,7 +316,7 @@ export interface components {
         /** @enum {string} */
         RxIssueType: "rx_missing" | "rx_conflict" | "rx_low_confidence";
         /** @enum {string} */
-        RxField: "material" | "shade" | "fdi";
+        RxField: "material" | "fdi" | "shade";
         RxIssueDto: {
             type: components["schemas"]["RxIssueType"];
             field: components["schemas"]["RxField"];
@@ -388,6 +388,8 @@ export interface components {
             confirmFields: components["schemas"]["RxField"][];
             /** @description Every FDI tooth number a confirmed tooth may be, from the engine's vocabulary */
             teeth: number[];
+            /** @description The longest shade a confirm takes, after trimming (the confirm body `shade` maxLength) */
+            shadeMaxLength: number;
         };
         RoiDto: {
             /** @description x, y, z in millimetres, in the prep mesh frame */
