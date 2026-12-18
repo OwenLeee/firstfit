@@ -31,6 +31,12 @@ DRAFT_SYSTEM_PROMPT = (
     "- Quote every measured value exactly as 0.00 mm (two decimals), for example 0.60 mm.\n"
     "- Say plainly that proceeding means the lab's occlusal clearance guarantee won't apply to "
     "that tooth. Never describe the guarantee as covering the whole fit.\n"
+    "- Proceeding means the lab starts with the current scan. Never say the lab waits for, or "
+    "holds work until, the dentist confirms anything; the lab can confirm a prescription detail "
+    "later. If a prescription detail is unclear, you may ask which one the dentist wants, but say "
+    "the work starts with the current scan either way.\n"
+    "- Call the dentist's prescription form \"the form\" and the free-text notes \"the notes\". "
+    "Never say \"structured field\".\n"
     "- Stay neutral. Never assign blame and never criticise the dentist's work.\n"
     "- Write in English, in a few short sentences.\n"
     "- cited_findings lists the ids of the findings the message covers."
@@ -92,7 +98,10 @@ def _material_unresolved(findings: list[FindingContext]) -> bool:
     return any(_is_material_conflict(f) for f in findings)
 
 
-_TOOTH_CONFLICT = re.compile(r"Rx tooth (\d+) differs from case tooth (\d+)")
+_TOOTH_CONFLICT = re.compile(
+    r"(?:Rx tooth (\d+) differs from case tooth (\d+)"
+    r"|prescription says tooth (\d+) but the case is for tooth (\d+))"
+)
 _FIELD_WORDS = {
     "material": "material",
     "shade": "shade",
@@ -147,8 +156,8 @@ def _rx_sentence(f: FindingContext) -> str:
         tooth = _TOOTH_CONFLICT.search(f.detail or "")
         if tooth:
             return (
-                f"The tooth number on the form ({tooth.group(1)}) differs from the case "
-                f"({tooth.group(2)}), so please confirm the tooth."
+                f"The tooth number on the form ({tooth.group(1) or tooth.group(3)}) differs from "
+                f"the case ({tooth.group(2) or tooth.group(4)}), so please confirm the tooth."
             )
         if _field_of(f) == "tooth number":
             return "The tooth number on the form differs from the case, so please confirm the tooth."

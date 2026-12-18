@@ -391,3 +391,47 @@ def test_guardrail_rejects_fit_guarantee_variants():
         assert r.violations == ["forbidden_phrase:fit guarantee"], word
     ok = check_message(_draft(proceed="The FirstFit guarantee won't apply."), [_finding()])
     assert ok.passed
+
+
+def test_draft_prompt_names_the_form_and_the_notes_and_promises_no_wait():
+    from engine.messages.drafter import DRAFT_SYSTEM_PROMPT
+
+    low = DRAFT_SYSTEM_PROMPT.lower()
+    assert 'the form' in low and 'the notes' in low
+    assert 'never say "structured field"' in low
+    assert "starts with the current scan" in low
+    assert "never say the lab waits" in low
+
+
+def test_guardrail_rejects_structured_field_wording():
+    for word in ("structured field", "structured fields", "Structured Field"):
+        r = check_message(_draft(body=f"The {word} lists zirconia. 0.60 mm"), [_finding()])
+        assert r.violations == ["forbidden_phrase:structured field"], word
+    assert check_message(_draft(body="The form says zirconia. 0.60 mm"), [_finding()]).passed
+
+
+def test_mock_conflict_from_plain_issue_text():
+    f = _conflict("The form says lithium disilicate (e.max) but the notes say zirconia.")
+    body = _mock_body([f])
+    assert "The form says lithium disilicate (e.max) but the notes say zirconia" in body
+    assert "structured" not in body
+
+
+def test_mock_tooth_conflict_from_plain_issue_text():
+    tooth = FindingContext(
+        id="rx2", type="rx_conflict", tooth_fdi=35,
+        detail="The prescription says tooth 36 but the case is for tooth 35.",
+    )
+    assert "The tooth number on the form (36) differs from the case (35)" in _mock_body([tooth])
+
+
+def test_draft_wording_never_promises_to_wait_or_says_structured():
+    drafts = [
+        MockDrafter().draft([_finding(), _conflict()], "en", None).draft,
+        fallback_draft([_finding(), _conflict()]),
+    ]
+    for d in drafts:
+        text = " ".join([d.subject, d.body] + [o.consequence for o in d.options]).lower()
+        assert "structured" not in text
+        for bad in ("once the material is confirmed", "until you", "once you confirm", "wait"):
+            assert bad not in text, bad

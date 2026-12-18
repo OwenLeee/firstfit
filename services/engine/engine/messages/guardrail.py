@@ -14,10 +14,11 @@ FORBIDDEN_PHRASES = [
     "should have",
     "careless",
     "fit guarantee",
+    "structured field",
 ]
 
 # Phrases that also match with an inflected ending ("fit guarantees", "fit guaranteed").
-_ENDINGS = {"fit guarantee": "(?:s|d)?"}
+_ENDINGS = {"fit guarantee": "(?:s|d)?", "structured field": "s?"}
 
 _FORBIDDEN = [
     (p, re.compile(rf"\b{re.escape(p)}{_ENDINGS.get(p, '')}\b", re.IGNORECASE))
