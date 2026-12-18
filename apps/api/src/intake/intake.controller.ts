@@ -114,7 +114,9 @@ export class IntakeController {
   @ApiBody({ type: SimulateRescanDto })
   @ApiBadRequestResponse({ description: 'caseId is not a uuid' })
   @ApiNotFoundResponse({ description: 'No case with this id' })
-  @ApiConflictResponse({ description: 'The case is not ON_HOLD' })
+  @ApiConflictResponse({
+    description: 'The case is no longer waiting for a rescan',
+  })
   async rescan(@Body() body: SimulateRescanDto): Promise<IntakeAcceptedDto> {
     const caseId = (body as unknown as Partial<Record<string, unknown>> | null)
       ?.caseId;
@@ -127,7 +129,9 @@ export class IntakeController {
     });
     if (!c) throw new NotFoundException(`No case ${caseId}`);
     if (c.status !== CaseStatus.ON_HOLD) {
-      throw new ConflictException(`Case ${caseId} is not ON_HOLD`);
+      throw new ConflictException(
+        'This case is no longer waiting for a rescan.',
+      );
     }
     return this.submit(IntakeKind.RESCAN, caseId, {
       meshPrefix: RESCAN_MESH_PREFIX,

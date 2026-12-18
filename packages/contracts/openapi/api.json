@@ -454,7 +454,7 @@
             "description": "No case with this id"
           },
           "409": {
-            "description": "The case is not ON_HOLD"
+            "description": "The case is no longer waiting for a rescan"
           }
         },
         "tags": [

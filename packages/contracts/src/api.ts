@@ -1073,7 +1073,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The case is not ON_HOLD */
+            /** @description The case is no longer waiting for a rescan */
             409: {
                 headers: {
                     [name: string]: unknown;

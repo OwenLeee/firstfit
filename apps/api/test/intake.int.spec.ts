@@ -209,7 +209,13 @@ describe('portal intake (integration)', () => {
       where: { id: sub.id },
     });
     const before = await prisma.intakeSubmission.count();
-    await http().post('/intake/simulate/rescan').send({ caseId }).expect(409);
+    const res = await http()
+      .post('/intake/simulate/rescan')
+      .send({ caseId })
+      .expect(409);
+    expect(res.body.message).toBe(
+      'This case is no longer waiting for a rescan.',
+    );
     expect(await prisma.intakeSubmission.count()).toBe(before);
     await http()
       .post('/intake/simulate/rescan')
