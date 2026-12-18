@@ -100,14 +100,36 @@ export class DentistResolvedViewDto extends DentistViewBaseDto {
   decision: DentistDecisionDto;
 }
 
+/**
+ * The dentist chose a rescan and the new scan came in but did not pass the
+ * lab's check: the lab will be in touch. Shaped like the resolved view, with
+ * no message and no scan data. The link keeps this state for the rest of its
+ * life, including after the lab sends a new decision request about the
+ * rescan: that request has its own link, and this one never shows the old
+ * message again.
+ */
+export class DentistRescanReceivedViewDto extends DentistViewBaseDto {
+  @ApiProperty({ type: String, enum: ['rescan_received'] })
+  state: 'rescan_received';
+
+  @ApiProperty({ type: DentistDecisionDto })
+  decision: DentistDecisionDto;
+}
+
 /** What a dentist link shows: one decision request, nothing else of the lab's. */
-export type DentistViewDto = DentistRequestViewDto | DentistResolvedViewDto;
+export type DentistViewDto =
+  | DentistRequestViewDto
+  | DentistResolvedViewDto
+  | DentistRescanReceivedViewDto;
 
 /** OpenAPI schema of {@link DentistViewDto}, discriminated by `state`. */
 export const DENTIST_VIEW_SCHEMA = {
+  description:
+    'A rescan that came in but did not pass the lab\'s check shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.',
   oneOf: [
     { $ref: getSchemaPath(DentistRequestViewDto) },
     { $ref: getSchemaPath(DentistResolvedViewDto) },
+    { $ref: getSchemaPath(DentistRescanReceivedViewDto) },
   ],
   discriminator: {
     propertyName: 'state',
@@ -115,6 +137,7 @@ export const DENTIST_VIEW_SCHEMA = {
       awaiting: getSchemaPath(DentistRequestViewDto),
       decided: getSchemaPath(DentistRequestViewDto),
       resolved: getSchemaPath(DentistResolvedViewDto),
+      rescan_received: getSchemaPath(DentistRescanReceivedViewDto),
     },
   },
 };

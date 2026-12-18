@@ -248,8 +248,13 @@ export function useTogglePolicy() {
 
 export type DentistRequestView = components['schemas']['DentistRequestViewDto']
 export type DentistResolvedView = components['schemas']['DentistResolvedViewDto']
-/** Discriminated by `state`: a resolved link carries no message and no scan. */
-export type DentistView = DentistRequestView | DentistResolvedView
+export type DentistRescanReceivedView =
+  components['schemas']['DentistRescanReceivedViewDto']
+/** Discriminated by `state`: resolved and rescan_received carry no message and no scan. */
+export type DentistView =
+  | DentistRequestView
+  | DentistResolvedView
+  | DentistRescanReceivedView
 export type DentistChoice = components['schemas']['DecisionChoice']
 export type DentistDecidedBy = components['schemas']['DecidedBy']
 

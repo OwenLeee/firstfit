@@ -483,12 +483,16 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "A rescan that came in but did not pass the lab's check shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DentistRequestViewDto"
                     },
                     {
                       "$ref": "#/components/schemas/DentistResolvedViewDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DentistRescanReceivedViewDto"
                     }
                   ],
                   "discriminator": {
@@ -496,7 +500,8 @@
                     "mapping": {
                       "awaiting": "#/components/schemas/DentistRequestViewDto",
                       "decided": "#/components/schemas/DentistRequestViewDto",
-                      "resolved": "#/components/schemas/DentistResolvedViewDto"
+                      "resolved": "#/components/schemas/DentistResolvedViewDto",
+                      "rescan_received": "#/components/schemas/DentistRescanReceivedViewDto"
                     }
                   }
                 }
@@ -559,12 +564,16 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "A rescan that came in but did not pass the lab's check shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DentistRequestViewDto"
                     },
                     {
                       "$ref": "#/components/schemas/DentistResolvedViewDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DentistRescanReceivedViewDto"
                     }
                   ],
                   "discriminator": {
@@ -572,7 +581,8 @@
                     "mapping": {
                       "awaiting": "#/components/schemas/DentistRequestViewDto",
                       "decided": "#/components/schemas/DentistRequestViewDto",
-                      "resolved": "#/components/schemas/DentistResolvedViewDto"
+                      "resolved": "#/components/schemas/DentistResolvedViewDto",
+                      "rescan_received": "#/components/schemas/DentistRescanReceivedViewDto"
                     }
                   }
                 }
@@ -597,12 +607,16 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "A rescan that came in but did not pass the lab's check shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DentistRequestViewDto"
                     },
                     {
                       "$ref": "#/components/schemas/DentistResolvedViewDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DentistRescanReceivedViewDto"
                     }
                   ],
                   "discriminator": {
@@ -610,7 +624,8 @@
                     "mapping": {
                       "awaiting": "#/components/schemas/DentistRequestViewDto",
                       "decided": "#/components/schemas/DentistRequestViewDto",
-                      "resolved": "#/components/schemas/DentistResolvedViewDto"
+                      "resolved": "#/components/schemas/DentistResolvedViewDto",
+                      "rescan_received": "#/components/schemas/DentistRescanReceivedViewDto"
                     }
                   }
                 }
@@ -2326,6 +2341,48 @@
             "type": "string",
             "enum": [
               "resolved"
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DentistDecisionDto"
+          }
+        },
+        "required": [
+          "caseRef",
+          "toothFdi",
+          "doctorName",
+          "labName",
+          "expiresAt",
+          "state",
+          "decision"
+        ]
+      },
+      "DentistRescanReceivedViewDto": {
+        "type": "object",
+        "properties": {
+          "caseRef": {
+            "type": "string",
+            "description": "Short case reference (first 8 characters of the case id)"
+          },
+          "toothFdi": {
+            "type": "integer",
+            "description": "FDI tooth number"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "labName": {
+            "type": "string",
+            "description": "Name of the lab asking"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "rescan_received"
             ]
           },
           "decision": {

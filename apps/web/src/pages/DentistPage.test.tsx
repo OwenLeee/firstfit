@@ -2,7 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DentistRequestView, DentistResolvedView } from '../api'
+import type {
+  DentistRequestView,
+  DentistRescanReceivedView,
+  DentistResolvedView,
+} from '../api'
 
 const net = vi.hoisted(() => ({
   handler: (async () => new Response('{}')) as (
@@ -80,6 +84,12 @@ const resolved = (): DentistResolvedView => ({
     decidedAt: '2026-01-01T00:00:00.000Z',
   },
   expiresAt: '2030-01-01T00:00:00.000Z',
+})
+
+/** A flagged rescan: same minimal shape as a resolved link. */
+const received = (): DentistRescanReceivedView => ({
+  ...resolved(),
+  state: 'rescan_received',
 })
 
 function renderPage() {
@@ -211,6 +221,36 @@ describe('DentistPage', () => {
     expect(screen.queryByTestId('viewer')).toBeNull()
     expect(screen.queryByText(/scan view is not available/)).toBeNull()
     expect(screen.queryByText(/already recorded/)).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('a rescan_received link says the lab will be in touch and quotes nothing', async () => {
+    serve(() => json(200, received()))
+    renderPage()
+    expect(
+      await screen.findByText('Rescan received; the lab will be in touch'),
+    ).toBeTruthy()
+    expect(screen.getByText('Bright Lab · Case abcd1234')).toBeTruthy()
+    expect(screen.queryByText('Margin check')).toBeNull()
+    expect(screen.queryByText(/0\.60/)).toBeNull()
+    expect(screen.queryByTestId('viewer')).toBeNull()
+    expect(screen.queryByText(/scan view is not available/)).toBeNull()
+    expect(screen.queryByText(/already recorded/)).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('a 409 carrying rescan_received shows that page', async () => {
+    serve(
+      () => json(200, view()),
+      () => json(409, received()),
+    )
+    renderPage()
+    await screen.findByText('Margin check')
+    fireEvent.click(screen.getByText('Rescan the tooth'))
+    expect(
+      await screen.findByText('Rescan received; the lab will be in touch'),
+    ).toBeTruthy()
+    expect(screen.queryByText('Margin check')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

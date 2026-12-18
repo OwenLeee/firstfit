@@ -241,9 +241,14 @@ export class DentistService {
       labName: c.lab.name,
       expiresAt: d.tokenExpiresAt!.toISOString(),
     };
-    if (decision && (await rescanPassed(db, d))) {
+    if (decision) {
       // The scan the dentist was asked about is superseded: show nothing of it.
-      return { ...base, state: 'resolved', decision };
+      const outcome = await rescanOutcome(db, d);
+      if (outcome === 'passed') return { ...base, state: 'resolved', decision };
+      // Also once the lab sends the new decision: that has its own link.
+      if (outcome === 'flagged') {
+        return { ...base, state: 'rescan_received', decision };
+      }
     }
     const run = await db.qcRun.findUniqueOrThrow({
       where: { id: d.qcRunId },
@@ -277,31 +282,33 @@ export class DentistService {
 }
 
 /**
- * True when the dentist chose a rescan and the case has passed the lab's check
- * since. Read from the event log, so it stays true when the case moves on
- * (design, shipping) and false while the rescan is flagged. Only a new scan
- * can bring a case back to QC_PASSED after a rescan was chosen.
+ * What became of the rescan the dentist chose: 'passed' when the case has
+ * passed the lab's check since, 'flagged' when the rescan's check completed
+ * and did not pass, null while it is still on its way (or when the choice
+ * was not a rescan). Read from the event log, so it stays the same when the
+ * case moves on (design, shipping, a new decision request). Only a new scan
+ * can produce a QC result after a rescan was chosen, and passing wins over a
+ * flag from an earlier rescan.
  */
-async function rescanPassed(
+async function rescanOutcome(
   db: Pick<TxClient, 'caseEvent'>,
   d: Decision,
-): Promise<boolean> {
+): Promise<'passed' | 'flagged' | null> {
   if (
     d.status !== DecisionStatus.DECIDED ||
     d.choice !== DecisionChoice.RESCAN ||
     !d.decidedAt
   ) {
-    return false;
+    return null;
   }
-  const passed = await db.caseEvent.findFirst({
-    where: {
-      caseId: d.caseId,
-      toStatus: CaseStatus.QC_PASSED,
-      createdAt: { gt: d.decidedAt },
-    },
-    select: { id: true },
-  });
-  return passed !== null;
+  const result = (toStatus: CaseStatus) =>
+    db.caseEvent.findFirst({
+      where: { caseId: d.caseId, toStatus, createdAt: { gt: d.decidedAt! } },
+      select: { id: true },
+    });
+  if (await result(CaseStatus.QC_PASSED)) return 'passed';
+  if (await result(CaseStatus.QC_FLAGGED)) return 'flagged';
+  return null;
 }
 
 /** The clearance finding of the run the dentist accepted, if it has one. */

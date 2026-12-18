@@ -25,6 +25,7 @@ import {
   DENTIST_VIEW_SCHEMA,
   DentistLinkErrorDto,
   DentistRequestViewDto,
+  DentistRescanReceivedViewDto,
   DentistResolvedViewDto,
   type DentistViewDto,
 } from './dto.js';
@@ -40,7 +41,11 @@ const TOKEN = {
  * the token is in the URL: never a case id.
  */
 @ApiTags('dentist')
-@ApiExtraModels(DentistRequestViewDto, DentistResolvedViewDto)
+@ApiExtraModels(
+  DentistRequestViewDto,
+  DentistResolvedViewDto,
+  DentistRescanReceivedViewDto,
+)
 @Controller('d')
 export class DentistController {
   constructor(

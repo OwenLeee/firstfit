@@ -8,6 +8,7 @@ import {
   type DentistChoice,
   type DentistDecidedBy,
   type DentistRequestView,
+  type DentistRescanReceivedView,
   type DentistResolvedView,
   useDentistDecision,
   useDentistView,
@@ -42,6 +43,8 @@ export function DentistPage() {
         <p className="dentist-message">{query.data.message}</p>
       ) : query.data.view.state === 'resolved' ? (
         <Resolved view={query.data.view} />
+      ) : query.data.view.state === 'rescan_received' ? (
+        <RescanReceived view={query.data.view} />
       ) : (
         <Request token={token} view={query.data.view} />
       )}
@@ -62,6 +65,20 @@ function Resolved({ view }: { view: DentistResolvedView }) {
       <div className="dentist-card" role="status">
         <p>The new scan passed the lab's check, so there's nothing more to do.</p>
       </div>
+    </>
+  )
+}
+
+/** The rescan came in but did not pass: nothing of the old scan, nothing to answer. */
+function RescanReceived({ view }: { view: DentistRescanReceivedView }) {
+  return (
+    <>
+      <header>
+        <p className="muted dentist-lab">
+          {view.labName} · Case {view.caseRef}
+        </p>
+        <h1>Rescan received; the lab will be in touch</h1>
+      </header>
     </>
   )
 }

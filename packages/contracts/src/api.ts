@@ -707,6 +707,23 @@ export interface components {
             state: "resolved";
             decision: components["schemas"]["DentistDecisionDto"];
         };
+        DentistRescanReceivedViewDto: {
+            /** @description Short case reference (first 8 characters of the case id) */
+            caseRef: string;
+            /** @description FDI tooth number */
+            toothFdi: number;
+            doctorName: string;
+            /** @description Name of the lab asking */
+            labName: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "rescan_received";
+            decision: components["schemas"]["DentistDecisionDto"];
+        };
         DentistLinkErrorDto: {
             message: string;
         };
@@ -1170,7 +1187,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"];
+                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"] | components["schemas"]["DentistRescanReceivedViewDto"];
                 };
             };
             /** @description Unknown or replaced link */
@@ -1214,7 +1231,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"];
+                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"] | components["schemas"]["DentistRescanReceivedViewDto"];
                 };
             };
             /** @description The request body is malformed */
@@ -1239,7 +1256,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"];
+                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"] | components["schemas"]["DentistRescanReceivedViewDto"];
                 };
             };
             /** @description Expired link */

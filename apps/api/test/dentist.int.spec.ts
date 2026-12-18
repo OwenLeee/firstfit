@@ -521,15 +521,52 @@ describe('Dentist decision page (integration)', () => {
     expect((await view(token).expect(200)).body.state).toBe('resolved');
   });
 
-  it('a decided rescan link stays decided while the rescan is flagged', async () => {
+  /** A decided rescan link whose rescan was flagged: nothing of the old scan. */
+  function expectRescanReceived(body: Record<string, unknown>, id: string) {
+    expect(Object.keys(body).sort()).toEqual(RESOLVED_KEYS);
+    expect(body).toMatchObject({
+      caseRef: id.slice(0, 8),
+      state: 'rescan_received',
+      decision: { choice: 'RESCAN', label: 'Rescan now' },
+    });
+    for (const key of SCAN_KEYS) expect(body).not.toHaveProperty(key);
+  }
+
+  it('a decided rescan link says the rescan is with the lab while the new decision is not sent', async () => {
     const { id, token } = await sentCase();
     await decide(token, 'RESCAN').expect(200);
     await rescanWith(id, 0.5);
 
     expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
-    const res = await view(token).expect(200);
-    expect(res.body).toMatchObject({ state: 'decided', minClearanceMm: 0.6 });
-    expect(res.body.heatmapUrl).toEqual(expect.any(String));
+    expectRescanReceived((await view(token).expect(200)).body, id);
+    const post = await decide(token, 'PROCEED').expect(409);
+    expectRescanReceived(post.body, id);
+  });
+
+  it('the old link keeps saying so once the new decision is sent', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanWith(id, 0.5);
+    await expect(router.route(id)).resolves.toBe('auto');
+    expect(await prisma.decision.count({ where: { caseId: id } })).toBe(2);
+    const fresh = await relink(id);
+    expect(fresh).not.toBe(token);
+
+    expectRescanReceived((await view(token).expect(200)).body, id);
+    // The new decision has its own link and shows its own message.
+    expect((await view(fresh).expect(200)).body.state).toBe('awaiting');
+    const post = await decide(token, 'CALL_ME').expect(409);
+    expectRescanReceived(post.body, id);
+  });
+
+  it('an expired link is 410 when the rescan was flagged', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanWith(id, 0.5);
+    await expire(id);
+
+    await view(token).expect(410);
+    await decide(token, 'RESCAN').expect(410);
   });
 
   it('a decided rescan link stays decided before the rescan is in', async () => {
