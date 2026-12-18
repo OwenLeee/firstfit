@@ -7,7 +7,6 @@ import {
   useRedraft,
   type useSendDecision,
 } from '../api'
-import { formatStatus } from '../format'
 import { DiscardConfirm } from './DiscardConfirm'
 import { useReportDraftEdited } from './draft-edits'
 
@@ -19,15 +18,24 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
   second: '2-digit',
 })
 
-/** "call_me" -> "Call me". */
-const optionName = (key: DecisionOptionKey) => formatStatus(key)
+type OptionLabels = CaseDecision['optionLabels']
 
-const EMPTY_DRAFT: DecisionDraft = {
+const emptyDraft = (labels: OptionLabels): DecisionDraft => ({
   subject: '',
   body: '',
   cited_findings: [],
-  options: OPTION_KEYS.map((key) => ({ key, label: '', consequence: '' })),
-}
+  options: OPTION_KEYS.map((key) => ({
+    key,
+    label: labels[key],
+    consequence: '',
+  })),
+})
+
+/** Each option keeps the fixed label for its key; only the consequence is edited. */
+const withLabels = (d: DecisionDraft, labels: OptionLabels): DecisionDraft => ({
+  ...d,
+  options: d.options.map((o) => ({ ...o, label: labels[o.key] })),
+})
 
 /**
  * Editable draft. Remounted (keyed) when a new AI draft arrives. The send
@@ -47,25 +55,24 @@ export function ReviewEditor({
   redraftedAt?: Date | null
 }) {
   const ai = decision.aiDraft
-  const [initial] = useState<DecisionDraft>(ai?.draft ?? EMPTY_DRAFT)
+  const labels = decision.optionLabels
+  const [initial] = useState<DecisionDraft>(() =>
+    ai ? withLabels(ai.draft, labels) : emptyDraft(labels),
+  )
   const [draft, setDraft] = useState<DecisionDraft>(initial)
   const [confirming, setConfirming] = useState(false)
   const edited = JSON.stringify(draft) !== JSON.stringify(initial)
   useReportDraftEdited(edited)
   const redraft = useRedraft(caseId)
 
-  const complete =
-    draft.subject.trim() !== '' &&
-    draft.body.trim() !== '' &&
-    draft.options.every((o) => o.label.trim() !== '')
+  const complete = draft.subject.trim() !== '' && draft.body.trim() !== ''
 
-  const setOption = (
-    i: number,
-    patch: Partial<DecisionDraft['options'][number]>,
-  ) =>
+  const setConsequence = (i: number, consequence: string) =>
     setDraft({
       ...draft,
-      options: draft.options.map((o, j) => (j === i ? { ...o, ...patch } : o)),
+      options: draft.options.map((o, j) =>
+        j === i ? { ...o, consequence } : o,
+      ),
     })
 
   return (
@@ -115,19 +122,13 @@ export function ReviewEditor({
         <legend>Options for the dentist</legend>
         {draft.options.map((o, i) => (
           <div key={o.key} className="option-row">
-            <span className="option-name">{optionName(o.key)}</span>
-            <input
-              aria-label={`${optionName(o.key)} label`}
-              placeholder="Label"
-              value={o.label}
-              onChange={(e) => setOption(i, { label: e.target.value })}
-            />
+            <span className="option-name">{o.label}</span>
             <textarea
               rows={2}
-              aria-label={`${optionName(o.key)} consequence`}
+              aria-label={`${o.label} consequence`}
               placeholder="Consequence"
               value={o.consequence}
-              onChange={(e) => setOption(i, { consequence: e.target.value })}
+              onChange={(e) => setConsequence(i, e.target.value)}
             />
           </div>
         ))}

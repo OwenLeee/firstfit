@@ -35,6 +35,7 @@ const sent = {
   approvalMode: 'TECHNICIAN',
   policy: null,
   aiDraft: null,
+  optionLabels: { rescan: 'Rescan now', proceed: 'Proceed as is', call_me: 'Call me' },
   draftError: null,
   finalMessage: null,
   reviewedBy: 'Lab technician',

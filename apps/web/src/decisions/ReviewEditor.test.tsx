@@ -23,18 +23,26 @@ const draft: DecisionDraft = {
   ],
 }
 
+const optionLabels = {
+  rescan: 'Rescan now',
+  proceed: 'Proceed as is',
+  call_me: 'Call me',
+}
+
 const decision = {
   aiDraft: {
     source: 'llm',
     draft,
     guardrail: { passed: true, violations: [] },
   },
+  optionLabels,
 } as unknown as CaseDecision
 
-const send = { mutate: vi.fn(), isPending: false, error: null } as never
+const sendMutate = vi.fn()
+const send = { mutate: sendMutate, isPending: false, error: null } as never
 
-function setup() {
-  render(<ReviewEditor caseId="c1" decision={decision} send={send} />)
+function setup(d: CaseDecision = decision) {
+  render(<ReviewEditor caseId="c1" decision={d} send={send} />)
 }
 
 const edit = () =>
@@ -105,18 +113,58 @@ describe('ReviewEditor redraft', () => {
 })
 
 describe('ReviewEditor options', () => {
-  it('names each option for the technician instead of its key', () => {
+  it('shows each option by its fixed label, in order, instead of its key', () => {
     setup()
-    for (const name of ['Rescan', 'Proceed', 'Call me']) {
-      expect(screen.getByText(name, { selector: '.option-name' })).toBeTruthy()
-    }
+    const names = [...document.querySelectorAll('.option-name')].map(
+      (e) => e.textContent,
+    )
+    expect(names).toEqual(['Rescan now', 'Proceed as is', 'Call me'])
     expect(screen.queryByText('call_me')).toBeNull()
     expect(screen.queryByText('rescan', { selector: 'code' })).toBeNull()
   })
 
+  it('has no field for editing an option label', () => {
+    setup()
+    expect(screen.queryByLabelText(/label$/)).toBeNull()
+    expect(screen.queryByPlaceholderText('Label')).toBeNull()
+    expect(document.querySelectorAll('.option-row input')).toHaveLength(0)
+  })
+
+  it('sends each option with its fixed label and the edited consequence', () => {
+    sendMutate.mockClear()
+    setup()
+    fireEvent.change(screen.getByLabelText('Call me consequence'), {
+      target: { value: 'We call within the hour' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send to dentist' }))
+    expect(sendMutate.mock.calls[0]![0].options).toEqual([
+      { key: 'rescan', label: 'Rescan now', consequence: 'New scan' },
+      { key: 'proceed', label: 'Proceed as is', consequence: 'As is' },
+      { key: 'call_me', label: 'Call me', consequence: 'We call within the hour' },
+    ])
+  })
+
+  it('shows the fixed labels and can send when there is no AI draft', () => {
+    setup({ aiDraft: null, optionLabels } as unknown as CaseDecision)
+    const names = [...document.querySelectorAll('.option-name')].map(
+      (e) => e.textContent,
+    )
+    expect(names).toEqual(['Rescan now', 'Proceed as is', 'Call me'])
+    fireEvent.change(screen.getByLabelText('Subject'), {
+      target: { value: 'Tooth 36' },
+    })
+    fireEvent.change(screen.getByLabelText('Message'), {
+      target: { value: 'Please choose.' },
+    })
+    const sendButton = screen.getByRole('button', {
+      name: 'Send to dentist',
+    }) as HTMLButtonElement
+    expect(sendButton.disabled).toBe(false)
+  })
+
   it('edits a consequence in a textarea', () => {
     setup()
-    const field = screen.getByLabelText('Rescan consequence')
+    const field = screen.getByLabelText('Rescan now consequence')
     expect(field.tagName).toBe('TEXTAREA')
     fireEvent.change(field, { target: { value: 'A much longer consequence' } })
     expect((field as HTMLTextAreaElement).value).toBe(
