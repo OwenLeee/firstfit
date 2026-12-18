@@ -11,17 +11,22 @@ from pydantic import ValidationError
 
 from engine.ai import RX_MODEL, ai_mode, anthropic_client
 from engine.rx.schema import ExtractedUnit, MaterialField, RxLlmOutput, StrField
-from engine.rx.vocab import find_material_mentions
+from engine.rx.vocab import find_material_mentions, material_glossary
 
 RX_SYSTEM_PROMPT = (
     "You read a dental lab prescription written as free-text notes and extract its fields.\n"
     "- Extract every restoration unit mentioned in the notes.\n"
+    "- If the notes give a material, restoration type or shade without a tooth number, "
+    "still return one unit for it with fdi null. Return no units only when the notes say "
+    "nothing about the restoration.\n"
     "- For each unit give fdi (FDI tooth number), restoration_type, material and shade.\n"
     "- evidence_span must be copied character-for-character from the notes; it must be an "
     "exact substring.\n"
     "- Use null for a value when the notes do not say. Do not guess.\n"
     "- Use \"other\" for a material outside the allowed list.\n"
-    "- confidence is your probability, from 0 to 1, that the value is right."
+    "- confidence is your probability, from 0 to 1, that the value is right.\n"
+    "Material names, abbreviations and brand names map to the allowed materials as follows:\n"
+    + material_glossary()
 )
 
 

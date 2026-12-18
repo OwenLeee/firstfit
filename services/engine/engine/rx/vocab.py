@@ -13,6 +13,14 @@ MATERIAL_SYNONYMS: dict[Material, tuple[str, ...]] = {
         "zr",
         "fcz",
         "bruxzir",
+        "katana",
+        "lava plus",
+        "lava esthetic",
+        "cercon",
+        "prettau",
+        "zolid",
+        "zenostar",
+        "ips e.max zircad",
         "full contour zr",
         "full-contour zirconia",
         "氧化鋯",
@@ -24,10 +32,16 @@ MATERIAL_SYNONYMS: dict[Material, tuple[str, ...]] = {
         "ips e.max",
         "lithium disilicate",
         "lds",
+        "initial lisi",
     ),
-    "pfm": ("pfm", "porcelain fused to metal"),
-    "full_metal": ("fgc", "full gold", "full cast", "gold crown", "full metal"),
+    "pfm": ("pfm", "porcelain fused to metal", "porcelain-fused-to-metal", "metal ceramic"),
+    "full_metal": ("fgc", "fmc", "full gold", "full cast", "gold crown", "full metal"),
 }
+
+
+def material_glossary() -> str:
+    """One line per material listing the names, abbreviations and brands that mean it."""
+    return "\n".join(f"- {m}: {', '.join(terms)}" for m, terms in MATERIAL_SYNONYMS.items())
 
 
 def _is_cjk(term: str) -> bool:

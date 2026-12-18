@@ -52,6 +52,22 @@ def test_normalize_structured():
     assert normalize_material(None) is None
 
 
+def test_brand_names_map_to_material():
+    assert find_material_mentions("Katana crown on 36") == [("zirconia", "Katana")]
+    assert find_material_mentions("Lava Plus crown for 47") == [("zirconia", "Lava Plus")]
+    # The longer brand wins over the "e.max" it contains.
+    assert normalize_material("IPS e.max ZirCAD") == "zirconia"
+    # Lava Ultimate is a resin nano-ceramic, not zirconia.
+    assert find_material_mentions("Lava Ultimate onlay") == []
+
+
+def test_rx_prompt_lists_brand_glossary():
+    from engine.rx.extractors import RX_SYSTEM_PROMPT
+
+    assert "katana" in RX_SYSTEM_PROMPT
+    assert "without a tooth number" in RX_SYSTEM_PROMPT
+
+
 def test_cjk_and_word_boundary():
     assert find_material_mentions("請用氧化鋯") == [("zirconia", "氧化鋯")]
     assert find_material_mentions("zrx") == []

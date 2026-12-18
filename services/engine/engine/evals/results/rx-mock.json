@@ -2,11 +2,11 @@
   "mode": "mock",
   "model": "mock",
   "n": 30,
-  "material_accuracy": 0.7333,
+  "material_accuracy": 0.8,
   "fdi_accuracy": 0.9,
   "conflict_recall": 1.0,
   "wrong_high_confidence": 0,
-  "unresolved_rate": 0.5333,
+  "unresolved_rate": 0.4667,
   "mean_latency_ms": 0.0,
   "cases": [
     {
@@ -131,13 +131,11 @@
         "conflict": false
       },
       "resolved": {
-        "material": null,
+        "material": "zirconia",
         "fdi": 36
       },
-      "issues": [
-        "rx_missing:material"
-      ],
-      "ok": false
+      "issues": [],
+      "ok": true
     },
     {
       "id": "brand-lava-plus",
@@ -147,13 +145,11 @@
         "conflict": false
       },
       "resolved": {
-        "material": null,
+        "material": "zirconia",
         "fdi": 47
       },
-      "issues": [
-        "rx_missing:material"
-      ],
-      "ok": false
+      "issues": [],
+      "ok": true
     },
     {
       "id": "mixed-zh-zirconia",

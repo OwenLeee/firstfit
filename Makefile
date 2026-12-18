@@ -31,10 +31,10 @@ eval-rx:
 	cd services/engine && uv run python -m engine.evals.rx_eval --mode mock --out engine/evals/results/rx-mock.json --check
 
 eval-rx-live:
-	cd services/engine && AI_MODE=live uv run python -m engine.evals.rx_eval --mode live --out engine/evals/results/rx-live.json --check
+	cd services/engine && AI_MODE=live uv run --env-file ../../.env python -m engine.evals.rx_eval --mode live --out engine/evals/results/rx-live.json --check
 
 eval-messages:
 	cd services/engine && uv run python -m engine.evals.message_eval --mode mock --out engine/evals/results/messages-mock.json --check
 
 eval-messages-live:
-	cd services/engine && AI_MODE=live uv run python -m engine.evals.message_eval --mode live --out engine/evals/results/messages-live.json --check
+	cd services/engine && AI_MODE=live uv run --env-file ../../.env python -m engine.evals.message_eval --mode live --out engine/evals/results/messages-live.json --check
