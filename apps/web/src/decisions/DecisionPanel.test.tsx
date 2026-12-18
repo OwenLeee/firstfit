@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CaseDecision, CaseDetail } from '../api'
 
@@ -88,5 +88,90 @@ describe('DecisionPanel dentist link', () => {
       expect(writeText).toHaveBeenCalledWith('https://lab.test/d/new-token'),
     )
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()
+  })
+})
+
+const draft = {
+  subject: 'Margin check',
+  body: 'Please review the margin.',
+  cited_findings: [],
+  options: [
+    { key: 'rescan', label: 'Rescan', consequence: 'New scan' },
+    { key: 'proceed', label: 'Proceed', consequence: 'As is' },
+    { key: 'call_me', label: 'Call me', consequence: 'We talk' },
+  ],
+}
+
+const withStatus = (status: CaseDecision['status']) =>
+  ({
+    ...sent,
+    status,
+    aiDraft:
+      status === 'DRAFT_READY'
+        ? { source: 'template', draft, guardrail: { passed: true, violations: [] } }
+        : null,
+  }) as CaseDecision
+
+function renderIn(client: QueryClient, c: CaseDetail) {
+  return (
+    <QueryClientProvider client={client}>
+      <DecisionPanel c={c} />
+    </QueryClientProvider>
+  )
+}
+
+describe('DecisionPanel redraft time', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('shows when a redraft finished, even if the text is the same', () => {
+    vi.useFakeTimers()
+    const client = new QueryClient()
+    const at = (s: CaseDecision['status']) =>
+      renderIn(client, caseWith({ status: 'PENDING_REVIEW', decision: withStatus(s) }))
+    vi.setSystemTime(new Date('2026-03-04T09:00:00'))
+    const view = render(at('DRAFT_READY'))
+    expect(screen.queryByText(/Redrafted at/)).toBeNull()
+
+    view.rerender(at('DRAFTING'))
+    vi.setSystemTime(new Date('2026-03-04T09:15:42'))
+    view.rerender(at('DRAFT_READY'))
+    expect(screen.getByText('Redrafted at 09:15:42')).toBeTruthy()
+  })
+
+  it('does not call the first draft a redraft', () => {
+    const client = new QueryClient()
+    const at = (s: CaseDecision['status']) =>
+      renderIn(client, caseWith({ status: 'PENDING_REVIEW', decision: withStatus(s) }))
+    const view = render(at('DRAFTING'))
+    view.rerender(at('DRAFT_READY'))
+    expect(screen.queryByText(/Redrafted at/)).toBeNull()
+  })
+})
+
+describe('DecisionPanel rescan outcome', () => {
+  const decided = (choice: CaseDecision['choice']) =>
+    ({
+      ...sent,
+      status: 'DECIDED',
+      choice,
+      decidedBy: 'DENTIST',
+      decidedAt: '2026-03-04T09:00:00.000Z',
+    }) as CaseDecision
+
+  it('says the rescan resolved the case, with the latest clearance', () => {
+    renderPanel(
+      caseWith({ status: 'QC_PASSED', minClearanceMm: 0.8, decision: decided('RESCAN') }),
+    )
+    expect(screen.getByText('Resolved by rescan, 0.80 mm')).toBeTruthy()
+  })
+
+  it('does not say it before QC passes or after another choice', () => {
+    renderPanel(
+      caseWith({ status: 'ON_HOLD', decision: decided('RESCAN') }),
+    )
+    expect(screen.queryByText(/Resolved by rescan/)).toBeNull()
+    cleanup()
+    renderPanel(caseWith({ status: 'QC_PASSED', decision: decided('PROCEED') }))
+    expect(screen.queryByText(/Resolved by rescan/)).toBeNull()
   })
 })

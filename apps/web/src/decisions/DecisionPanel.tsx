@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   type CaseDecision,
   type CaseDetail,
   useDentistLink,
   useSendDecision,
 } from '../api'
-import { formatStatus } from '../format'
+import { formatMm, formatStatus } from '../format'
 import { GuaranteeBadge } from './GuaranteeBadge'
 import { ReviewEditor } from './ReviewEditor'
 
@@ -26,7 +26,16 @@ export function DecisionPanel({ c }: { c: CaseDetail }) {
       <h2>Decision {badge}</h2>
       {decision ? (
         // Keyed: a link from one decision is never shown for the next.
-        <DecisionBody key={decision.id} caseId={c.id} decision={decision} />
+        <DecisionBody
+          key={decision.id}
+          caseId={c.id}
+          decision={decision}
+          rescanClearanceMm={
+            c.status === 'QC_PASSED' && decision.choice === 'RESCAN'
+              ? c.minClearanceMm
+              : null
+          }
+        />
       ) : (
         <p className="muted">No decision request yet.</p>
       )}
@@ -37,11 +46,15 @@ export function DecisionPanel({ c }: { c: CaseDetail }) {
 function DecisionBody({
   caseId,
   decision,
+  rescanClearanceMm,
 }: {
   caseId: string
   decision: CaseDecision
+  /** Set when the rescan the dentist chose has since passed QC. */
+  rescanClearanceMm: number | null
 }) {
   const send = useSendDecision(caseId)
+  const redraftedAt = useRedraftedAt(decision.status)
   const link = useDentistLink(caseId)
 
   // The newest link this page was given: by the send, or by a reissue after it.
@@ -76,6 +89,7 @@ function DecisionBody({
         caseId={caseId}
         decision={decision}
         send={send}
+        redraftedAt={redraftedAt}
       />
     )
   }
@@ -117,6 +131,9 @@ function DecisionBody({
       ) : (
         <p className="muted">Waiting for the dentist.</p>
       )}
+      {rescanClearanceMm !== null && (
+        <p>Resolved by rescan, {formatMm(rescanClearanceMm)}</p>
+      )}
       {dentistLink}
     </>
   )
@@ -144,4 +161,23 @@ function LinkActions({ url }: { url: string }) {
       </a>
     </p>
   )
+}
+
+/**
+ * When the last redraft finished: the editor remounts or stays as is when the
+ * new text matches the old, so the panel notes the time the draft came back.
+ */
+function useRedraftedAt(status: CaseDecision['status']): Date | null {
+  const [at, setAt] = useState<Date | null>(null)
+  const seen = useRef({ ready: status === 'DRAFT_READY', redrafting: false })
+  useEffect(() => {
+    const s = seen.current
+    if (status === 'DRAFTING' && s.ready) s.redrafting = true
+    if (status === 'DRAFT_READY') {
+      if (s.redrafting) setAt(new Date())
+      s.redrafting = false
+      s.ready = true
+    }
+  }, [status])
+  return at
 }
