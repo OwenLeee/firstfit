@@ -1,5 +1,3 @@
-import { Injectable } from '@nestjs/common';
-
 export type RouteResult = 'auto' | 'review' | 'skipped';
 
 /**
@@ -12,11 +10,3 @@ export interface DecisionRouter {
 
 /** Injection token for the DecisionRouter. */
 export const DECISION_ROUTER = Symbol('DecisionRouter');
-
-/** Leaves flagged cases where they are (tests that stop at QC_FLAGGED). */
-@Injectable()
-export class NoopDecisionRouter implements DecisionRouter {
-  route(): Promise<RouteResult> {
-    return Promise.resolve('skipped');
-  }
-}

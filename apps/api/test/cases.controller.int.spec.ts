@@ -26,9 +26,12 @@ import { QcWorker } from '../src/qc/qc.worker.js';
 import { Sweeper } from '../src/qc/sweeper.js';
 import {
   DECISION_ROUTER,
-  NoopDecisionRouter,
+  type DecisionRouter,
 } from '../src/qc/decision-router.js';
 import { DraftWorker } from '../src/decisions/draft.worker.js';
+
+/** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
+const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
 
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 
@@ -72,7 +75,7 @@ describe('CasesController (integration)', () => {
       .overrideProvider(Sweeper)
       .useValue({})
       .overrideProvider(DECISION_ROUTER)
-      .useValue(new NoopDecisionRouter())
+      .useValue(noRouter)
       .overrideProvider(DraftWorker)
       .useValue({})
       .compile();

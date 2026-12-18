@@ -16,7 +16,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { components } from '@firstfit/contracts/engine';
 import { ConflictException } from '@nestjs/common';
 import type { EngineClient } from '../src/qc/engine.client.js';
-import { NoopDecisionRouter } from '../src/qc/decision-router.js';
+import type { DecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
@@ -29,6 +29,9 @@ import {
 import { DecisionRouterService } from '../src/decisions/decision-router.service.js';
 import { QUEUES } from '../src/jobs/queues.js';
 import { DecisionStatus } from '../src/generated/prisma/enums.js';
+
+/** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
+const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
 
 describe('Sweeper (integration)', () => {
   let prisma: PrismaService;
@@ -69,7 +72,7 @@ describe('Sweeper (integration)', () => {
     worker = new QcWorker(
       prisma,
       engine,
-      new QcDecider(transitions, new NoopDecisionRouter()),
+      new QcDecider(transitions, noRouter),
       boss,
       transitions,
     );

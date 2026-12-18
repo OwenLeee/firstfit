@@ -44,11 +44,12 @@ cd services/engine && uv sync
 make up           # Postgres and MinIO
 make dev-engine   # terminal 1: engine on :8000
 make dev-api      # terminal 2: API on 127.0.0.1:3000
+# A database created before the latest migration needs `make reset` once: the migration adds required columns.
 make seed         # needs engine and API running; resets case data, then starts 2 cases
 make dev-web      # terminal 3, then open http://localhost:5173/lab/cases
 ```
 
-`make seed` clears all case data in the database named by `DATABASE_URL`, then starts the `fcz-auto` and `rx-conflict` scenarios through the API at `API_URL`. Running it again leaves exactly two cases. It uses the scans in `data/cases/b2b-flagged` and `data/cases/b2b-passed` when present, otherwise procedural scans.
+`make seed` clears all case data in the database named by `DATABASE_URL`, then starts the `fcz-auto` and `rx-conflict` scenarios through the API at `API_URL`. Running it again leaves exactly two cases. It refuses a database that is not on `localhost` or `127.0.0.1` unless `FORCE_SEED=1` is set, and stops without changing anything when the API is not running. It uses the scans in `data/cases/b2b-flagged` and `data/cases/b2b-passed` when present, otherwise procedural scans.
 
 ## AI mode
 
@@ -83,7 +84,7 @@ Mock results are in `services/engine/engine/evals/results/`. The mock extractor 
 
 ## Limits
 
-- Clearance thresholds per material are reference values, not clinical guidance.
+- Clearance thresholds per material are reference values, not clinical advice.
 - The bite is assumed to be aligned: the two arches are used in the pose they were scanned in.
 - The tooth numbering assumes the scan frame is RAS (see `data/README.md`).
 - Live updates use an in-process event stream, so they work with a single API process only.

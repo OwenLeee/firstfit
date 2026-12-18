@@ -18,11 +18,14 @@ import {
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { EngineClient } from '../src/qc/engine.client.js';
-import { NoopDecisionRouter } from '../src/qc/decision-router.js';
+import type { DecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
 import { StorageService } from '../src/storage/storage.service.js';
+
+/** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
+const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
 
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 
@@ -70,7 +73,7 @@ describe('QcWorker (integration)', () => {
     // Jobs are captured, not run: each test calls handle() itself.
     const boss = { send } as unknown as BossService;
     queue = new QcQueue(prisma, transitions, boss);
-    decider = new QcDecider(transitions, new NoopDecisionRouter());
+    decider = new QcDecider(transitions, noRouter);
     worker = new QcWorker(
       prisma,
       { clearance } as unknown as EngineClient,

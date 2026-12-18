@@ -16,8 +16,11 @@ import {
   seedReferenceData,
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { NoopDecisionRouter } from '../src/qc/decision-router.js';
+import type { DecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
+
+/** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
+const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
 
 const ROI = {
   center: [1.5, -2.25, 10] as [number, number, number],
@@ -304,7 +307,7 @@ describe('CaseTransitionsService (integration)', () => {
         engineElapsedMs: 5,
       },
     });
-    const decider = new QcDecider(service, new NoopDecisionRouter());
+    const decider = new QcDecider(service, noRouter);
 
     const started = Date.now();
     await expect(decider.decide(c.id)).resolves.toBe('flagged');

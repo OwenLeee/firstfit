@@ -9,6 +9,10 @@
  *
  * Environment: DATABASE_URL and the S3_* settings (read from the root .env
  * unless already set) and API_URL (default http://127.0.0.1:3000).
+ *
+ * Because it wipes case data, it refuses a database that is not on localhost
+ * or 127.0.0.1 unless FORCE_SEED=1 is set, and it checks that the API answers
+ * before touching anything.
  */
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -71,11 +75,50 @@ async function startScenario(apiUrl: string, scenario: string): Promise<void> {
   console.log(`started scenario ${scenario}`);
 }
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+/** Stops unless DATABASE_URL points at this machine or FORCE_SEED=1 is set. */
+function requireLocalDatabase(): void {
+  if (process.env.FORCE_SEED === '1') return;
+  const raw = process.env.DATABASE_URL;
+  let host: string | null = null;
+  try {
+    host = raw ? new URL(raw).hostname : null;
+  } catch {
+    host = null;
+  }
+  if (host === null || !LOCAL_HOSTS.has(host)) {
+    throw new Error(
+      `Refusing to seed: DATABASE_URL host is ${host ?? 'missing or unreadable'}, not localhost or 127.0.0.1. ` +
+        'Seeding deletes all case data. Set FORCE_SEED=1 to seed this database anyway.',
+    );
+  }
+}
+
+/** Stops before any data is touched when the API does not answer. */
+async function requireApi(apiUrl: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${apiUrl}/intake/scenarios`);
+  } catch {
+    throw new Error(
+      `The API is not reachable at ${apiUrl}. Start it with \`make dev-api\` and run \`make seed\` again. No data was changed.`,
+    );
+  }
+  if (!res.ok) {
+    throw new Error(
+      `GET ${apiUrl}/intake/scenarios failed: ${res.status}. No data was changed.`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const apiUrl = (process.env.API_URL ?? 'http://127.0.0.1:3000').replace(
     /\/+$/,
     '',
   );
+  requireLocalDatabase();
+  await requireApi(apiUrl);
   const prisma = new PrismaService();
   try {
     await prisma.$connect();
