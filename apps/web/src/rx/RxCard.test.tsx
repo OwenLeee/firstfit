@@ -207,6 +207,62 @@ describe('RxCard notes', () => {
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
+  it('closes a hover-opened tooltip on Escape anywhere', () => {
+    renderDom(notesCase())
+    fireEvent.mouseEnter(markFor('FCZ'))
+    expect(screen.getByRole('tooltip')).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it.each(['Enter', ' '])('toggles the tooltip with %j on a focused mention', (key) => {
+    renderDom(notesCase())
+    const fcz = markFor('FCZ')
+    fireEvent.focus(fcz)
+    fireEvent.keyDown(fcz, { key })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    fireEvent.keyDown(fcz, { key })
+    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+  })
+
+  it('keeps a hover-opened tooltip open when the mouse clicks it', () => {
+    renderDom(notesCase())
+    const fcz = markFor('FCZ')
+    fireEvent.mouseEnter(fcz)
+    fireEvent.pointerDown(fcz, { pointerType: 'mouse' })
+    fireEvent.focus(fcz)
+    fireEvent.click(fcz)
+    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+  })
+
+  it('does not carry an open tooltip to another mention when the notes change', () => {
+    const { rerender } = renderDom(notesCase())
+    fireEvent.mouseEnter(markFor('FCZ'))
+    const c = notesCase()
+    c.rx = {
+      ...c.rx!,
+      notes: 'e.max not FCZ',
+      materialMentions: [
+        mention(
+          'lithium_disilicate',
+          'lithium disilicate (e.max)',
+          'lithium disilicate (e.max)',
+          'e.max',
+          0,
+        ),
+        mention('zirconia', 'zirconia', 'full-contour zirconia', 'FCZ', 10),
+      ],
+    }
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <RxCard c={c} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByRole('tooltip')?.textContent).not.toBe(
+      'lithium disilicate (e.max)',
+    )
+  })
+
   it('highlights the evidence span with no tooltip when no material is named', () => {
     const c = caseWith('PENDING_REVIEW', 'NOT_APPLICABLE')
     c.rx = {

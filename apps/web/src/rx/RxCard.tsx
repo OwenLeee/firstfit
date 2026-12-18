@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   type CaseDetail,
   type Material,
@@ -8,7 +8,7 @@ import {
 import { DiscardConfirm } from '../decisions/DiscardConfirm'
 import { useDraftEdited } from '../decisions/draft-edits'
 import { isRxConfirmed } from '../format'
-import { highlightSpans } from './highlight'
+import { highlightSpans, type Segment } from './highlight'
 
 /** The parts of a case the Rx card reads. */
 export type RxCase = Pick<
@@ -166,14 +166,15 @@ export function RxCard({ c }: { c: RxCase }) {
       )}
       <p className="rx-notes">
         {rx.notes
-          ? highlightSpans(rx.notes, spans, rx.materialMentions).map((seg, i) =>
-              seg.tooltip ? (
-                <MentionMark key={i} text={seg.text} tooltip={seg.tooltip} />
-              ) : seg.highlighted ? (
-                <mark key={i}>{seg.text}</mark>
-              ) : (
-                <span key={i}>{seg.text}</span>
-              ),
+          ? withOffsets(highlightSpans(rx.notes, spans, rx.materialMentions)).map(
+              ({ seg, key }) =>
+                seg.tooltip ? (
+                  <MentionMark key={key} text={seg.text} tooltip={seg.tooltip} />
+                ) : seg.highlighted ? (
+                  <mark key={key}>{seg.text}</mark>
+                ) : (
+                  <span key={key}>{seg.text}</span>
+                ),
             )
           : <span className="muted">No notes.</span>}
       </p>
@@ -198,16 +199,39 @@ export function RxCard({ c }: { c: RxCase }) {
 }
 
 /**
+ * Each segment with a key from its offset in the notes and its text, so a
+ * mention's state stays with that mention when the notes change.
+ */
+function withOffsets(segments: Segment[]): { seg: Segment; key: string }[] {
+  let pos = 0
+  return segments.map((seg) => {
+    const key = `${pos}:${seg.text}`
+    pos += seg.text.length
+    return { seg, key }
+  })
+}
+
+/**
  * A highlighted term that names a material. Its tooltip shows on hover,
- * keyboard focus and tap or click (a second tap hides it); Escape or
- * leaving it hides it.
+ * keyboard focus and tap or click; a second tap, Enter or Space hides it
+ * again, and Escape (from anywhere) or leaving it hides it.
  */
 function MentionMark({ text, tooltip }: { text: string; tooltip: string }) {
   const id = useId()
   const [open, setOpen] = useState(false)
-  // Whether it was open when the pointer went down, before the hover or focus
-  // that the same tap or click brings opened it.
-  const openAtPointerDown = useRef<boolean | null>(null)
+  // How the pointer went down, and whether the tooltip was open then: before
+  // the hover or focus that the same tap brings opened it.
+  const pointer = useRef<{ type: string; wasOpen: boolean } | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open])
+
   return (
     <span className="rx-mention">
       <mark
@@ -217,16 +241,21 @@ function MentionMark({ text, tooltip }: { text: string; tooltip: string }) {
         onMouseLeave={() => setOpen(false)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        onPointerDown={() => {
-          openAtPointerDown.current = open
+        onPointerDown={(e) => {
+          pointer.current = { type: e.pointerType, wasOpen: open }
         }}
         onClick={() => {
-          const wasOpen = openAtPointerDown.current ?? open
-          openAtPointerDown.current = null
-          setOpen(!wasOpen)
+          const down = pointer.current
+          pointer.current = null
+          // A mouse click lands on a tooltip its hover already shows.
+          if (down?.type === 'mouse') setOpen(true)
+          else setOpen(!(down?.wasOpen ?? open))
         }}
         onKeyDown={(e: KeyboardEvent) => {
-          if (e.key === 'Escape') setOpen(false)
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setOpen((o) => !o)
+          }
         }}
       >
         {text}
