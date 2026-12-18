@@ -626,6 +626,126 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     });
   });
 
+  describe('an Rx the engine could not read is extracted again', () => {
+    /** The last attempt of the Rx job fails: the stand-in is stored. */
+    async function storeStandIn(id: string) {
+      h.rxExtract.mockRejectedValueOnce(new Error('engine unreachable'));
+      await expect(
+        h.rxWorker.processJob({
+          data: { caseId: id },
+          retryCount: 2,
+          retryLimit: 2,
+        }),
+      ).rejects.toThrow('engine unreachable');
+      expect((await load(id)).rxExtraction?.status).toBe(
+        RxExtractionStatus.FAILED,
+      );
+    }
+
+    /** A flagged case on the stand-in, put on hold for a rescan. */
+    async function flaggedOnStandIn() {
+      const first = await startedCase(prisma, h);
+      await storeStandIn(first.id);
+      h.clearance.mockResolvedValue(clearanceResponse(0.6));
+      await h.qcWorker.handle(first.id, first.qcRunId);
+      expect((await load(first.id)).status).toBe(CaseStatus.QC_FLAGGED);
+      await putOnHold(h, first.id);
+      h.send.mockClear();
+      return first;
+    }
+
+    it('a rescan sends the Rx job, waits for it and decides once', async () => {
+      const first = await flaggedOnStandIn();
+
+      const second = await h.queue.start(first.id);
+
+      expect(rxJobsSent()).toEqual([[QUEUES.rxExtract, { caseId: first.id }]]);
+      // The run waits for the new extraction instead of reusing the stand-in.
+      h.clearance.mockResolvedValue(clearanceResponse(1.2));
+      await expect(h.qcWorker.handle(first.id, second.qcRunId)).resolves.toBe(
+        'recorded',
+      );
+      expect((await load(first.id)).status).toBe(CaseStatus.QC_RUNNING);
+
+      h.rxExtract.mockResolvedValue(storylineRx());
+      await Promise.all([
+        h.rxWorker.handle(first.id),
+        h.qcWorker.handle(first.id, second.qcRunId),
+      ]);
+
+      const c = await load(first.id);
+      expect(c.rxExtraction?.status).toBe(RxExtractionStatus.DONE);
+      expect(c.status).toBe(CaseStatus.QC_PASSED);
+      expect(c.guaranteeStatus).toBe(GuaranteeStatus.ELIGIBLE);
+      expect(await resultEvents(prisma, first.id)).toHaveLength(2);
+      expect(verifyChain(c.events).valid).toBe(true);
+    });
+
+    it('a rescan whose extraction fails again keeps the stand-in', async () => {
+      const first = await flaggedOnStandIn();
+      const second = await h.queue.start(first.id);
+      h.clearance.mockResolvedValue(clearanceResponse(1.2));
+      await h.qcWorker.handle(first.id, second.qcRunId);
+
+      await storeStandIn(first.id);
+
+      const c = await load(first.id);
+      expect(c.status).toBe(CaseStatus.RX_REVIEW);
+      expect(c.rxExtraction?.response).toMatchObject({
+        error: 'extraction service unavailable',
+      });
+      expect(await resultEvents(prisma, first.id)).toHaveLength(2);
+    });
+
+    it('a rescan keeps a stand-in a technician confirmed', async () => {
+      const first = await flaggedOnStandIn();
+      await prisma.rxExtraction.update({
+        where: { caseId: first.id },
+        data: { confirmedBy: 'tech', confirmedAt: new Date() },
+      });
+      await prisma.case.update({
+        where: { id: first.id },
+        data: {
+          material: Material.ZIRCONIA,
+          materialSource: FieldSource.TECHNICIAN,
+        },
+      });
+
+      await h.queue.start(first.id);
+
+      expect(rxJobsSent()).toHaveLength(0);
+      expect((await load(first.id)).rxExtraction).toMatchObject({
+        status: RxExtractionStatus.FAILED,
+        confirmedBy: 'tech',
+      });
+    });
+
+    it('resend sends the Rx job again and the new extraction decides', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h);
+      await storeStandIn(id);
+      await prisma.case.update({
+        where: { id },
+        data: { qcError: 'engine /v1/clearance failed: HTTP 503' },
+      });
+      h.send.mockClear();
+
+      await h.queue.resend(id);
+
+      expect(rxJobsSent()).toEqual([[QUEUES.rxExtract, { caseId: id }]]);
+      h.rxExtract.mockResolvedValue(storylineRx());
+      h.clearance.mockResolvedValue(clearanceResponse(0.6));
+      await Promise.all([
+        h.rxWorker.handle(id),
+        h.qcWorker.handle(id, qcRunId),
+      ]);
+      const c = await load(id);
+      expect(c.rxExtraction?.status).toBe(RxExtractionStatus.DONE);
+      expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+      expect(c.thresholdMm).toBe(1.0);
+      expect(await resultEvents(prisma, id)).toHaveLength(1);
+    });
+  });
+
   it('a technician material leaves out material issues on later runs', async () => {
     const first = await conflictCase();
     h.rxExtract.mockResolvedValue(conflictRx());

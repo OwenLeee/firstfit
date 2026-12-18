@@ -13,17 +13,31 @@ import {
   type RxJobData,
 } from '../jobs/queues.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
+import { isReplaceableStandIn } from '../rx/stand-in.js';
 
 /**
- * Whether QC still needs an Rx extraction: none is stored yet and no
- * technician has set the material. A rescan reuses the stored extraction.
+ * Whether this QC run needs an Rx extraction job, called under the case lock.
+ * Not when a technician set the material. A stored extraction is reused, except
+ * the stand-in left when the engine could not be reached: that one is deleted,
+ * so the run waits for the new extraction instead of deciding on it. If the
+ * engine fails again, the Rx job stores the stand-in again. A stand-in a
+ * technician confirmed is kept (see isReplaceableStandIn).
  */
-async function needsRx(db: TxClient, caseId: string): Promise<boolean> {
-  const c = await db.case.findUniqueOrThrow({
+async function prepareRx(tx: TxClient, caseId: string): Promise<boolean> {
+  const c = await tx.case.findUniqueOrThrow({
     where: { id: caseId },
-    select: { materialSource: true, rxExtraction: { select: { id: true } } },
+    select: {
+      materialSource: true,
+      rxExtraction: {
+        select: { id: true, status: true, response: true, confirmedBy: true },
+      },
+    },
   });
-  return c.rxExtraction === null && c.materialSource !== FieldSource.TECHNICIAN;
+  if (c.materialSource === FieldSource.TECHNICIAN) return false;
+  if (c.rxExtraction === null) return true;
+  if (!isReplaceableStandIn(c.rxExtraction)) return false;
+  await tx.rxExtraction.delete({ where: { id: c.rxExtraction.id } });
+  return true;
 }
 
 /** Starts QC runs and enqueues their clearance and Rx extraction jobs. */
@@ -38,7 +52,7 @@ export class QcQueue {
   /**
    * RECEIVED | ON_HOLD -> QC_RUNNING with a new QC run on the newest prep and
    * opposing arches, then enqueues its clearance job (and the Rx extraction
-   * job, when one is needed) once the transition has committed.
+   * job, when one is needed; see prepareRx) once the transition has committed.
    */
   async start(caseId: string): Promise<{ qcRunId: string }> {
     let qcRunId = '';
@@ -74,7 +88,7 @@ export class QcQueue {
           },
         });
         qcRunId = run.id;
-        rx = await needsRx(tx, caseId);
+        rx = await prepareRx(tx, caseId);
         await tx.case.update({
           where: { id: caseId },
           data: { qcError: null },
@@ -89,36 +103,40 @@ export class QcQueue {
   /**
    * Re-sends the latest run's job for a QC_RUNNING case whose job failed for
    * good or was swept as stuck (qcError set), and the Rx extraction job when
-   * the case still has none, in case that job was the one lost. No transition.
+   * the case has none (that job may be the one lost) or only the stand-in (see
+   * prepareRx). No transition; the case lock keeps a decision that is
+   * finishing from reading an extraction this deletes.
    */
   async resend(caseId: string): Promise<void> {
-    const run = await this.prisma.qcRun.findFirst({
-      where: { caseId },
-      orderBy: { attempt: 'desc' },
-      select: { id: true },
+    const { run, rx } = await this.prisma.$transaction(async (tx) => {
+      await this.transitions.lockCase(tx, caseId);
+      const run = await tx.qcRun.findFirst({
+        where: { caseId },
+        orderBy: { attempt: 'desc' },
+        select: { id: true },
+      });
+      const count = run
+        ? (
+            await tx.case.updateMany({
+              where: {
+                id: caseId,
+                status: CaseStatus.QC_RUNNING,
+                qcError: { not: null },
+              },
+              data: { qcError: null },
+            })
+          ).count
+        : 0;
+      if (!run || count === 0) {
+        throw new ConflictException(
+          `Case ${caseId} is not QC_RUNNING with a recorded QC error`,
+        );
+      }
+      return { run, rx: await prepareRx(tx, caseId) };
     });
-    const count = run
-      ? (
-          await this.prisma.case.updateMany({
-            where: {
-              id: caseId,
-              status: CaseStatus.QC_RUNNING,
-              qcError: { not: null },
-            },
-            data: { qcError: null },
-          })
-        ).count
-      : 0;
-    if (!run || count === 0) {
-      throw new ConflictException(
-        `Case ${caseId} is not QC_RUNNING with a recorded QC error`,
-      );
-    }
     await this.transitions.publishCurrentStatus(caseId);
     await this.send(QUEUES.qcClearance, { caseId, qcRunId: run.id });
-    if (await needsRx(this.prisma, caseId)) {
-      await this.send(QUEUES.rxExtract, { caseId });
-    }
+    if (rx) await this.send(QUEUES.rxExtract, { caseId });
   }
 
   private async send(
