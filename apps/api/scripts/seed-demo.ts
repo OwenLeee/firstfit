@@ -1,104 +1,99 @@
 /**
- * Seeds demo cases and starts QC on each one.
+ * Resets case data, seeds reference data, uploads the two scenario scan sets
+ * and starts both demo scenarios through the running API.
  *
- * Reads services/engine/fixtures_out/{flagged,passed} (written by `make seed`)
- * plus any data/cases/<name>/ directory with the same layout:
- * prep.stl, opposing.stl and case.json ({ roi, toothFdi }).
+ * Scenario scans come from data/cases/b2b-flagged and b2b-passed when present,
+ * otherwise from services/engine/fixtures_out/{flagged,passed} (written by
+ * `make seed`). Each directory holds prep.stl, opposing.stl and case.json.
+ * Running this twice leaves exactly two cases.
  *
- * Run with tsx, which does not emit decorator metadata, so the services are
- * wired by hand instead of through Nest's injector.
+ * Environment: DATABASE_URL and the S3_* settings (read from the root .env
+ * unless already set) and API_URL (default http://127.0.0.1:3000).
  */
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
-import {
-  CaseTransitionsService,
-  type Roi,
-} from '../src/cases/case-transitions.service.js';
-import { CaseFileKind } from '../src/generated/prisma/enums.js';
+import { readFile } from 'node:fs/promises';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
-  REFERENCE_IDS,
+  resetCaseData,
   seedReferenceData,
 } from '../src/reference/reference-data.js';
-import { BossService } from '../src/jobs/boss.service.js';
-import { QcQueue } from '../src/qc/qc.queue.js';
 import { StorageService } from '../src/storage/storage.service.js';
 
 const repoRoot = new URL('../../../', import.meta.url);
 const rootEnv = new URL('.env', repoRoot);
+// loadEnvFile keeps variables that are already set, so exported overrides win.
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
-const ARCHES = [
-  { kind: CaseFileKind.PREP_ARCH, file: 'prep.stl' },
-  { kind: CaseFileKind.OPPOSING_ARCH, file: 'opposing.stl' },
+const FILES = [
+  { name: 'prep.stl', type: 'model/stl' },
+  { name: 'opposing.stl', type: 'model/stl' },
+  { name: 'case.json', type: 'application/json' },
 ] as const;
 
-interface CaseMeta {
-  roi: Roi;
-  toothFdi: number;
+const SCAN_SETS = [
+  { prefix: 'scenarios/flagged/', real: 'b2b-flagged', fixture: 'flagged' },
+  { prefix: 'scenarios/passed/', real: 'b2b-passed', fixture: 'passed' },
+] as const;
+
+const SCENARIOS = ['fcz-auto', 'rx-conflict'] as const;
+
+function sourceDir(real: string, fixture: string): URL {
+  const realDir = new URL(`data/cases/${real}/`, repoRoot);
+  if (existsSync(realDir)) return realDir;
+  const fixtureDir = new URL(
+    `services/engine/fixtures_out/${fixture}/`,
+    repoRoot,
+  );
+  if (existsSync(fixtureDir)) return fixtureDir;
+  throw new Error(
+    `No scan files for "${fixture}": expected ${realDir.pathname} or ${fixtureDir.pathname}. Run \`make seed\`.`,
+  );
 }
 
-async function caseDirs(): Promise<URL[]> {
-  const fixtures = new URL('services/engine/fixtures_out/', repoRoot);
-  const dirs = ['flagged/', 'passed/'].map((d) => new URL(d, fixtures));
-  for (const dir of dirs) {
-    if (!existsSync(dir)) {
-      throw new Error(`${dir.pathname} is missing; run \`make seed\`.`);
-    }
+async function startScenario(apiUrl: string, scenario: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${apiUrl}/intake/simulate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scenario }),
+    });
+  } catch {
+    throw new Error(
+      `The API is not reachable at ${apiUrl}. Start it with \`make dev-api\` and run \`make seed\` again.`,
+    );
   }
-  const dataCases = new URL('data/cases/', repoRoot);
-  if (existsSync(dataCases)) {
-    for (const entry of await readdir(dataCases, { withFileTypes: true })) {
-      if (entry.isDirectory()) dirs.push(new URL(`${entry.name}/`, dataCases));
-    }
+  if (!res.ok) {
+    throw new Error(
+      `POST ${apiUrl}/intake/simulate (${scenario}) failed: ${res.status} ${await res.text()}`,
+    );
   }
-  return dirs;
+  console.log(`started scenario ${scenario}`);
 }
 
 async function main(): Promise<void> {
+  const apiUrl = (process.env.API_URL ?? 'http://127.0.0.1:3000').replace(
+    /\/+$/,
+    '',
+  );
   const prisma = new PrismaService();
-  const transitions = new CaseTransitionsService(prisma);
-  const storage = new StorageService();
-  const boss = new BossService();
-  await boss.onModuleInit();
-  const queue = new QcQueue(prisma, transitions, boss);
   try {
+    await prisma.$connect();
+    await resetCaseData(prisma);
     await seedReferenceData(prisma);
-    for (const dir of await caseDirs()) {
-      const meta = JSON.parse(
-        await readFile(new URL('case.json', dir), 'utf8'),
-      ) as CaseMeta;
-      const c = await transitions.createCase({
-        labId: REFERENCE_IDS.lab,
-        doctorId: REFERENCE_IDS.doctorLee,
-        rxStructured: {},
-        rxNotes: '',
-        scanSubmittedAt: new Date(),
-        toothFdi: meta.toothFdi,
-        roi: meta.roi,
-        actor: 'seed',
-      });
-      for (const { kind, file } of ARCHES) {
-        const body = await readFile(new URL(file, dir));
-        const storageKey = `cases/${c.id}/${file}`;
-        await storage.putObject(storageKey, body, 'model/stl');
-        await prisma.caseFile.create({
-          data: {
-            caseId: c.id,
-            kind,
-            storageKey,
-            sha256: createHash('sha256').update(body).digest('hex'),
-          },
-        });
+    const storage = new StorageService();
+    for (const set of SCAN_SETS) {
+      const dir = sourceDir(set.real, set.fixture);
+      for (const file of FILES) {
+        const body = await readFile(new URL(file.name, dir));
+        await storage.putObject(set.prefix + file.name, body, file.type);
       }
-      await queue.start(c.id);
-      console.log(`seeded ${dir.pathname} as case ${c.id} (QC started)`);
+      console.log(`uploaded ${set.prefix} from ${dir.pathname}`);
     }
   } finally {
-    await boss.onModuleDestroy();
     await prisma.$disconnect();
   }
+  for (const scenario of SCENARIOS) await startScenario(apiUrl, scenario);
 }
 
 await main();

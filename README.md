@@ -4,11 +4,19 @@ FirstFit checks a crown preparation for occlusal clearance while the patient is 
 
 A crown needs enough room between the prepared tooth and the opposing tooth. Zirconia, for example, needs about 1 mm. When the clearance is too small, the problem usually surfaces days later at the dental lab, and the fix is a rescan, a remake or a crown that is too thin. FirstFit measures the clearance from the intra-oral scan as soon as the scan arrives. It shows the result as a 3D heatmap with a pin at the tightest point, so the clinic can decide on a rescan before the patient leaves.
 
-How it works:
+## What it does end to end
 
-- A Python engine (FastAPI, libigl) computes the signed distance from every vertex of the prepared tooth to the opposing arch. It writes the result as a GLB mesh with a per-vertex `_clearance` attribute.
-- A NestJS API stores cases and runs QC as a background job (pg-boss). Each status change is recorded in a hash-chained event log, so the case history can be verified.
-- A React app (Vite, React Three Fiber) lists cases and renders the heatmap. The threshold can be adjusted live.
+1. A clinic submits an intra-oral scan and a prescription (Rx) through the portal simulator.
+2. The engine extracts the material and tooth from the Rx text and measures the clearance from the scan.
+3. The result is checked against the clearance threshold for that material. Cases that match an enabled auto-send policy go out automatically. Cases with an unclear or conflicting Rx wait in the lab's review queue with a drafted message.
+4. The dentist gets a link to a phone-sized page that shows the measurement and lists the options, such as rescanning now, with what each one means. The lab detail page updates live when the dentist answers.
+5. A rescan is checked the same way. A passing rescan carries the "FirstFit Guaranteed" badge, and the case history is a hash-chained event log that can be verified.
+
+How it is built:
+
+- A Python engine (FastAPI, libigl) computes the signed distance from every vertex of the prepared tooth to the opposing arch. It writes the result as a GLB mesh with a per-vertex `_clearance` attribute. It also extracts the Rx fields and drafts the dentist message.
+- A NestJS API stores cases and runs QC as a background job (pg-boss). Each status change is recorded in a hash-chained event log, and live updates reach the lab UI over server-sent events.
+- A React app (Vite, React Three Fiber) has the portal simulator, the lab case list and detail with the heatmap, the review queue and the dentist page.
 
 ## Layout
 
@@ -36,9 +44,51 @@ cd services/engine && uv sync
 make up           # Postgres and MinIO
 make dev-engine   # terminal 1: engine on :8000
 make dev-api      # terminal 2: API on 127.0.0.1:3000
-make seed         # needs engine and API running; adds 2 cases per run
+make seed         # needs engine and API running; resets case data, then starts 2 cases
 make dev-web      # terminal 3, then open http://localhost:5173/lab/cases
 ```
+
+`make seed` clears all case data in the database named by `DATABASE_URL`, then starts the `fcz-auto` and `rx-conflict` scenarios through the API at `API_URL`. Running it again leaves exactly two cases. It uses the scans in `data/cases/b2b-flagged` and `data/cases/b2b-passed` when present, otherwise procedural scans.
+
+## AI mode
+
+`AI_MODE=mock` (the default in `.env.example`) uses deterministic stand-ins for Rx extraction and message drafting, so everything runs offline. To run against the model, set `AI_MODE=live` and provide credentials:
+
+```sh
+ant auth login   # or set ANTHROPIC_API_KEY
+```
+
+## Evals
+
+```sh
+make eval-rx             # Rx extraction, mock, checks the gates
+make eval-messages       # dentist message guardrails, mock, checks the gates
+make eval-rx-live        # needs credentials
+make eval-messages-live  # needs credentials
+```
+
+`make test` runs both mock evals as part of the engine tests.
+
+| Eval | Metric | Mock (committed) | Live |
+|---|---|---|---|
+| Rx extraction (n=30) | wrong but high confidence | 0 | pending |
+| | conflict recall | 1.0 | pending |
+| | material accuracy | 0.7333 | pending |
+| | tooth number (FDI) accuracy | 0.90 | pending |
+| | unresolved rate | 0.5333 | pending |
+| Dentist messages (n=10) | guardrail pass | 10/10 | pending |
+| | fallbacks to the template | 0 | pending |
+
+Mock results are in `services/engine/engine/evals/results/`. The mock extractor only handles clear cases, so its accuracy is lower and it leaves many cases unresolved. The live runs write `rx-live.json` and `messages-live.json` next to them.
+
+## Limits
+
+- Clearance thresholds per material are reference values, not clinical guidance.
+- The bite is assumed to be aligned: the two arches are used in the pose they were scanned in.
+- The tooth numbering assumes the scan frame is RAS (see `data/README.md`).
+- Live updates use an in-process event stream, so they work with a single API process only.
+- The lab API has no authentication yet. Presigned file URLs contain case ids, so opaque keys are needed before any deployment.
+- Dentist links are shown in the lab UI instead of being emailed.
 
 ## Tests
 
