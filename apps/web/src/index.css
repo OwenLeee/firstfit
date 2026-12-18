@@ -299,7 +299,8 @@ code {
   position: relative;
 }
 
-.rx-mention mark {
+.rx-mention mark,
+.rx-mention .badge {
   cursor: help;
 }
 
@@ -315,6 +316,12 @@ code {
   font-size: 0.8em;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.rx-tooltip.wrap {
+  width: max-content;
+  max-width: 260px;
+  white-space: normal;
 }
 
 .rx-tooltip[hidden] {

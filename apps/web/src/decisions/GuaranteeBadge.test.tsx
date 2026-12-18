@@ -1,5 +1,6 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { GuaranteeBadge } from './GuaranteeBadge'
 
 const text = (status: Parameters<typeof GuaranteeBadge>[0]['status']) =>
@@ -11,7 +12,7 @@ describe('GuaranteeBadge', () => {
   })
   it('holds the guarantee while the Rx waits on a technician', () => {
     const html = text('PENDING_RX')
-    expect(html).toContain('Guarantee pending Rx confirmation')
+    expect(html).toContain('Clearance guarantee pending Rx confirmation')
     expect(html).not.toContain('FirstFit Guaranteed')
   })
   it('names the tooth when EXCLUDED', () => {
@@ -27,5 +28,73 @@ describe('GuaranteeBadge', () => {
       )
     expect(cell('PENDING_RX')).toContain('>Pending Rx confirmation<')
     expect(cell('NOT_APPLICABLE')).toContain('—')
+  })
+
+  describe('what the guarantee covers', () => {
+    afterEach(cleanup)
+    const COVERS =
+      'The lab covers a remake caused by insufficient occlusal clearance on tooth 36.'
+    const open = (
+      status: Parameters<typeof GuaranteeBadge>[0]['status'],
+      label: string,
+    ) => {
+      render(<GuaranteeBadge status={status} toothFdi={36} />)
+      return screen.getByText(label)
+    }
+
+    it('is described by a tooltip that is hidden until asked for', () => {
+      const badge = open('ELIGIBLE', 'FirstFit Guaranteed')
+      const tip = document.getElementById(
+        badge.getAttribute('aria-describedby') ?? '',
+      )
+      expect(tip?.getAttribute('role')).toBe('tooltip')
+      expect(badge.getAttribute('tabindex')).toBe('0')
+      expect(badge.getAttribute('title')).toBeNull()
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    })
+    it('shows on keyboard focus and hides on Escape or blur', () => {
+      const badge = open('ELIGIBLE', 'FirstFit Guaranteed')
+      fireEvent.focus(badge)
+      expect(screen.getByRole('tooltip').textContent).toBe(COVERS)
+      fireEvent.keyDown(badge, { key: 'Escape' })
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.focus(badge)
+      fireEvent.blur(badge)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    })
+    it('shows on hover', () => {
+      const badge = open('ELIGIBLE', 'FirstFit Guaranteed')
+      fireEvent.mouseEnter(badge)
+      expect(screen.getByRole('tooltip').textContent).toBe(COVERS)
+      fireEvent.mouseLeave(badge)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    })
+    it('toggles on tap', () => {
+      const badge = open('ELIGIBLE', 'FirstFit Guaranteed')
+      fireEvent.click(badge)
+      expect(screen.getByRole('tooltip').textContent).toBe(COVERS)
+      fireEvent.click(badge)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    })
+    it('explains the pending clearance guarantee', () => {
+      const badge = open('PENDING_RX', 'Clearance guarantee pending Rx confirmation')
+      fireEvent.focus(badge)
+      expect(screen.getByRole('tooltip').textContent).toBe(
+        'The occlusal clearance guarantee starts once a technician confirms the Rx.',
+      )
+    })
+    it('explains the excluded clearance guarantee', () => {
+      const badge = open('EXCLUDED', 'Not covered: clearance at tooth 36')
+      fireEvent.focus(badge)
+      expect(screen.getByRole('tooltip').textContent).toBe(
+        "The occlusal clearance guarantee doesn't apply to tooth 36.",
+      )
+    })
+    it('keeps the short pending label and its tooltip in a table cell', () => {
+      render(<GuaranteeBadge status="PENDING_RX" toothFdi={36} compact />)
+      const badge = screen.getByText('Pending Rx confirmation')
+      fireEvent.focus(badge)
+      expect(screen.getByRole('tooltip').textContent).toContain('clearance guarantee')
+    })
   })
 })

@@ -1,5 +1,10 @@
 import type { CaseSummary } from '../api'
+import { Tooltip } from '../Tooltip'
 
+/**
+ * The guarantee covers a remake caused by insufficient occlusal clearance on
+ * the tooth, and nothing wider. Each badge says so in a tooltip.
+ */
 export function GuaranteeBadge({
   status,
   toothFdi,
@@ -11,18 +16,36 @@ export function GuaranteeBadge({
   compact?: boolean
 }) {
   if (status === 'ELIGIBLE')
-    return <span className="badge ok">FirstFit Guaranteed</span>
+    return (
+      <Tooltip
+        className="badge ok"
+        wrap
+        tooltip={`The lab covers a remake caused by insufficient occlusal clearance on tooth ${toothFdi}.`}
+      >
+        FirstFit Guaranteed
+      </Tooltip>
+    )
   if (status === 'PENDING_RX')
     return (
-      <span className="badge pending">
-        {compact ? 'Pending Rx confirmation' : 'Guarantee pending Rx confirmation'}
-      </span>
+      <Tooltip
+        className="badge pending"
+        wrap
+        tooltip="The occlusal clearance guarantee starts once a technician confirms the Rx."
+      >
+        {compact
+          ? 'Pending Rx confirmation'
+          : 'Clearance guarantee pending Rx confirmation'}
+      </Tooltip>
     )
   if (status === 'EXCLUDED')
     return (
-      <span className="badge bad">
+      <Tooltip
+        className="badge bad"
+        wrap
+        tooltip={`The occlusal clearance guarantee doesn't apply to tooth ${toothFdi}.`}
+      >
         Not covered: clearance at tooth {toothFdi}
-      </span>
+      </Tooltip>
     )
   return compact ? <span className="muted">—</span> : null
 }
