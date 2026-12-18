@@ -211,8 +211,9 @@ describe('Decision routing (integration)', () => {
       language: d.language,
       findingIds: d.findingIds,
       finalMessage: d.finalMessage,
-      sentAt: c.notifiedAt!.toISOString(),
+      sentAt: d.sentAt!.toISOString(),
     });
+    expect(d.sentAt!.getTime()).toBe(c.notifiedAt!.getTime());
     expect(d.hash).toBe(hash);
     expect(event.payload).toEqual({
       decision_id: d.id,

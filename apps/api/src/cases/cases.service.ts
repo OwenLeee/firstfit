@@ -4,7 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DEFAULT_THRESHOLD_MM } from '../config.js';
-import type { Case, Doctor, QcRun } from '../generated/prisma/client.js';
+import type { AiDraftDto, DecisionDraftDto } from '../decisions/dto.js';
+import type {
+  Case,
+  Decision,
+  Doctor,
+  QcRun,
+} from '../generated/prisma/client.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { CaseFileKind } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -25,7 +31,13 @@ type LatestRun = Pick<QcRun, 'minClearanceMm'> | undefined;
 /** The latest QC run first; the detail view shows only that run. */
 const latestRun = { orderBy: { attempt: 'desc' }, take: 1 } as const;
 
-type CaseWithDoctor = Case & { doctor: Pick<Doctor, 'displayName'> };
+type CaseWithDoctor = Case & {
+  doctor: Pick<Doctor, 'displayName'>;
+  decisions: Pick<Decision, 'approvalMode'>[];
+};
+
+/** The latest decision first. */
+const latestDecision = { orderBy: { createdAt: 'desc' }, take: 1 } as const;
 
 const doctorName = { doctor: { select: { displayName: true } } } as const;
 
@@ -41,6 +53,7 @@ function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
     minClearanceMm: run?.minClearanceMm ?? null,
     thresholdMm: c.thresholdMm ?? DEFAULT_THRESHOLD_MM,
     qcError: c.qcError,
+    approvalMode: c.decisions[0]?.approvalMode ?? null,
     updatedAt: c.updatedAt.toISOString(),
   };
 }
@@ -63,6 +76,7 @@ export class CasesService {
       orderBy: { createdAt: 'desc' },
       include: {
         ...doctorName,
+        decisions: { ...latestDecision, select: { approvalMode: true } },
         qcRuns: { ...latestRun, select: { minClearanceMm: true } },
       },
     });
@@ -74,6 +88,7 @@ export class CasesService {
       where: { id },
       include: {
         ...doctorName,
+        decisions: latestDecision,
         rxExtraction: true,
         files: { orderBy: { createdAt: 'desc' } },
         qcRuns: {
@@ -97,6 +112,12 @@ export class CasesService {
       file ? this.storage.presignGet(file.storageKey) : null;
 
     const rx = c.rxExtraction;
+    const decision = c.decisions.at(0);
+    const policy = decision?.policyId
+      ? await this.prisma.autoSendPolicy.findUnique({
+          where: { id: decision.policyId },
+        })
+      : null;
     return Object.assign(toSummary(c, run), {
       material: c.material,
       materialSource: c.materialSource,
@@ -141,6 +162,29 @@ export class CasesService {
       opposingUrl: await presign(opposing),
       opposingFileId: opposing?.id ?? null,
       minPoint: (run?.minPoint as Point3 | null | undefined) ?? null,
+      decision: decision
+        ? {
+            id: decision.id,
+            status: decision.status,
+            approvalMode: decision.approvalMode,
+            policy: policy
+              ? {
+                  number: policy.number,
+                  name: policy.name,
+                  approvedBy: policy.approvedBy,
+                  approvedAt: policy.approvedAt.toISOString(),
+                }
+              : null,
+            aiDraft: decision.aiDraft as AiDraftDto | null,
+            draftError: decision.draftError,
+            finalMessage: decision.finalMessage as DecisionDraftDto | null,
+            reviewedBy: decision.reviewedBy,
+            tokenExpiresAt: iso(decision.tokenExpiresAt),
+            choice: decision.choice,
+            decidedBy: decision.decidedBy,
+            decidedAt: iso(decision.decidedAt),
+          }
+        : null,
       events: c.events.map((e): CaseEventDto => ({
         seq: e.seq,
         fromStatus: e.fromStatus,

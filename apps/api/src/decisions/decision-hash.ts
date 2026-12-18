@@ -12,7 +12,7 @@ export interface DecisionHashInput {
   language: string;
   findingIds: string[];
   finalMessage: unknown;
-  /** ISO-8601 string of when the request was sent (the case's notifiedAt). */
+  /** ISO-8601 string of when the request was sent (the decision's sentAt). */
   sentAt: string;
 }
 

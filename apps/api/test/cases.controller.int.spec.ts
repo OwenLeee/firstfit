@@ -296,6 +296,7 @@ describe('CasesController (integration)', () => {
       minClearanceMm: null,
       thresholdMm: 0.8,
       qcError: null,
+      approvalMode: null,
       updatedAt: fresh.updatedAt.toISOString(),
     });
   });

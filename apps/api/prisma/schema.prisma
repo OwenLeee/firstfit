@@ -275,6 +275,8 @@ model Decision {
   draftError      String?
   finalMessage    Json?
   reviewedBy      String?
+  /// When the request was sent; part of the decision hash
+  sentAt          DateTime?       @db.Timestamptz(3)
   tokenHash       String?         @unique
   tokenExpiresAt  DateTime?       @db.Timestamptz(3)
   tokenConsumedAt DateTime?       @db.Timestamptz(3)

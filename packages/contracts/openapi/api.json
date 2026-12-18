@@ -150,6 +150,150 @@
         ]
       }
     },
+    "/cases/{id}/decision-request/send": {
+      "post": {
+        "operationId": "DecisionsController_send",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistLinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body is malformed"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "No reviewed draft waiting to be sent"
+          },
+          "422": {
+            "description": "The message fails the guardrail; nothing was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardrailViolationsDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The checker is unreachable"
+          }
+        },
+        "tags": [
+          "decisions"
+        ]
+      }
+    },
+    "/cases/{id}/decision-request/redraft": {
+      "post": {
+        "operationId": "DecisionsController_redraft",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A new draft was requested"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The case has no draft to redo"
+          }
+        },
+        "tags": [
+          "decisions"
+        ]
+      }
+    },
+    "/cases/{id}/decision-request/link": {
+      "post": {
+        "operationId": "DecisionsController_link",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistLinkDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "No sent request to relink"
+          }
+        },
+        "tags": [
+          "decisions"
+        ]
+      }
+    },
+    "/decisions/auto-sent": {
+      "get": {
+        "operationId": "DecisionsController_autoSent",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AutoSentDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "decisions"
+        ]
+      }
+    },
     "/cases/{id}/rx/confirm": {
       "post": {
         "operationId": "RxController_confirm",
@@ -305,6 +449,14 @@
           "EXCLUDED"
         ]
       },
+      "ApprovalMode": {
+        "type": "string",
+        "enum": [
+          "AUTO_POLICY",
+          "TECHNICIAN"
+        ],
+        "description": "How the latest decision request was approved; null if none"
+      },
       "CaseSummaryDto": {
         "type": "object",
         "properties": {
@@ -347,6 +499,15 @@
             "nullable": true,
             "description": "Set when the QC job failed for good; the case can be retried"
           },
+          "approvalMode": {
+            "nullable": true,
+            "description": "How the latest decision request was approved; null if none",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalMode"
+              }
+            ]
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -361,6 +522,7 @@
           "minClearanceMm",
           "thresholdMm",
           "qcError",
+          "approvalMode",
           "updatedAt"
         ]
       },
@@ -759,6 +921,265 @@
           "detail"
         ]
       },
+      "DecisionStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFTING",
+          "DRAFT_READY",
+          "SENT",
+          "DECIDED",
+          "EXPIRED"
+        ]
+      },
+      "DecisionPolicyDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "number",
+          "name",
+          "approvedBy",
+          "approvedAt"
+        ]
+      },
+      "DecisionOptionKey": {
+        "type": "string",
+        "enum": [
+          "rescan",
+          "proceed",
+          "call_me"
+        ]
+      },
+      "DecisionOptionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionOptionKey"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "consequence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "consequence"
+        ]
+      },
+      "DecisionDraftDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "cited_findings": {
+            "description": "Ids of the findings the message cites",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionOptionDto"
+            }
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "cited_findings",
+          "options"
+        ]
+      },
+      "DraftSource": {
+        "type": "string",
+        "enum": [
+          "llm",
+          "template"
+        ]
+      },
+      "GuardrailDto": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "passed",
+          "violations"
+        ]
+      },
+      "AiDraftDto": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/DecisionDraftDto"
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DraftSource"
+              }
+            ]
+          },
+          "guardrail": {
+            "$ref": "#/components/schemas/GuardrailDto"
+          }
+        },
+        "required": [
+          "draft",
+          "source",
+          "guardrail"
+        ]
+      },
+      "DecisionChoice": {
+        "type": "string",
+        "enum": [
+          "RESCAN",
+          "PROCEED",
+          "CALL_ME"
+        ]
+      },
+      "DecidedBy": {
+        "type": "string",
+        "enum": [
+          "DENTIST",
+          "ASSISTANT"
+        ]
+      },
+      "CaseDecisionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionStatus"
+              }
+            ]
+          },
+          "approvalMode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalMode"
+              }
+            ]
+          },
+          "policy": {
+            "nullable": true,
+            "description": "The pre-approved policy that sent it; null for technician sends",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionPolicyDto"
+              }
+            ]
+          },
+          "aiDraft": {
+            "nullable": true,
+            "description": "The AI draft; null while drafting or when drafting failed",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiDraftDto"
+              }
+            ]
+          },
+          "draftError": {
+            "type": "string",
+            "nullable": true
+          },
+          "finalMessage": {
+            "nullable": true,
+            "description": "The message as sent to the dentist",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionDraftDto"
+              }
+            ]
+          },
+          "reviewedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "tokenExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "choice": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              }
+            ]
+          },
+          "decidedBy": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecidedBy"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "approvalMode",
+          "policy",
+          "aiDraft",
+          "draftError",
+          "finalMessage",
+          "reviewedBy",
+          "tokenExpiresAt",
+          "choice",
+          "decidedBy",
+          "decidedAt"
+        ]
+      },
       "CaseEventDto": {
         "type": "object",
         "properties": {
@@ -869,6 +1290,15 @@
             "nullable": true,
             "description": "Set when the QC job failed for good; the case can be retried"
           },
+          "approvalMode": {
+            "nullable": true,
+            "description": "How the latest decision request was approved; null if none",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalMode"
+              }
+            ]
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -959,6 +1389,16 @@
               "type": "number"
             }
           },
+          "decision": {
+            "nullable": true,
+            "description": "The latest decision request; null if none was made",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseDecisionDto"
+              }
+            ]
+          },
           "events": {
             "type": "array",
             "items": {
@@ -978,6 +1418,7 @@
           "minClearanceMm",
           "thresholdMm",
           "qcError",
+          "approvalMode",
           "updatedAt",
           "material",
           "materialSource",
@@ -991,6 +1432,7 @@
           "opposingUrl",
           "opposingFileId",
           "minPoint",
+          "decision",
           "events",
           "chain"
         ]
@@ -1065,6 +1507,83 @@
           "language",
           "approvedBy",
           "approvedAt"
+        ]
+      },
+      "DentistLinkDto": {
+        "type": "object",
+        "properties": {
+          "dentistUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "dentistUrl",
+          "expiresAt"
+        ]
+      },
+      "GuardrailViolationsDto": {
+        "type": "object",
+        "properties": {
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "violations"
+        ]
+      },
+      "AutoSentDto": {
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toothFdi": {
+            "type": "integer"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "policyNumber": {
+            "type": "integer",
+            "nullable": true
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionStatus"
+              }
+            ]
+          },
+          "choice": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              }
+            ]
+          }
+        },
+        "required": [
+          "caseId",
+          "toothFdi",
+          "doctorName",
+          "policyNumber",
+          "sentAt",
+          "status",
+          "choice"
         ]
       },
       "RxConfirmResultDto": {

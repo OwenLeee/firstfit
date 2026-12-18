@@ -84,6 +84,70 @@ export interface paths {
         patch: operations["PoliciesController_update"];
         trace?: never;
     };
+    "/cases/{id}/decision-request/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DecisionsController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{id}/decision-request/redraft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DecisionsController_redraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{id}/decision-request/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DecisionsController_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decisions/auto-sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DecisionsController_autoSent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cases/{id}/rx/confirm": {
         parameters: {
             query?: never;
@@ -156,6 +220,11 @@ export interface components {
         CaseStatus: "RECEIVED" | "QC_RUNNING" | "RX_REVIEW" | "QC_PASSED" | "QC_FLAGGED" | "PENDING_REVIEW" | "AWAITING_DECISION" | "ON_HOLD" | "FOLLOW_UP" | "READY_FOR_DESIGN" | "SHIPPED" | "REMAKE_REVIEW" | "REMAKE_IN_PROGRESS";
         /** @enum {string} */
         GuaranteeStatus: "NOT_APPLICABLE" | "ELIGIBLE" | "EXCLUDED";
+        /**
+         * @description How the latest decision request was approved; null if none
+         * @enum {string}
+         */
+        ApprovalMode: "AUTO_POLICY" | "TECHNICIAN";
         CaseSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -170,6 +239,8 @@ export interface components {
             thresholdMm: number;
             /** @description Set when the QC job failed for good; the case can be retried */
             qcError: string | null;
+            /** @description How the latest decision request was approved; null if none */
+            approvalMode: components["schemas"]["ApprovalMode"] | null;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -277,6 +348,64 @@ export interface components {
             /** @description The Rx field and what is wrong with it; null for clearance */
             detail: components["schemas"]["RxFindingDetailDto"] | null;
         };
+        /** @enum {string} */
+        DecisionStatus: "DRAFTING" | "DRAFT_READY" | "SENT" | "DECIDED" | "EXPIRED";
+        DecisionPolicyDto: {
+            number: number;
+            name: string;
+            approvedBy: string;
+            /** Format: date-time */
+            approvedAt: string;
+        };
+        /** @enum {string} */
+        DecisionOptionKey: "rescan" | "proceed" | "call_me";
+        DecisionOptionDto: {
+            key: components["schemas"]["DecisionOptionKey"];
+            label: string;
+            consequence: string;
+        };
+        DecisionDraftDto: {
+            subject: string;
+            body: string;
+            /** @description Ids of the findings the message cites */
+            cited_findings: string[];
+            options: components["schemas"]["DecisionOptionDto"][];
+        };
+        /** @enum {string} */
+        DraftSource: "llm" | "template";
+        GuardrailDto: {
+            passed: boolean;
+            violations: string[];
+        };
+        AiDraftDto: {
+            draft: components["schemas"]["DecisionDraftDto"];
+            source: components["schemas"]["DraftSource"];
+            guardrail: components["schemas"]["GuardrailDto"];
+        };
+        /** @enum {string} */
+        DecisionChoice: "RESCAN" | "PROCEED" | "CALL_ME";
+        /** @enum {string} */
+        DecidedBy: "DENTIST" | "ASSISTANT";
+        CaseDecisionDto: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["DecisionStatus"];
+            approvalMode: components["schemas"]["ApprovalMode"];
+            /** @description The pre-approved policy that sent it; null for technician sends */
+            policy: components["schemas"]["DecisionPolicyDto"] | null;
+            /** @description The AI draft; null while drafting or when drafting failed */
+            aiDraft: components["schemas"]["AiDraftDto"] | null;
+            draftError: string | null;
+            /** @description The message as sent to the dentist */
+            finalMessage: components["schemas"]["DecisionDraftDto"] | null;
+            reviewedBy: string | null;
+            /** Format: date-time */
+            tokenExpiresAt: string | null;
+            choice: components["schemas"]["DecisionChoice"] | null;
+            decidedBy: components["schemas"]["DecidedBy"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
         CaseEventDto: {
             seq: number;
             fromStatus: components["schemas"]["CaseStatus"] | null;
@@ -310,6 +439,8 @@ export interface components {
             thresholdMm: number;
             /** @description Set when the QC job failed for good; the case can be retried */
             qcError: string | null;
+            /** @description How the latest decision request was approved; null if none */
+            approvalMode: components["schemas"]["ApprovalMode"] | null;
             /** Format: date-time */
             updatedAt: string;
             material: components["schemas"]["Material"] | null;
@@ -339,6 +470,8 @@ export interface components {
             opposingFileId: string | null;
             /** @description Location of the latest QC run's minimum clearance (mm, prep mesh frame), passed or flagged; null until it is measured */
             minPoint: number[] | null;
+            /** @description The latest decision request; null if none was made */
+            decision: components["schemas"]["CaseDecisionDto"] | null;
             events: components["schemas"]["CaseEventDto"][];
             chain: components["schemas"]["ChainStatusDto"];
         };
@@ -360,6 +493,25 @@ export interface components {
             approvedBy: string;
             /** Format: date-time */
             approvedAt: string;
+        };
+        DentistLinkDto: {
+            dentistUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        GuardrailViolationsDto: {
+            violations: string[];
+        };
+        AutoSentDto: {
+            /** Format: uuid */
+            caseId: string;
+            toothFdi: number;
+            doctorName: string;
+            policyNumber: number | null;
+            /** Format: date-time */
+            sentAt: string;
+            status: components["schemas"]["DecisionStatus"];
+            choice: components["schemas"]["DecisionChoice"] | null;
         };
         RxConfirmResultDto: {
             status: components["schemas"]["CaseStatus"];
@@ -518,6 +670,152 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DecisionsController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DentistLinkDto"];
+                };
+            };
+            /** @description The request body is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No reviewed draft waiting to be sent */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The message fails the guardrail; nothing was sent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailViolationsDto"];
+                };
+            };
+            /** @description The checker is unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DecisionsController_redraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A new draft was requested */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The case has no draft to redo */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DecisionsController_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DentistLinkDto"];
+                };
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No sent request to relink */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DecisionsController_autoSent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoSentDto"][];
+                };
             };
         };
     };

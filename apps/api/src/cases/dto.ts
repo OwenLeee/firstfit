@@ -1,5 +1,7 @@
 import { ApiProperty, type ApiPropertyOptions } from '@nestjs/swagger';
+import { CaseDecisionDto } from '../decisions/dto.js';
 import {
+  ApprovalMode,
   CaseStatus,
   FieldSource,
   GuaranteeStatus,
@@ -54,6 +56,14 @@ export class CaseSummaryDto {
     description: 'Set when the QC job failed for good; the case can be retried',
   })
   qcError: string | null;
+
+  @ApiProperty({
+    enum: ApprovalMode,
+    enumName: 'ApprovalMode',
+    nullable: true,
+    description: 'How the latest decision request was approved; null if none',
+  })
+  approvalMode: ApprovalMode | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
@@ -393,6 +403,13 @@ export class CaseDetailDto extends CaseSummaryDto {
       "Location of the latest QC run's minimum clearance (mm, prep mesh frame), passed or flagged; null until it is measured",
   })
   minPoint: Point3 | null;
+
+  @ApiProperty({
+    type: CaseDecisionDto,
+    nullable: true,
+    description: 'The latest decision request; null if none was made',
+  })
+  decision: CaseDecisionDto | null;
 
   @ApiProperty({ type: [CaseEventDto] })
   events: CaseEventDto[];

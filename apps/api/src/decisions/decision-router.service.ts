@@ -282,6 +282,7 @@ function autoSend(
           templateId: policy.templateId,
           templateVersion: policy.templateVersion,
           finalMessage: finalMessage as unknown as Prisma.InputJsonObject,
+          sentAt,
           tokenHash,
           tokenExpiresAt: expiresAt,
           hash,
