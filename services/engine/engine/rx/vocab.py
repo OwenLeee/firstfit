@@ -1,0 +1,78 @@
+"""Material vocabulary and synonym matching for prescription notes."""
+
+import re
+from typing import Literal, get_args
+
+Material = Literal["zirconia", "lithium_disilicate", "pfm", "full_metal", "other"]
+MATERIALS: tuple[str, ...] = get_args(Material)
+
+MATERIAL_SYNONYMS: dict[Material, tuple[str, ...]] = {
+    "zirconia": (
+        "zirconia",
+        "zirc",
+        "zr",
+        "fcz",
+        "bruxzir",
+        "full contour zr",
+        "full-contour zirconia",
+        "氧化鋯",
+    ),
+    "lithium_disilicate": (
+        "e.max",
+        "emax",
+        "e max",
+        "ips e.max",
+        "lithium disilicate",
+        "lds",
+    ),
+    "pfm": ("pfm", "porcelain fused to metal"),
+    "full_metal": ("fgc", "full gold", "full cast", "gold crown", "full metal"),
+}
+
+
+def _is_cjk(term: str) -> bool:
+    return any("一" <= ch <= "鿿" for ch in term)
+
+
+def _pattern(term: str) -> str:
+    esc = re.escape(term)
+    if _is_cjk(term):
+        return esc
+    return rf"(?<![A-Za-z0-9]){esc}(?![A-Za-z0-9])"
+
+
+# Longest terms first so "ips e.max" wins over "e.max".
+_TERMS: list[tuple[Material, str]] = sorted(
+    ((m, t) for m, terms in MATERIAL_SYNONYMS.items() for t in terms),
+    key=lambda mt: -len(mt[1]),
+)
+_REGEX = re.compile(
+    "|".join(f"(?P<g{i}>{_pattern(t)})" for i, (_, t) in enumerate(_TERMS)),
+    re.IGNORECASE,
+)
+
+
+def find_material_mentions(notes: str) -> list[tuple[Material, str]]:
+    """Return (material, exact matched substring) in order of appearance."""
+    out: list[tuple[Material, str]] = []
+    for m in _REGEX.finditer(notes):
+        idx = int(m.lastgroup[1:])  # type: ignore[index]
+        out.append((_TERMS[idx][0], m.group(0)))
+    return out
+
+
+def normalize_material(text: str | None) -> Material | None:
+    if text is None or not text.strip():
+        return None
+    cleaned = text.strip()
+    canon = re.sub(r"[\s_-]+", "_", cleaned).casefold()
+    if canon in MATERIALS:
+        return canon  # type: ignore[return-value]
+    for material, term in _TERMS:
+        if cleaned.casefold() == term.casefold():
+            return material
+    mentions = find_material_mentions(cleaned)
+    if mentions:
+        distinct = {m for m, _ in mentions}
+        return mentions[0][0] if len(distinct) == 1 else "other"
+    return "other"
