@@ -10,6 +10,7 @@ import {
   Severity,
 } from '../src/generated/prisma/enums.js';
 import { QUEUES } from '../src/jobs/queues.js';
+import { engineError } from '../src/qc/engine-error.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
   resetCaseData,
@@ -494,6 +495,54 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
           retryLimit: 2,
         }),
       ).rejects.toThrow('engine unreachable');
+
+      expect((await load(id)).rxExtraction).toBeNull();
+    });
+
+    it('an engine 4xx stores the stand-in on the first attempt without a retry', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h, { rxNotes: '' });
+      h.clearance.mockResolvedValue(clearanceResponse(1.2));
+      await h.qcWorker.handle(id, qcRunId);
+      h.rxExtract.mockRejectedValue(
+        engineError('/v1/rx/extract', 422, {
+          detail: [
+            {
+              type: 'string_too_long',
+              loc: ['body', 'notes'],
+              msg: 'too long',
+            },
+          ],
+        }),
+      );
+
+      await expect(
+        h.rxWorker.processJob({
+          data: { caseId: id },
+          retryCount: 0,
+          retryLimit: 2,
+        }),
+      ).resolves.toBe('failed');
+
+      expect(h.rxExtract).toHaveBeenCalledTimes(1);
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.RX_REVIEW);
+      expect(c.rxExtraction?.status).toBe(RxExtractionStatus.FAILED);
+      expect(await resultEvents(prisma, id)).toHaveLength(1);
+    });
+
+    it('an engine 503 is retried and stores nothing yet', async () => {
+      const { id } = await startedCase(prisma, h, { rxNotes: '' });
+      h.rxExtract.mockRejectedValue(
+        engineError('/v1/rx/extract', 503, undefined),
+      );
+
+      await expect(
+        h.rxWorker.processJob({
+          data: { caseId: id },
+          retryCount: 0,
+          retryLimit: 2,
+        }),
+      ).rejects.toThrow('HTTP 503');
 
       expect((await load(id)).rxExtraction).toBeNull();
     });

@@ -9,10 +9,12 @@ import { CaseFileKind, CaseStatus } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
 import { QUEUES, type QcJobData } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isPermanentEngineError } from './engine-error.js';
 import { EngineClient } from './engine.client.js';
 import { QcDecider } from './qc-decider.service.js';
 
-export type QcHandleResult = 'skipped' | 'recorded';
+/** `failed`: the engine refused the request, so the job ends without a retry. */
+export type QcHandleResult = 'skipped' | 'recorded' | 'failed';
 
 /** The parts of a pg-boss job (fetched with includeMetadata) the worker reads. */
 export type QcJob = Pick<
@@ -45,18 +47,22 @@ export class QcWorker implements OnApplicationBootstrap {
    * up to retryLimit times; retryCount is 0 on the first attempt, so the
    * attempt with retryCount >= retryLimit is the last one. On that attempt the
    * error is recorded on the case before rethrowing, so the job still ends
-   * `failed` in pg-boss and the case shows a retry instead of hanging.
+   * `failed` in pg-boss and the case shows a retry instead of hanging. An
+   * engine 4xx would fail the same way again, so it takes that path on the
+   * first attempt and the job ends `completed` with `failed`, not retried.
    */
   async processJob(job: QcJob): Promise<QcHandleResult> {
     try {
       return await this.handle(job.data.caseId, job.data.qcRunId);
     } catch (err) {
-      if (job.retryCount >= job.retryLimit) {
+      const permanent = isPermanentEngineError(err);
+      if (permanent || job.retryCount >= job.retryLimit) {
         await this.onFinalFailure(
           job.data.caseId,
           err instanceof Error ? err.message : String(err),
         );
       }
+      if (permanent) return 'failed';
       throw err;
     }
   }

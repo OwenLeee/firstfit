@@ -17,6 +17,7 @@ import {
   seedReferenceData,
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { engineError } from '../src/qc/engine-error.js';
 import type { EngineClient } from '../src/qc/engine.client.js';
 import type { DecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
@@ -459,6 +460,48 @@ describe('QcWorker (integration)', () => {
       const c = await load(id);
       expect(c.qcError).toBe('engine timeout');
       expect(c.status).toBe(CaseStatus.QC_RUNNING);
+    });
+
+    it('records qcError on the first attempt of an engine 4xx and does not retry', async () => {
+      const { id, qcRunId } = await runningCase();
+      clearance.mockRejectedValue(
+        engineError('/v1/clearance', 422, {
+          detail: [
+            { type: 'value_error', loc: ['body', 'roi'], msg: 'empty ROI' },
+          ],
+        }),
+      );
+
+      await expect(
+        worker.processJob({
+          data: { caseId: id, qcRunId },
+          retryCount: 0,
+          retryLimit: 2,
+        }),
+      ).resolves.toBe('failed');
+
+      expect(clearance).toHaveBeenCalledTimes(1);
+      const c = await load(id);
+      expect(c.qcError).toContain('HTTP 422');
+      expect(c.status).toBe(CaseStatus.QC_RUNNING);
+    });
+
+    it.each([
+      ['an engine 503', () => engineError('/v1/clearance', 503, undefined)],
+      ['a network error', () => new TypeError('fetch failed')],
+    ])('retries %s as before', async (_label, error) => {
+      const { id, qcRunId } = await runningCase();
+      clearance.mockRejectedValue(error());
+
+      await expect(
+        worker.processJob({
+          data: { caseId: id, qcRunId },
+          retryCount: 0,
+          retryLimit: 2,
+        }),
+      ).rejects.toThrow();
+
+      expect((await load(id)).qcError).toBeNull();
     });
 
     it('returns the handle result on success', async () => {

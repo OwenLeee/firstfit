@@ -17,9 +17,11 @@ import {
   type RxExtractRequest,
   type RxExtractResponse,
 } from '../qc/engine.client.js';
+import { isPermanentEngineError } from '../qc/engine-error.js';
 import { QcDecider } from '../qc/qc-decider.service.js';
 
-export type RxHandleResult = 'skipped' | 'recorded';
+/** `failed`: the engine refused the request, so the job ends without a retry. */
+export type RxHandleResult = 'skipped' | 'recorded' | 'failed';
 
 /** The parts of a pg-boss job (fetched with includeMetadata) the worker reads. */
 export type RxJob = Pick<
@@ -96,15 +98,19 @@ export class RxWorker implements OnApplicationBootstrap {
    * pg-boss handler body. A thrown attempt is retried up to retryLimit times.
    * On the last one a FAILED extraction is stored and the case decided, so it
    * reaches a technician instead of waiting in QC_RUNNING; the error is then
-   * rethrown so the job itself still ends `failed`.
+   * rethrown so the job itself still ends `failed`. An engine 4xx would fail
+   * the same way again, so it takes that path on the first attempt and the
+   * job ends `completed` with `failed`, not retried.
    */
   async processJob(job: RxJob): Promise<RxHandleResult> {
     try {
       return await this.handle(job.data.caseId);
     } catch (err) {
-      if (job.retryCount >= job.retryLimit) {
+      const permanent = isPermanentEngineError(err);
+      if (permanent || job.retryCount >= job.retryLimit) {
         await this.onFinalFailure(job.data.caseId, err);
       }
+      if (permanent) return 'failed';
       throw err;
     }
   }
