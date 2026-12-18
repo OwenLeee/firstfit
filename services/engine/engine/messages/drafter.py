@@ -81,13 +81,31 @@ def _candidates(f: FindingContext) -> list[str]:
     return found
 
 
+def _is_material_conflict(f: FindingContext) -> bool:
+    return f.type == "rx_conflict" and bool(_candidates(f))
+
+
 def _material_unresolved(findings: list[FindingContext]) -> bool:
-    return any(f.type == "rx_conflict" for f in findings)
+    return any(_is_material_conflict(f) for f in findings)
 
 
-def _sentence(text: str) -> str:
-    text = text.strip().rstrip(".;")
-    return text[:1].upper() + text[1:] + "."
+_TOOTH_CONFLICT = re.compile(r"Rx tooth (\d+) differs from case tooth (\d+)")
+_FIELD_WORDS = {
+    "material": "material",
+    "shade": "shade",
+    "fdi": "tooth number",
+    "restoration_type": "restoration type",
+    "restoration type": "restoration type",
+}
+
+
+def _field_of(f: FindingContext) -> str | None:
+    """The plain name of the prescription detail a finding is about."""
+    text = (f.detail or "").lower()
+    for word, name in _FIELD_WORDS.items():
+        if re.search(rf"\b{word}\b", text):
+            return name
+    return None
 
 
 def _clearance_sentence(f: FindingContext, material_known: bool = True) -> str:
@@ -104,10 +122,10 @@ def _clearance_sentence(f: FindingContext, material_known: bool = True) -> str:
 
 def _plain_detail(detail: str) -> str:
     """A finding's detail with material ids spelled the way a dentist would say them."""
-    text = detail.strip().replace("'", "")
+    text = detail.strip().replace("'", "").replace('"', "")
     for material, name in MATERIAL_DISPLAY_NAMES.items():
         text = re.sub(rf"\b{material}\b", name, text)
-    return text
+    return text.replace("_", " ")
 
 
 def _rx_sentence(f: FindingContext) -> str:
@@ -123,15 +141,22 @@ def _rx_sentence(f: FindingContext) -> str:
                 f"The form and the notes disagree about the material ({_join(names)}), so "
                 "please tell us which one you want."
             )
-        if f.detail:
-            return f"{_sentence(_plain_detail(f.detail))} Please tell us which material you want."
-        return "The form and the notes disagree about the material, so please tell us which one you want."
+        tooth = _TOOTH_CONFLICT.search(f.detail or "")
+        if tooth:
+            return (
+                f"The tooth number on the form ({tooth.group(1)}) differs from the case "
+                f"({tooth.group(2)}), so please confirm the tooth."
+            )
+        if _field_of(f) == "tooth number":
+            return "The tooth number on the form differs from the case, so please confirm the tooth."
+        return "The form and the notes disagree on a detail, so please confirm it."
+    field = _field_of(f)
     if f.type == "rx_missing":
-        if f.detail:
-            return f"{_sentence(_plain_detail(f.detail))} Please confirm it."
+        if field:
+            return f"The prescription does not say the {field}, so please confirm it."
         return "The prescription leaves out a detail, so please confirm it."
-    if f.detail:
-        return f"{_sentence(_plain_detail(f.detail))} Please confirm it."
+    if field:
+        return f"We could not read the {field} on the prescription clearly, so please confirm it."
     return "We could not read part of the prescription clearly, so please confirm it."
 
 

@@ -1,9 +1,16 @@
 import json
+import re
 
 import anthropic
 import httpx2
 
-from engine.messages.drafter import ClaudeDrafter, DrafterResult, draft_message
+from engine.messages.drafter import (
+    ClaudeDrafter,
+    DrafterResult,
+    MockDrafter,
+    _ways_forward,
+    draft_message,
+)
 from engine.messages.guardrail import check_message
 from engine.messages.schema import (
     DecisionDraft,
@@ -164,11 +171,6 @@ def test_claude_non_json_body_is_a_failed_attempt():
 
 # --- plain wording in the mock draft ---
 
-import re  # noqa: E402
-
-from engine.messages.drafter import MockDrafter  # noqa: E402
-
-
 def _conflict(detail="structured material 'lithium_disilicate' differs from notes 'zirconia'"):
     return FindingContext(
         id="rx1", type="rx_conflict", tooth_fdi=36, material=None, detail=detail
@@ -218,9 +220,66 @@ def test_mock_option_count_wording():
 
 
 def test_ways_forward_wording_follows_count():
-    from engine.messages.drafter import _ways_forward
-
     assert _ways_forward(2) == "Two ways forward are below."
     assert _ways_forward(3) == "Three ways forward are below."
     assert _ways_forward(1) == "One way forward is below."
     assert _ways_forward(5) == "Your options are below."
+
+
+def test_mock_tooth_conflict_has_own_sentence_and_keeps_threshold():
+    tooth = FindingContext(
+        id="rx2", type="rx_conflict", tooth_fdi=35, detail="Rx tooth 36 differs from case tooth 35"
+    )
+    body = _mock_body([_finding(), tooth])
+    assert "The tooth number on the form (36) differs from the case (35)" in body
+    assert "material you want" not in body
+    assert "zirconia needs at least 1.0 mm" in body
+
+
+def test_mock_conflict_without_material_or_tooth_is_generic():
+    body = _mock_body([_conflict(None)])
+    assert "disagree on a detail" in body
+
+
+def test_mock_missing_and_low_confidence_use_fixed_sentences():
+    def f(t, d):
+        return FindingContext(id="x", type=t, tooth_fdi=36, detail=d)
+
+    assert "does not say the shade, so please confirm it" in _mock_body([f("rx_missing", "shade not found")])
+    assert "leaves out a detail" in _mock_body([f("rx_missing", None)])
+    low = _mock_body([f("rx_low_confidence", "material 'zirc_x' read from notes with confidence 0.50")])
+    assert "could not read the material on the prescription clearly" in low
+    assert "_" not in low and "'" not in low and "0.50" not in low
+    assert "could not read part of" in _mock_body([f("rx_low_confidence", "extraction failed: Boom")])
+    assert "Boom" not in _mock_body([f("rx_low_confidence", "extraction failed: Boom")])
+
+
+def test_plain_detail_strips_ids_and_quotes():
+    from engine.messages.drafter import _plain_detail
+
+    out = _plain_detail("structured material 'lithium_disilicate' and \"full_metal\" odd_thing")
+    assert "_" not in out and "'" not in out and '"' not in out
+    assert "lithium disilicate (e.max)" in out
+
+
+def test_two_option_draft_says_two_ways_forward():
+    class TwoOptions:
+        mode = "mock"
+
+        def draft(self, findings, language, feedback):
+            d = MockDrafter().draft(findings, language, feedback).draft
+            d.options = d.options[:2]
+            d.body = d.body.replace("Three ways forward are below.", _ways_forward(2))
+            return DrafterResult(d, "mock", None, None, None)
+
+    resp = draft_message(DraftRequest(findings=[_finding()], language="en"), TwoOptions())
+    assert resp.source == "llm" and len(resp.draft.options) == 2
+    assert "Two ways forward are below." in resp.draft.body
+
+
+def test_template_uses_shared_material_names():
+    values = TemplateValues(
+        tooth_fdi=14, measured_mm=0.6, threshold_mm=1.5, material="lithium_disilicate"
+    )
+    msg = render_template("clearance-below-threshold", 1, "en", values, "f1")
+    assert "lithium disilicate (e.max)" in msg.body

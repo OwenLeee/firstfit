@@ -1,14 +1,8 @@
 """Approved message templates and the deterministic fallback draft."""
 
 from engine.messages.guardrail import cite
+from engine.rx.vocab import display_material
 from engine.messages.schema import DecisionDraft, DecisionOption, FindingContext, TemplateValues
-
-MATERIAL_NAMES = {
-    "zirconia": "zirconia",
-    "lithium_disilicate": "lithium disilicate",
-    "pfm": "PFM",
-    "full_metal": "full metal",
-}
 
 _SUBJECT = "Tooth {tooth_fdi}: occlusal clearance below {threshold_mm:.1f} mm — your choice"
 _BODY = (
@@ -43,7 +37,7 @@ _TEMPLATES = {("clearance-below-threshold", 1, "en")}
 def material_name(material: str | None) -> str:
     if material is None:
         return "this material"
-    return MATERIAL_NAMES.get(material, material.replace("_", " "))
+    return display_material(material)
 
 
 def render_template(
