@@ -106,6 +106,7 @@ _FIELD_WORDS = {
     "material": "material",
     "shade": "shade",
     "fdi": "tooth number",
+    "tooth": "tooth number",
     "restoration_type": "restoration type",
     "restoration type": "restoration type",
 }

@@ -435,3 +435,15 @@ def test_draft_wording_never_promises_to_wait_or_says_structured():
         assert "structured" not in text
         for bad in ("once the material is confirmed", "until you", "once you confirm", "wait"):
             assert bad not in text, bad
+
+
+def test_mock_reads_the_tooth_from_plain_issue_text():
+    def f(t, d):
+        return FindingContext(id="x", type=t, tooth_fdi=36, detail=d)
+
+    missing = _mock_body([f("rx_missing", "No tooth number was found on the form or in the notes.")])
+    assert "does not say the tooth number, so please confirm it" in missing
+    unclear = _mock_body([f("rx_low_confidence", "The tooth in the notes is unclear.")])
+    assert "could not read the tooth number on the prescription clearly" in unclear
+    conflict = _mock_body([f("rx_conflict", "The form and the notes disagree on the tooth.")])
+    assert "The tooth number on the form differs from the case" in conflict
