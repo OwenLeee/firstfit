@@ -236,10 +236,26 @@ export type DentistDecidedBy = components['schemas']['DecidedBy']
 
 /** What the dentist page shows: the request, or a plain message for a dead link. */
 export type DentistLoad =
-  | { kind: 'view'; view: DentistView }
+  | {
+      kind: 'view'
+      view: DentistView
+      /** True when the choice just sent was refused because the case had already moved on. */
+      conflict?: boolean
+    }
   | { kind: 'message'; message: string }
 
 const LINK_NOT_VALID = 'This link is not valid.'
+
+/** Narrows a non-2xx body of the decision endpoint to the page it carries on a 409. */
+function isDentistView(body: unknown): body is DentistView {
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    'caseRef' in body &&
+    'message' in body &&
+    'decision' in body
+  )
+}
 
 function linkMessage(error: unknown, fallback: string): string {
   const m = (error as { message?: unknown } | undefined)?.message
@@ -283,9 +299,9 @@ export function useDentistDecision(token: string) {
         body,
       })
       if (data) return { kind: 'view', view: data }
-      // Already decided: the body is the page with the recorded choice.
-      if (response.status === 409) {
-        return { kind: 'view', view: error as DentistView }
+      // Already decided: the body is the page with the recorded choice, if any.
+      if (response.status === 409 && isDentistView(error)) {
+        return { kind: 'view', view: error, conflict: true }
       }
       if (response.status === 404 || response.status === 410) {
         return { kind: 'message', message: linkMessage(error, LINK_NOT_VALID) }

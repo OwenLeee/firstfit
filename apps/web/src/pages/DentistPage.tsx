@@ -20,6 +20,12 @@ const CHOICE_BY_KEY: Record<string, DentistChoice> = {
   call_me: 'CALL_ME',
 }
 
+const CHOICE_WORDING: Record<DentistChoice, string> = {
+  RESCAN: 'Rescan',
+  PROCEED: 'Proceed as is',
+  CALL_ME: 'Call me',
+}
+
 const CONFIRMATION: Record<DentistChoice, string> = {
   RESCAN: 'Thanks — rescan requested. The lab has been notified.',
   PROCEED: 'Thanks — the lab will proceed as is. The lab has been notified.',
@@ -50,6 +56,11 @@ function Request({ token, view }: { token: string; view: DentistView }) {
   const decision = useDentistDecision(token)
   const [decidedBy, setDecidedBy] = useState<DentistDecidedBy>('DENTIST')
   const recorded = view.decision
+  const conflict = decision.data?.kind === 'view' && decision.data.conflict
+  const recordedLabel = recorded
+    ? (view.message.options.find((o) => o.key === recorded.choice.toLowerCase())
+        ?.label ?? CHOICE_WORDING[recorded.choice])
+    : null
 
   return (
     <>
@@ -64,10 +75,14 @@ function Request({ token, view }: { token: string; view: DentistView }) {
       {recorded ? (
         <div className="dentist-card" role="status">
           <p>
-            {decision.data
+            {decision.data && !conflict
               ? CONFIRMATION[recorded.choice]
-              : `A choice was already recorded: ${CONFIRMATION[recorded.choice].replace(/^Thanks — /, '')}`}
+              : `This choice was already recorded: ${recordedLabel}`}
           </p>
+        </div>
+      ) : conflict ? (
+        <div className="dentist-card" role="status">
+          <p>This case is no longer waiting for a decision</p>
         </div>
       ) : (
         <>

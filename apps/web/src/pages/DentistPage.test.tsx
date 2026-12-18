@@ -1,0 +1,193 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DentistView } from '../api'
+
+const net = vi.hoisted(() => ({
+  handler: (async () => new Response('{}')) as (
+    req: Request,
+  ) => Promise<Response>,
+}))
+globalThis.fetch = ((input: Request) => net.handler(input)) as typeof fetch
+
+vi.mock('@react-three/fiber', () => ({ useLoader: { clear() {} } }))
+vi.mock('@react-three/drei', () => ({ useGLTF: { clear() {} } }))
+vi.mock('three/examples/jsm/loaders/STLLoader.js', () => ({ STLLoader: class {} }))
+vi.mock('../viewer/HeatmapViewer', () => ({
+  HeatmapViewer: () => <div data-testid="viewer" />,
+}))
+
+const { DentistPage } = await import('./DentistPage')
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+
+const view = (over: Partial<DentistView> = {}): DentistView => ({
+  caseRef: 'abcd1234',
+  toothFdi: 36,
+  doctorName: 'Dr Lee',
+  labName: 'Bright Lab',
+  message: {
+    subject: 'Margin check',
+    body: 'Please choose how to continue.',
+    cited_findings: [],
+    options: [
+      { key: 'rescan', label: 'Rescan the tooth', consequence: 'New scan' },
+      { key: 'proceed', label: 'Proceed as is', consequence: 'Accept risk' },
+      { key: 'call_me', label: 'Call me', consequence: 'We talk' },
+    ],
+  },
+  heatmapUrl: 'https://files/heatmap.glb',
+  opposingUrl: null,
+  roi: { center: [0, 0, 0], radius_mm: 8 },
+  minPoint: null,
+  minClearanceMm: 0.3,
+  thresholdMm: 0.5,
+  state: 'awaiting',
+  decision: null,
+  expiresAt: '2030-01-01T00:00:00.000Z',
+  ...over,
+})
+
+const recorded = (choice: 'RESCAN' | 'PROCEED' | 'CALL_ME') =>
+  view({
+    state: 'decided',
+    decision: {
+      choice,
+      decidedBy: 'DENTIST',
+      decidedAt: '2026-01-01T00:00:00.000Z',
+    },
+  })
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/d/tok']}>
+        <Routes>
+          <Route path="/d/:token" element={<DentistPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+/** Serves GET with `get` and POST with `post`, recording POST bodies. */
+function serve(get: () => Response, post?: () => Response) {
+  const posts: unknown[] = []
+  net.handler = async (req) => {
+    if (req.method === 'POST') {
+      posts.push(await req.json())
+      return post ? post() : json(200, view())
+    }
+    return get()
+  }
+  return posts
+}
+
+describe('DentistPage', () => {
+  beforeEach(() => {
+    net.handler = async () => json(200, view())
+  })
+
+  it('renders the request with its options', async () => {
+    serve(() => json(200, view()))
+    renderPage()
+    expect(await screen.findByText('Margin check')).toBeTruthy()
+    expect(screen.getByText('Bright Lab · Case abcd1234')).toBeTruthy()
+    expect(screen.getByText('Rescan the tooth')).toBeTruthy()
+    expect(screen.getByText('Proceed as is')).toBeTruthy()
+    expect(screen.getByText('Call me')).toBeTruthy()
+  })
+
+  it('sends the chosen option and who is deciding', async () => {
+    const posts = serve(() => json(200, view()), () => json(200, recorded('PROCEED')))
+    renderPage()
+    await screen.findByText('Margin check')
+    fireEvent.click(screen.getByLabelText('Assistant'))
+    fireEvent.click(screen.getByText('Proceed as is'))
+    await waitFor(() =>
+      expect(posts).toEqual([{ choice: 'PROCEED', decidedBy: 'ASSISTANT' }]),
+    )
+    expect(
+      await screen.findByText(
+        'Thanks — the lab will proceed as is. The lab has been notified.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('disables the options while the choice is being sent', async () => {
+    let release: (r: Response) => void = () => {}
+    net.handler = async (req) =>
+      req.method === 'POST'
+        ? new Promise<Response>((resolve) => (release = resolve))
+        : json(200, view())
+    renderPage()
+    await screen.findByText('Margin check')
+    fireEvent.click(screen.getByText('Rescan the tooth'))
+    await waitFor(() =>
+      expect(
+        (screen.getByText('Call me').closest('button') as HTMLButtonElement)
+          .disabled,
+      ).toBe(true),
+    )
+    expect(
+      (screen.getByText('Proceed as is').closest('button') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    release(json(200, recorded('RESCAN')))
+    await screen.findByText(/rescan requested/)
+  })
+
+  it('says a link that is not valid is not valid', async () => {
+    serve(() => json(404, {}))
+    renderPage()
+    expect(await screen.findByText('This link is not valid.')).toBeTruthy()
+  })
+
+  it('shows the expired message for an expired link', async () => {
+    serve(() => json(410, { message: 'This link has expired.' }))
+    renderPage()
+    expect(await screen.findByText('This link has expired.')).toBeTruthy()
+  })
+
+  it('shows an earlier choice as already recorded when the page opens', async () => {
+    serve(() => json(200, recorded('PROCEED')))
+    renderPage()
+    expect(
+      await screen.findByText('This choice was already recorded: Proceed as is'),
+    ).toBeTruthy()
+  })
+
+  it('409 with a recorded choice names the choice and does not say thanks', async () => {
+    serve(
+      () => json(200, view()),
+      () => json(409, recorded('CALL_ME')),
+    )
+    renderPage()
+    await screen.findByText('Margin check')
+    fireEvent.click(screen.getByText('Rescan the tooth'))
+    expect(
+      await screen.findByText('This choice was already recorded: Call me'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/Thanks/)).toBeNull()
+  })
+
+  it('409 without a recorded choice says the case is no longer waiting', async () => {
+    serve(
+      () => json(200, view()),
+      () => json(409, view({ state: 'awaiting', decision: null })),
+    )
+    renderPage()
+    await screen.findByText('Margin check')
+    fireEvent.click(screen.getByText('Rescan the tooth'))
+    expect(
+      await screen.findByText('This case is no longer waiting for a decision'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/Thanks/)).toBeNull()
+  })
+})
