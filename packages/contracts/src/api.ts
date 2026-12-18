@@ -52,18 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{id}/rx/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RxController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
         CaseStatus: "RECEIVED" | "QC_RUNNING" | "RX_REVIEW" | "QC_PASSED" | "QC_FLAGGED" | "PENDING_REVIEW" | "AWAITING_DECISION" | "ON_HOLD" | "FOLLOW_UP" | "READY_FOR_DESIGN" | "SHIPPED" | "REMAKE_REVIEW" | "REMAKE_IN_PROGRESS";
+        /** @enum {string} */
+        GuaranteeStatus: "NOT_APPLICABLE" | "ELIGIBLE" | "EXCLUDED";
         CaseSummaryDto: {
             /** Format: uuid */
             id: string;
             status: components["schemas"]["CaseStatus"];
             /** @description FDI tooth number */
             toothFdi: number;
+            doctorName: string;
+            guaranteeStatus: components["schemas"]["GuaranteeStatus"];
             /** @description Minimum clearance (mm) of the latest QC run; null until it is measured */
             minClearanceMm: number | null;
             /** @description Clearance threshold (mm) applied to this case */
@@ -72,6 +92,43 @@ export interface components {
             qcError: string | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @enum {string} */
+        Material: "ZIRCONIA" | "LITHIUM_DISILICATE" | "PFM" | "FULL_METAL" | "OTHER";
+        /** @enum {string} */
+        FieldSource: "STRUCTURED" | "LLM" | "TECHNICIAN";
+        CaseTimelineDto: {
+            /** Format: date-time */
+            scanSubmittedAt: string;
+            /** Format: date-time */
+            ingestedAt: string;
+            /** Format: date-time */
+            qcDoneAt: string | null;
+            /** Format: date-time */
+            notifiedAt: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+        };
+        /** @enum {string} */
+        RxExtractionStatus: "DONE" | "FAILED";
+        CaseRxDto: {
+            /** @description Free-text Rx notes as submitted */
+            notes: string;
+            /** @description Structured Rx fields as submitted */
+            structured: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["RxExtractionStatus"];
+            /** @description mock or live */
+            mode: string;
+            model: string | null;
+            latencyMs: number;
+            /** @description The engine's merge of structured and extracted fields (RxExtractResponse.merge): per-field value, source and evidence span, resolved and candidate materials, issues */
+            merge: {
+                [key: string]: unknown;
+            };
+            /** @description Technician who confirmed the material, if one did */
+            confirmedBy: string | null;
         };
         RoiDto: {
             /** @description x, y, z in millimetres, in the prep mesh frame */
@@ -90,6 +147,11 @@ export interface components {
         QcFindingType: "CLEARANCE" | "RX_MISSING" | "RX_CONFLICT" | "RX_LOW_CONFIDENCE";
         /** @enum {string} */
         Severity: "LOW" | "MEDIUM" | "HIGH";
+        RxFindingDetailDto: {
+            /** @enum {string} */
+            field: "material" | "shade" | "fdi";
+            message: string;
+        };
         QcFindingDto: {
             /** Format: uuid */
             id: string;
@@ -100,6 +162,8 @@ export interface components {
             severity: components["schemas"]["Severity"];
             /** @description Location (mm, prep mesh frame); null for findings without a location */
             point: number[] | null;
+            /** @description The Rx field and what is wrong with it; null for clearance */
+            detail: components["schemas"]["RxFindingDetailDto"] | null;
         };
         CaseEventDto: {
             seq: number;
@@ -126,6 +190,8 @@ export interface components {
             status: components["schemas"]["CaseStatus"];
             /** @description FDI tooth number */
             toothFdi: number;
+            doctorName: string;
+            guaranteeStatus: components["schemas"]["GuaranteeStatus"];
             /** @description Minimum clearance (mm) of the latest QC run; null until it is measured */
             minClearanceMm: number | null;
             /** @description Clearance threshold (mm) applied to this case */
@@ -134,6 +200,11 @@ export interface components {
             qcError: string | null;
             /** Format: date-time */
             updatedAt: string;
+            material: components["schemas"]["Material"] | null;
+            materialSource: components["schemas"]["FieldSource"] | null;
+            timeline: components["schemas"]["CaseTimelineDto"];
+            /** @description The Rx extraction; null until one is stored */
+            rx: components["schemas"]["CaseRxDto"] | null;
             /** @description Region of interest around the prep tooth */
             roi: components["schemas"]["RoiDto"];
             /** @description The latest QC run; null before QC first starts */
@@ -158,6 +229,12 @@ export interface components {
             minPoint: number[] | null;
             events: components["schemas"]["CaseEventDto"][];
             chain: components["schemas"]["ChainStatusDto"];
+        };
+        RxConfirmResultDto: {
+            status: components["schemas"]["CaseStatus"];
+            material: components["schemas"]["Material"];
+            /** @description Threshold (mm) now applied */
+            thresholdMm: number;
         };
     };
     responses: never;
@@ -241,6 +318,49 @@ export interface operations {
                 content?: never;
             };
             /** @description The case has no QC error to retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RxController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Material confirmed and the QC result recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RxConfirmResultDto"];
+                };
+            };
+            /** @description Unknown material or no confirmedBy */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The case is not in RX_REVIEW */
             409: {
                 headers: {
                     [name: string]: unknown;

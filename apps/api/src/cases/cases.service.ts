@@ -4,7 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DEFAULT_THRESHOLD_MM } from '../config.js';
-import type { Case, QcRun } from '../generated/prisma/client.js';
+import type { Case, Doctor, QcRun } from '../generated/prisma/client.js';
+import type { RxExtractResponse } from '../qc/engine.client.js';
 import { CaseFileKind } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QcQueue } from '../qc/qc.queue.js';
@@ -24,11 +25,19 @@ type LatestRun = Pick<QcRun, 'minClearanceMm'> | undefined;
 /** The latest QC run first; the detail view shows only that run. */
 const latestRun = { orderBy: { attempt: 'desc' }, take: 1 } as const;
 
-function toSummary(c: Case, run: LatestRun): CaseSummaryDto {
+type CaseWithDoctor = Case & { doctor: Pick<Doctor, 'displayName'> };
+
+const doctorName = { doctor: { select: { displayName: true } } } as const;
+
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+
+function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
   return {
     id: c.id,
     status: c.status,
     toothFdi: c.toothFdi,
+    doctorName: c.doctor.displayName,
+    guaranteeStatus: c.guaranteeStatus,
     minClearanceMm: run?.minClearanceMm ?? null,
     thresholdMm: c.thresholdMm ?? DEFAULT_THRESHOLD_MM,
     qcError: c.qcError,
@@ -53,6 +62,7 @@ export class CasesService {
     const cases = await this.prisma.case.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
+        ...doctorName,
         qcRuns: { ...latestRun, select: { minClearanceMm: true } },
       },
     });
@@ -63,6 +73,8 @@ export class CasesService {
     const c = await this.prisma.case.findUnique({
       where: { id },
       include: {
+        ...doctorName,
+        rxExtraction: true,
         files: { orderBy: { createdAt: 'desc' } },
         qcRuns: {
           ...latestRun,
@@ -84,7 +96,29 @@ export class CasesService {
     const presign = (file: { storageKey: string } | undefined) =>
       file ? this.storage.presignGet(file.storageKey) : null;
 
+    const rx = c.rxExtraction;
     return Object.assign(toSummary(c, run), {
+      material: c.material,
+      materialSource: c.materialSource,
+      timeline: {
+        scanSubmittedAt: c.scanSubmittedAt.toISOString(),
+        ingestedAt: c.ingestedAt.toISOString(),
+        qcDoneAt: iso(c.qcDoneAt),
+        notifiedAt: iso(c.notifiedAt),
+        decidedAt: iso(c.decidedAt),
+      },
+      rx: rx
+        ? {
+            notes: c.rxNotes,
+            structured: c.rxStructured as Record<string, unknown>,
+            status: rx.status,
+            mode: rx.mode,
+            model: rx.model,
+            latencyMs: rx.latencyMs,
+            merge: (rx.response as unknown as RxExtractResponse).merge,
+            confirmedBy: rx.confirmedBy,
+          }
+        : null,
       roi: c.roi as unknown as Roi,
       qcRun: run
         ? {
@@ -100,6 +134,7 @@ export class CasesService {
         thresholdMm: f.thresholdMm,
         severity: f.severity,
         point: pointOf(f.location),
+        detail: (f.detail as QcFindingDto['detail']) ?? null,
       })),
       heatmapUrl: await presign(heatmap),
       heatmapFileId: heatmap?.id ?? null,

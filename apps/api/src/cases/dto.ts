@@ -1,7 +1,11 @@
 import { ApiProperty, type ApiPropertyOptions } from '@nestjs/swagger';
 import {
   CaseStatus,
+  FieldSource,
+  GuaranteeStatus,
+  Material,
   QcFindingType,
+  RxExtractionStatus,
   Severity,
 } from '../generated/prisma/enums.js';
 
@@ -23,6 +27,12 @@ export class CaseSummaryDto {
 
   @ApiProperty({ type: 'integer', description: 'FDI tooth number' })
   toothFdi: number;
+
+  @ApiProperty({ type: String })
+  doctorName: string;
+
+  @ApiProperty({ enum: GuaranteeStatus, enumName: 'GuaranteeStatus' })
+  guaranteeStatus: GuaranteeStatus;
 
   @ApiProperty({
     type: Number,
@@ -47,6 +57,14 @@ export class CaseSummaryDto {
 
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
+}
+
+export class RxFindingDetailDto {
+  @ApiProperty({ type: String, enum: ['material', 'shade', 'fdi'] })
+  field: string;
+
+  @ApiProperty({ type: String })
+  message: string;
 }
 
 export class QcFindingDto {
@@ -76,6 +94,13 @@ export class QcFindingDto {
       'Location (mm, prep mesh frame); null for findings without a location',
   })
   point: Point3 | null;
+
+  @ApiProperty({
+    type: RxFindingDetailDto,
+    nullable: true,
+    description: 'The Rx field and what is wrong with it; null for clearance',
+  })
+  detail: RxFindingDetailDto | null;
 }
 
 export class RoiDto {
@@ -141,7 +166,98 @@ export class ChainStatusDto {
   brokenAtSeq: number | null;
 }
 
+export class CaseTimelineDto {
+  @ApiProperty({ type: String, format: 'date-time' })
+  scanSubmittedAt: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  ingestedAt: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  qcDoneAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  notifiedAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  decidedAt: string | null;
+}
+
+export class CaseRxDto {
+  @ApiProperty({ type: String, description: 'Free-text Rx notes as submitted' })
+  notes: string;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description: 'Structured Rx fields as submitted',
+  })
+  structured: Record<string, unknown>;
+
+  @ApiProperty({ enum: RxExtractionStatus, enumName: 'RxExtractionStatus' })
+  status: RxExtractionStatus;
+
+  @ApiProperty({ type: String, description: 'mock or live' })
+  mode: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  model: string | null;
+
+  @ApiProperty({ type: 'integer' })
+  latencyMs: number;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      "The engine's merge of structured and extracted fields (RxExtractResponse.merge): per-field value, source and evidence span, resolved and candidate materials, issues",
+  })
+  merge: Record<string, unknown>;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Technician who confirmed the material, if one did',
+  })
+  confirmedBy: string | null;
+}
+
+export class ConfirmMaterialDto {
+  @ApiProperty({ enum: Material, enumName: 'Material' })
+  material: Material;
+
+  @ApiProperty({ type: String, description: 'Name of the technician' })
+  confirmedBy: string;
+}
+
+export class RxConfirmResultDto {
+  @ApiProperty({ enum: CaseStatus, enumName: 'CaseStatus' })
+  status: CaseStatus;
+
+  @ApiProperty({ enum: Material, enumName: 'Material' })
+  material: Material;
+
+  @ApiProperty({ type: Number, description: 'Threshold (mm) now applied' })
+  thresholdMm: number;
+}
+
 export class CaseDetailDto extends CaseSummaryDto {
+  @ApiProperty({ enum: Material, enumName: 'Material', nullable: true })
+  material: Material | null;
+
+  @ApiProperty({ enum: FieldSource, enumName: 'FieldSource', nullable: true })
+  materialSource: FieldSource | null;
+
+  @ApiProperty({ type: CaseTimelineDto })
+  timeline: CaseTimelineDto;
+
+  @ApiProperty({
+    type: CaseRxDto,
+    nullable: true,
+    description: 'The Rx extraction; null until one is stored',
+  })
+  rx: CaseRxDto | null;
+
   @ApiProperty({
     type: RoiDto,
     description: 'Region of interest around the prep tooth',

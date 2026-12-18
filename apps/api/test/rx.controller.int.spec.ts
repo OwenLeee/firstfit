@@ -1,0 +1,202 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import {
+  CaseStatus,
+  FieldSource,
+  GuaranteeStatus,
+  Material,
+  QcFindingType,
+} from '../src/generated/prisma/enums.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { DECISION_ROUTER } from '../src/qc/decision-router.js';
+import { QcWorker } from '../src/qc/qc.worker.js';
+import { Sweeper } from '../src/qc/sweeper.js';
+import {
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
+import { RxWorker } from '../src/rx/rx.worker.js';
+import {
+  clearanceResponse,
+  conflictRx,
+  harness,
+  type Harness,
+  resultEvents,
+  startedCase,
+} from './rx-fixtures.js';
+
+// The HTTP layer runs on the real AppModule against the test database. The job
+// workers and sweeper are replaced, so no job is consumed while the app is up;
+// cases are brought to RX_REVIEW by calling the handlers with a stubbed engine.
+describe('RxController (integration)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let h: Harness;
+  const route = vi.fn();
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(QcWorker)
+      .useValue({})
+      .overrideProvider(RxWorker)
+      .useValue({})
+      .overrideProvider(Sweeper)
+      .useValue({})
+      .overrideProvider(DECISION_ROUTER)
+      .useValue({ route })
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
+    route.mockReset().mockResolvedValue('review');
+    h = harness(prisma);
+  });
+
+  const http = () => request(app.getHttpServer());
+  const load = (id: string) =>
+    prisma.case.findUniqueOrThrow({
+      where: { id },
+      include: { rxExtraction: true },
+    });
+
+  /** A zirconia / lithium disilicate conflict measured at `minMm`. */
+  async function decidedConflict(minMm: number) {
+    const c = await startedCase(prisma, h, {
+      rxStructured: { material: 'zirconia' },
+      rxNotes: '#36 emax crown, A2',
+    });
+    h.rxExtract.mockResolvedValue(conflictRx());
+    h.clearance.mockResolvedValue(clearanceResponse(minMm));
+    await h.rxWorker.handle(c.id);
+    await h.qcWorker.handle(c.id, c.qcRunId);
+    return c;
+  }
+
+  const confirm = (id: string, material: string) =>
+    http()
+      .post(`/cases/${id}/rx/confirm`)
+      .send({ material, confirmedBy: 'J. Park' });
+
+  it("confirm in RX_REVIEW flags with the confirmed material's threshold", async () => {
+    const { id, qcRunId } = await decidedConflict(1.2);
+    expect((await load(id)).status).toBe(CaseStatus.RX_REVIEW);
+
+    const res = await confirm(id, Material.LITHIUM_DISILICATE).expect(200);
+
+    expect(res.body).toEqual({
+      status: CaseStatus.QC_FLAGGED,
+      material: Material.LITHIUM_DISILICATE,
+      thresholdMm: 1.5,
+    });
+    const c = await load(id);
+    expect(c).toMatchObject({
+      status: CaseStatus.QC_FLAGGED,
+      material: Material.LITHIUM_DISILICATE,
+      materialSource: FieldSource.TECHNICIAN,
+      thresholdMm: 1.5,
+      guaranteeStatus: GuaranteeStatus.NOT_APPLICABLE,
+    });
+    expect(c.rxExtraction?.confirmedBy).toBe('J. Park');
+    expect(c.rxExtraction?.confirmedAt).not.toBeNull();
+    const clearance = await prisma.qcFinding.findMany({
+      where: { qcRunId, type: QcFindingType.CLEARANCE },
+    });
+    expect(clearance).toHaveLength(1);
+    expect(clearance[0]).toMatchObject({ measuredMm: 1.2, thresholdMm: 1.5 });
+    const last = await prisma.caseEvent.findFirstOrThrow({
+      where: { caseId: id },
+      orderBy: { seq: 'desc' },
+    });
+    expect(last).toMatchObject({
+      fromStatus: CaseStatus.RX_REVIEW,
+      toStatus: CaseStatus.QC_FLAGGED,
+      actor: 'J. Park',
+      payload: {
+        material: Material.LITHIUM_DISILICATE,
+        confirmed_by: 'J. Park',
+        threshold_mm: 1.5,
+        min_clearance_mm: 1.2,
+      },
+    });
+    expect(route).toHaveBeenCalledWith(id);
+  });
+
+  it('confirm that passes sets ELIGIBLE', async () => {
+    const { id, qcRunId } = await decidedConflict(1.2);
+
+    await confirm(id, Material.ZIRCONIA).expect(200);
+
+    expect(await load(id)).toMatchObject({
+      status: CaseStatus.QC_PASSED,
+      material: Material.ZIRCONIA,
+      materialSource: FieldSource.TECHNICIAN,
+      thresholdMm: 1.0,
+      guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+    });
+    expect(
+      await prisma.qcFinding.count({
+        where: { qcRunId, type: QcFindingType.CLEARANCE },
+      }),
+    ).toBe(0);
+    expect(route).not.toHaveBeenCalled();
+  });
+
+  it('confirm outside RX_REVIEW is 409', async () => {
+    const flagged = await decidedConflict(0.6);
+    expect((await load(flagged.id)).status).toBe(CaseStatus.QC_FLAGGED);
+    const running = await startedCase(prisma, h);
+    const clearance = clearanceResponse(0.6);
+    h.clearance.mockResolvedValue(clearance);
+    await h.qcWorker.handle(running.id, running.qcRunId);
+    expect((await load(running.id)).status).toBe(CaseStatus.QC_RUNNING);
+
+    await confirm(flagged.id, Material.ZIRCONIA).expect(409);
+    await confirm(running.id, Material.ZIRCONIA).expect(409);
+
+    expect(await load(flagged.id)).toMatchObject({
+      material: null,
+      materialSource: null,
+    });
+    expect(await load(running.id)).toMatchObject({
+      status: CaseStatus.QC_RUNNING,
+      material: null,
+    });
+    expect(await resultEvents(prisma, running.id)).toHaveLength(0);
+  });
+
+  it('a second confirm is 409', async () => {
+    const { id } = await decidedConflict(1.2);
+
+    await confirm(id, Material.ZIRCONIA).expect(200);
+    await confirm(id, Material.LITHIUM_DISILICATE).expect(409);
+
+    expect((await load(id)).material).toBe(Material.ZIRCONIA);
+  });
+
+  it('confirm validates its body and the case id', async () => {
+    const { id } = await decidedConflict(1.2);
+
+    await confirm(id, 'unobtainium').expect(400);
+    await http()
+      .post(`/cases/${id}/rx/confirm`)
+      .send({ material: Material.ZIRCONIA })
+      .expect(400);
+    await confirm('00000000-0000-4000-8000-000000000000', Material.PFM).expect(
+      404,
+    );
+    await confirm('nope', Material.PFM).expect(400);
+    expect((await load(id)).status).toBe(CaseStatus.RX_REVIEW);
+  });
+});

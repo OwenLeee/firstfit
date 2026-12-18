@@ -8,6 +8,7 @@ import { CaseTransitionsService } from '../src/cases/case-transitions.service.js
 import {
   CaseFileKind,
   CaseStatus,
+  FieldSource,
   Material,
 } from '../src/generated/prisma/enums.js';
 import { BossService } from '../src/jobs/boss.service.js';
@@ -99,7 +100,10 @@ describe('CasesController (integration)', () => {
     });
     await prisma.case.update({
       where: { id: c.id },
-      data: { material: Material.ZIRCONIA },
+      data: {
+        material: Material.ZIRCONIA,
+        materialSource: FieldSource.TECHNICIAN,
+      },
     });
     await prisma.caseFile.createMany({
       data: [
@@ -277,6 +281,8 @@ describe('CasesController (integration)', () => {
       id: fresh.id,
       status: CaseStatus.RECEIVED,
       toothFdi: 11,
+      doctorName: 'Dr. A. Lee',
+      guaranteeStatus: 'NOT_APPLICABLE',
       minClearanceMm: null,
       thresholdMm: 0.8,
       qcError: null,

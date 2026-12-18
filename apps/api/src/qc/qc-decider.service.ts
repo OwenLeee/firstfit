@@ -1,28 +1,43 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import { DEFAULT_THRESHOLD_MM } from '../config.js';
 import type { Case, QcRun } from '../generated/prisma/client.js';
 import {
   CaseStatus,
+  FieldSource,
   GuaranteeStatus,
   type Material,
   QcFindingType,
+  Severity,
 } from '../generated/prisma/enums.js';
 import type { TxClient } from '../prisma/prisma.service.js';
-import {
-  clearanceOutcome,
-  decideOutcome,
-  type DecideOutcome,
-} from './decide.js';
+import { toPrismaMaterial } from '../rx/material.js';
+import { decideOutcome, type DecideOutcome } from './decide.js';
+import { DECISION_ROUTER, type DecisionRouter } from './decision-router.js';
+import type { RxExtractResponse } from './engine.client.js';
 
 export type DecideResult = 'waiting' | 'skipped' | DecideOutcome['kind'];
 
 type ClearanceResult = Extract<DecideOutcome, { kind: 'passed' | 'flagged' }>;
+type RxMerge = RxExtractResponse['merge'];
+type RxIssue = RxMerge['issues'][number];
+
+export type ConfirmResult = {
+  status: CaseStatus;
+  material: Material;
+  thresholdMm: number;
+};
 
 const STATUS_OF: Record<DecideOutcome['kind'], CaseStatus> = {
   passed: CaseStatus.QC_PASSED,
   flagged: CaseStatus.QC_FLAGGED,
   rx_review: CaseStatus.RX_REVIEW,
+};
+
+const FINDING_OF: Record<RxIssue['type'], QcFindingType> = {
+  rx_missing: QcFindingType.RX_MISSING,
+  rx_conflict: QcFindingType.RX_CONFLICT,
+  rx_low_confidence: QcFindingType.RX_LOW_CONFIDENCE,
 };
 
 /**
@@ -62,37 +77,116 @@ export async function applyQcOutcome(
   });
 }
 
-async function clearQcError(tx: TxClient, caseId: string): Promise<void> {
-  await tx.case.update({ where: { id: caseId }, data: { qcError: null } });
+/** One LOW finding per Rx issue, on the run being decided. */
+async function createRxFindings(
+  tx: TxClient,
+  caseId: string,
+  qcRunId: string,
+  issues: RxIssue[],
+): Promise<void> {
+  if (issues.length === 0) return;
+  await tx.qcFinding.createMany({
+    data: issues.map((i) => ({
+      caseId,
+      qcRunId,
+      type: FINDING_OF[i.type],
+      severity: Severity.LOW,
+      detail: { field: i.field, message: i.detail },
+    })),
+  });
 }
 
-/** Turns a measured QC run into the case's QC result transition. */
+async function labThresholds(
+  tx: TxClient,
+  labId: string,
+): Promise<Partial<Record<Material, number>>> {
+  const rows = await tx.labThreshold.findMany({ where: { labId } });
+  return Object.fromEntries(rows.map((r) => [r.material, r.minOcclusalMm]));
+}
+
+const latestRunOf = (tx: TxClient, caseId: string) =>
+  tx.qcRun.findFirst({ where: { caseId }, orderBy: { attempt: 'desc' } });
+
+/** The material this case is measured against, and where it came from. */
+function resolveMaterial(
+  c: Case,
+  merge: RxMerge | null,
+): { material: Material | null; source: FieldSource | null } {
+  if (c.materialSource !== null) {
+    return { material: c.material, source: c.materialSource };
+  }
+  if (!merge?.resolved_material) return { material: null, source: null };
+  return {
+    material: toPrismaMaterial(merge.resolved_material),
+    source:
+      merge.material.source === 'structured'
+        ? FieldSource.STRUCTURED
+        : FieldSource.LLM,
+  };
+}
+
+/**
+ * Turns a QC run's two results, the clearance measurement and the Rx
+ * extraction, into the case's QC result transition.
+ */
 @Injectable()
 export class QcDecider {
-  constructor(private readonly transitions: CaseTransitionsService) {}
+  private readonly logger = new Logger(QcDecider.name);
+
+  // Both injected explicitly: with a token on one parameter, a build without
+  // decorator metadata (tsx) would leave the other undefined.
+  constructor(
+    @Inject(CaseTransitionsService)
+    private readonly transitions: CaseTransitionsService,
+    @Inject(DECISION_ROUTER) private readonly router: DecisionRouter,
+  ) {}
 
   /**
-   * Decides the latest QC run of a QC_RUNNING case, under the case lock, so
-   * concurrent callers record exactly one result. `waiting` when the run has
-   * no clearance yet, `skipped` when the case has already left QC_RUNNING.
+   * Decides the latest QC run of a QC_RUNNING case. Both result jobs call this
+   * after saving their result; every read happens under the case lock, so
+   * whichever call comes last sees both results, and concurrent calls record
+   * exactly one transition. `waiting` while the run has no clearance or the
+   * case has neither an Rx extraction nor a technician-set material;
+   * `skipped` once the case has left QC_RUNNING.
    */
   async decide(caseId: string): Promise<DecideResult> {
-    let result: DecideResult = 'skipped';
+    let result = 'skipped' as DecideResult;
     await this.transitions.transitionWith(caseId, 'system', async (tx, c) => {
       if (c.status !== CaseStatus.QC_RUNNING) {
         result = 'skipped';
         return null;
       }
-      const run = await tx.qcRun.findFirst({
-        where: { caseId },
-        orderBy: { attempt: 'desc' },
-      });
-      if (!run?.clearanceDoneAt || run.minClearanceMm === null) {
+      const run = await latestRunOf(tx, caseId);
+      const rx = await tx.rxExtraction.findUnique({ where: { caseId } });
+      if (
+        !run?.clearanceDoneAt ||
+        run.minClearanceMm === null ||
+        (!rx && c.materialSource !== FieldSource.TECHNICIAN)
+      ) {
         result = 'waiting';
         return null;
       }
-      const outcome = await this.outcomeFor(tx, c, run.minClearanceMm);
+      const merge = rx ? (rx.response as RxExtractResponse).merge : null;
+      const resolved = resolveMaterial(c, merge);
+      const outcome = decideOutcome({
+        minClearanceMm: run.minClearanceMm,
+        resolvedMaterial: resolved.material,
+        candidateMaterials: (merge?.candidate_materials ?? []).map(
+          toPrismaMaterial,
+        ),
+        thresholds: await labThresholds(tx, c.labId),
+        fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
+      });
       result = outcome.kind;
+      // Every run that uses the extraction shows why the material is
+      // unresolved; a technician-confirmed material settles the material ones.
+      const issues = (merge?.issues ?? []).filter(
+        (i) =>
+          !(
+            i.field === 'material' &&
+            c.materialSource === FieldSource.TECHNICIAN
+          ),
+      );
       return {
         to: STATUS_OF[outcome.kind],
         payload: {
@@ -102,38 +196,115 @@ export class QcDecider {
           min_clearance_mm: run.minClearanceMm,
           min_point: run.minPoint,
           threshold_mm: outcome.thresholdMm,
-          material: c.material,
+          material: resolved.material,
+          material_source: resolved.source,
+          candidate_materials: merge?.candidate_materials ?? [],
+          rx_issues: issues.map((i) => `${i.type}:${i.field}`),
           engine_elapsed_ms: run.engineElapsedMs,
           warnings: run.warnings,
         },
-        apply:
-          outcome.kind === 'rx_review'
-            ? (t) => clearQcError(t, c.id)
-            : (t) => applyQcOutcome(t, c, run, outcome),
+        apply: async (t) => {
+          if (outcome.kind === 'rx_review') {
+            await t.case.update({
+              where: { id: c.id },
+              data: { qcDoneAt: new Date(), qcError: null },
+            });
+          } else {
+            await applyQcOutcome(t, c, run, outcome);
+            if (c.materialSource === null && resolved.material !== null) {
+              await t.case.update({
+                where: { id: c.id },
+                data: {
+                  material: resolved.material,
+                  materialSource: resolved.source,
+                },
+              });
+            }
+          }
+          await createRxFindings(t, c.id, run.id, issues);
+        },
       };
     });
+    if (result === 'flagged') await this.route(caseId);
     return result;
   }
 
-  private async outcomeFor(
-    tx: TxClient,
-    c: Case,
-    minClearanceMm: number,
-  ): Promise<DecideOutcome> {
-    // A case without a material is measured against the fallback threshold.
-    if (c.material === null) {
-      return clearanceOutcome(minClearanceMm, DEFAULT_THRESHOLD_MM);
-    }
-    const rows = await tx.labThreshold.findMany({ where: { labId: c.labId } });
-    const thresholds: Partial<Record<Material, number>> = Object.fromEntries(
-      rows.map((r) => [r.material, r.minOcclusalMm]),
+  /**
+   * A technician's material for a case in RX_REVIEW: measures the latest run
+   * against that material's threshold and records the result, like decide.
+   * 409 unless the case is in RX_REVIEW (QC_RUNNING -> QC_FLAGGED is also a
+   * legal edge, so the transition table alone would let it through).
+   */
+  async confirmMaterial(
+    caseId: string,
+    material: Material,
+    confirmedBy: string,
+  ): Promise<ConfirmResult> {
+    let confirmed: ConfirmResult | undefined;
+    await this.transitions.transitionWith(
+      caseId,
+      confirmedBy,
+      async (tx, c) => {
+        if (c.status !== CaseStatus.RX_REVIEW) {
+          throw new ConflictException(
+            `Case ${caseId} is ${c.status}, not awaiting material confirmation`,
+          );
+        }
+        const run = await latestRunOf(tx, caseId);
+        if (run?.minClearanceMm == null) {
+          throw new ConflictException(`Case ${caseId} has no measured QC run`);
+        }
+        const outcome = decideOutcome({
+          minClearanceMm: run.minClearanceMm,
+          resolvedMaterial: material,
+          candidateMaterials: [],
+          thresholds: await labThresholds(tx, c.labId),
+          fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
+        });
+        if (outcome.kind === 'rx_review') {
+          throw new Error('unreachable: a resolved material always decides');
+        }
+        const to = STATUS_OF[outcome.kind];
+        confirmed = { status: to, material, thresholdMm: outcome.thresholdMm };
+        return {
+          to,
+          payload: {
+            material,
+            confirmed_by: confirmedBy,
+            threshold_mm: outcome.thresholdMm,
+            min_clearance_mm: run.minClearanceMm,
+          },
+          apply: async (t) => {
+            await applyQcOutcome(t, c, run, outcome);
+            await t.case.update({
+              where: { id: c.id },
+              data: { material, materialSource: FieldSource.TECHNICIAN },
+            });
+            await t.rxExtraction.updateMany({
+              where: { caseId },
+              data: { confirmedBy, confirmedAt: new Date() },
+            });
+          },
+        };
+      },
     );
-    return decideOutcome({
-      minClearanceMm,
-      resolvedMaterial: c.material,
-      candidateMaterials: [],
-      thresholds,
-      fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
-    });
+    if (!confirmed) throw new Error('unreachable: confirm always transitions');
+    if (confirmed.status === CaseStatus.QC_FLAGGED) await this.route(caseId);
+    return confirmed;
+  }
+
+  /**
+   * Hands a just-flagged case to the router. A failure is logged, not thrown:
+   * the case is already QC_FLAGGED, a retried job would only skip it, and the
+   * sweeper routes flagged cases left behind.
+   */
+  private async route(caseId: string): Promise<void> {
+    try {
+      await this.router.route(caseId);
+    } catch (err) {
+      this.logger.error(
+        `routing flagged case ${caseId} failed; left for the sweeper: ${String(err)}`,
+      );
+    }
   }
 }

@@ -1,5 +1,10 @@
 import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
-import { CaseFileKind, CaseStatus } from '../src/generated/prisma/enums.js';
+import {
+  CaseFileKind,
+  CaseStatus,
+  FieldSource,
+  Material,
+} from '../src/generated/prisma/enums.js';
 import type { BossService } from '../src/jobs/boss.service.js';
 import {
   REFERENCE_IDS,
@@ -10,6 +15,7 @@ import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { components } from '@firstfit/contracts/engine';
 import { ConflictException } from '@nestjs/common';
 import type { EngineClient } from '../src/qc/engine.client.js';
+import { NoopDecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
@@ -41,7 +47,12 @@ describe('Sweeper (integration)', () => {
     const engine = {
       clearance: vi.fn().mockResolvedValue(response),
     } as unknown as EngineClient;
-    worker = new QcWorker(prisma, engine, new QcDecider(transitions), boss);
+    worker = new QcWorker(
+      prisma,
+      engine,
+      new QcDecider(transitions, new NoopDecisionRouter()),
+      boss,
+    );
   });
 
   afterAll(async () => {
@@ -63,6 +74,14 @@ describe('Sweeper (integration)', () => {
       toothFdi: 36,
       roi: { center: [0, 0, 0], radius_mm: 4 },
       actor: 'tech',
+    });
+    // A technician-set material: QC decides on clearance alone.
+    await prisma.case.update({
+      where: { id: c.id },
+      data: {
+        material: Material.ZIRCONIA,
+        materialSource: FieldSource.TECHNICIAN,
+      },
     });
     await prisma.caseFile.createMany({
       data: [

@@ -88,6 +88,46 @@
           "cases"
         ]
       }
+    },
+    "/cases/{id}/rx/confirm": {
+      "post": {
+        "operationId": "RxController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Material confirmed and the QC result recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RxConfirmResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown material or no confirmedBy"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The case is not in RX_REVIEW"
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
     }
   },
   "info": {
@@ -118,6 +158,14 @@
           "REMAKE_IN_PROGRESS"
         ]
       },
+      "GuaranteeStatus": {
+        "type": "string",
+        "enum": [
+          "NOT_APPLICABLE",
+          "ELIGIBLE",
+          "EXCLUDED"
+        ]
+      },
       "CaseSummaryDto": {
         "type": "object",
         "properties": {
@@ -135,6 +183,16 @@
           "toothFdi": {
             "type": "integer",
             "description": "FDI tooth number"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "guaranteeStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuaranteeStatus"
+              }
+            ]
           },
           "minClearanceMm": {
             "type": "number",
@@ -159,10 +217,124 @@
           "id",
           "status",
           "toothFdi",
+          "doctorName",
+          "guaranteeStatus",
           "minClearanceMm",
           "thresholdMm",
           "qcError",
           "updatedAt"
+        ]
+      },
+      "Material": {
+        "type": "string",
+        "enum": [
+          "ZIRCONIA",
+          "LITHIUM_DISILICATE",
+          "PFM",
+          "FULL_METAL",
+          "OTHER"
+        ]
+      },
+      "FieldSource": {
+        "type": "string",
+        "enum": [
+          "STRUCTURED",
+          "LLM",
+          "TECHNICIAN"
+        ]
+      },
+      "CaseTimelineDto": {
+        "type": "object",
+        "properties": {
+          "scanSubmittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ingestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "qcDoneAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "notifiedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "scanSubmittedAt",
+          "ingestedAt",
+          "qcDoneAt",
+          "notifiedAt",
+          "decidedAt"
+        ]
+      },
+      "RxExtractionStatus": {
+        "type": "string",
+        "enum": [
+          "DONE",
+          "FAILED"
+        ]
+      },
+      "CaseRxDto": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "string",
+            "description": "Free-text Rx notes as submitted"
+          },
+          "structured": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Structured Rx fields as submitted"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxExtractionStatus"
+              }
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "description": "mock or live"
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "latencyMs": {
+            "type": "integer"
+          },
+          "merge": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The engine's merge of structured and extracted fields (RxExtractResponse.merge): per-field value, source and evidence span, resolved and candidate materials, issues"
+          },
+          "confirmedBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "Technician who confirmed the material, if one did"
+          }
+        },
+        "required": [
+          "notes",
+          "structured",
+          "status",
+          "mode",
+          "model",
+          "latencyMs",
+          "merge",
+          "confirmedBy"
         ]
       },
       "RoiDto": {
@@ -226,6 +398,26 @@
           "HIGH"
         ]
       },
+      "RxFindingDetailDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "material",
+              "shade",
+              "fdi"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ]
+      },
       "QcFindingDto": {
         "type": "object",
         "properties": {
@@ -265,6 +457,16 @@
             "items": {
               "type": "number"
             }
+          },
+          "detail": {
+            "nullable": true,
+            "description": "The Rx field and what is wrong with it; null for clearance",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxFindingDetailDto"
+              }
+            ]
           }
         },
         "required": [
@@ -273,7 +475,8 @@
           "measuredMm",
           "thresholdMm",
           "severity",
-          "point"
+          "point",
+          "detail"
         ]
       },
       "CaseEventDto": {
@@ -362,6 +565,16 @@
             "type": "integer",
             "description": "FDI tooth number"
           },
+          "doctorName": {
+            "type": "string"
+          },
+          "guaranteeStatus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuaranteeStatus"
+              }
+            ]
+          },
           "minClearanceMm": {
             "type": "number",
             "nullable": true,
@@ -379,6 +592,35 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "material": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Material"
+              }
+            ]
+          },
+          "materialSource": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FieldSource"
+              }
+            ]
+          },
+          "timeline": {
+            "$ref": "#/components/schemas/CaseTimelineDto"
+          },
+          "rx": {
+            "nullable": true,
+            "description": "The Rx extraction; null until one is stored",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseRxDto"
+              }
+            ]
           },
           "roi": {
             "description": "Region of interest around the prep tooth",
@@ -451,10 +693,16 @@
           "id",
           "status",
           "toothFdi",
+          "doctorName",
+          "guaranteeStatus",
           "minClearanceMm",
           "thresholdMm",
           "qcError",
           "updatedAt",
+          "material",
+          "materialSource",
+          "timeline",
+          "rx",
           "roi",
           "qcRun",
           "findings",
@@ -465,6 +713,34 @@
           "minPoint",
           "events",
           "chain"
+        ]
+      },
+      "RxConfirmResultDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          },
+          "material": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Material"
+              }
+            ]
+          },
+          "thresholdMm": {
+            "type": "number",
+            "description": "Threshold (mm) now applied"
+          }
+        },
+        "required": [
+          "status",
+          "material",
+          "thresholdMm"
         ]
       }
     }

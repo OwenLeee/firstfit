@@ -5,6 +5,7 @@ import { CasesService } from '../src/cases/cases.service.js';
 import {
   CaseFileKind,
   CaseStatus,
+  FieldSource,
   GuaranteeStatus,
   Material,
 } from '../src/generated/prisma/enums.js';
@@ -17,6 +18,7 @@ import {
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { EngineClient } from '../src/qc/engine.client.js';
+import { NoopDecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
@@ -68,7 +70,7 @@ describe('QcWorker (integration)', () => {
     // Jobs are captured, not run: each test calls handle() itself.
     const boss = { send } as unknown as BossService;
     queue = new QcQueue(prisma, transitions, boss);
-    decider = new QcDecider(transitions);
+    decider = new QcDecider(transitions, new NoopDecisionRouter());
     worker = new QcWorker(
       prisma,
       { clearance } as unknown as EngineClient,
@@ -77,7 +79,8 @@ describe('QcWorker (integration)', () => {
     );
   });
 
-  async function newCase(material: Material | null = Material.ZIRCONIA) {
+  /** A technician-set material, so QC decides on clearance alone. */
+  async function newCase(material: Material = Material.ZIRCONIA) {
     const c = await transitions.createCase({
       labId: REFERENCE_IDS.lab,
       doctorId: REFERENCE_IDS.doctorLee,
@@ -88,7 +91,10 @@ describe('QcWorker (integration)', () => {
       roi: ROI,
       actor: 'tech',
     });
-    await prisma.case.update({ where: { id: c.id }, data: { material } });
+    await prisma.case.update({
+      where: { id: c.id },
+      data: { material, materialSource: FieldSource.TECHNICIAN },
+    });
     await prisma.caseFile.createMany({
       data: [
         {
@@ -109,7 +115,7 @@ describe('QcWorker (integration)', () => {
   }
 
   /** A case started through QcQueue.start, with its QC run. */
-  async function runningCase(material?: Material | null) {
+  async function runningCase(material?: Material) {
     const id = await newCase(material);
     const { qcRunId } = await queue.start(id);
     return { id, qcRunId };
@@ -219,8 +225,8 @@ describe('QcWorker (integration)', () => {
     expect(c.thresholdMm).toBe(1.5);
   });
 
-  it('uses the fallback threshold when the case has no material', async () => {
-    const { id, qcRunId } = await runningCase(null);
+  it('uses the fallback threshold when the material has no lab threshold', async () => {
+    const { id, qcRunId } = await runningCase(Material.OTHER);
     clearance.mockResolvedValue(engineResponse(0.9));
 
     await worker.handle(id, qcRunId);

@@ -2,6 +2,7 @@ import { HttpStatus, UnprocessableEntityException } from '@nestjs/common';
 import {
   CaseFileKind,
   CaseStatus,
+  FieldSource,
   Material,
 } from '../src/generated/prisma/enums.js';
 import { verifyChain, GENESIS_HASH } from '../src/cases/case-hash.js';
@@ -15,6 +16,7 @@ import {
   seedReferenceData,
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { NoopDecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 
 const ROI = {
@@ -275,7 +277,10 @@ describe('CaseTransitionsService (integration)', () => {
     const c = await newCase();
     await prisma.case.update({
       where: { id: c.id },
-      data: { material: Material.ZIRCONIA },
+      data: {
+        material: Material.ZIRCONIA,
+        materialSource: FieldSource.TECHNICIAN,
+      },
     });
     const [prep, opposing] = await Promise.all(
       [CaseFileKind.PREP_ARCH, CaseFileKind.OPPOSING_ARCH].map((kind) =>
@@ -299,7 +304,7 @@ describe('CaseTransitionsService (integration)', () => {
         engineElapsedMs: 5,
       },
     });
-    const decider = new QcDecider(service);
+    const decider = new QcDecider(service, new NoopDecisionRouter());
 
     const started = Date.now();
     await expect(decider.decide(c.id)).resolves.toBe('flagged');

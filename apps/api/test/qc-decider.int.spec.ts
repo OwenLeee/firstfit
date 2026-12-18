@@ -1,0 +1,539 @@
+import { verifyChain } from '../src/cases/case-hash.js';
+import {
+  CaseStatus,
+  FieldSource,
+  GuaranteeStatus,
+  Material,
+  QcFindingType,
+  RxExtractionStatus,
+  Severity,
+} from '../src/generated/prisma/enums.js';
+import { QUEUES } from '../src/jobs/queues.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import {
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
+import {
+  clearanceResponse,
+  CONFLICT_DETAIL,
+  conflictRx,
+  harness,
+  type Harness,
+  putOnHold,
+  resultEvents,
+  startedCase,
+  STORYLINE_NOTES,
+  storylineRx,
+} from './rx-fixtures.js';
+
+// Clearance (qc.clearance) and Rx extraction (rx.extract) run as two jobs that
+// may finish in either order or at once; QcDecider joins them under the case
+// lock. Handlers are called directly; the engine and router are stubs.
+describe('QcDecider joining Rx and clearance (integration)', () => {
+  let prisma: PrismaService;
+  let h: Harness;
+
+  beforeAll(() => {
+    prisma = new PrismaService();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
+    h = harness(prisma);
+  });
+
+  const load = (id: string) =>
+    prisma.case.findUniqueOrThrow({
+      where: { id },
+      include: { findings: true, events: true, rxExtraction: true },
+    });
+  const findingsOf = (qcRunId: string) =>
+    prisma.qcFinding.findMany({ where: { qcRunId } });
+  const rxJobsSent = () =>
+    h.send.mock.calls.filter(([queue]) => queue === QUEUES.rxExtract);
+
+  /** A case whose Rx is the conflict response, started and waiting on both jobs. */
+  const conflictCase = () =>
+    startedCase(prisma, h, {
+      rxStructured: { material: 'zirconia' },
+      rxNotes: '#36 emax crown, A2',
+    });
+
+  it('start sends the clearance and Rx jobs', async () => {
+    const { id, qcRunId } = await startedCase(prisma, h);
+
+    expect(h.send).toHaveBeenCalledWith(QUEUES.qcClearance, {
+      caseId: id,
+      qcRunId,
+    });
+    expect(h.send).toHaveBeenCalledWith(QUEUES.rxExtract, { caseId: id });
+  });
+
+  it('start sends no Rx job when a technician set the material', async () => {
+    await startedCase(prisma, h, { material: Material.ZIRCONIA });
+
+    expect(rxJobsSent()).toHaveLength(0);
+  });
+
+  describe('order A: clearance first', () => {
+    it('waits for Rx when clearance finishes first', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h);
+      h.clearance.mockResolvedValue(clearanceResponse(0.6));
+
+      await expect(h.qcWorker.handle(id, qcRunId)).resolves.toBe('recorded');
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.QC_RUNNING);
+      expect(await resultEvents(prisma, id)).toHaveLength(0);
+      await expect(h.decider.decide(id)).resolves.toBe('waiting');
+    });
+
+    it('decides when Rx arrives', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h);
+      h.clearance.mockResolvedValue(clearanceResponse(0.6));
+      h.rxExtract.mockResolvedValue(storylineRx());
+      await h.qcWorker.handle(id, qcRunId);
+
+      await expect(h.rxWorker.handle(id)).resolves.toBe('recorded');
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+      expect(await resultEvents(prisma, id)).toHaveLength(1);
+      expect(verifyChain(c.events).valid).toBe(true);
+    });
+  });
+
+  describe('order B: Rx first', () => {
+    it('waits for clearance when Rx finishes first', async () => {
+      const { id } = await startedCase(prisma, h);
+      h.rxExtract.mockResolvedValue(storylineRx());
+
+      await expect(h.rxWorker.handle(id)).resolves.toBe('recorded');
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.QC_RUNNING);
+      expect(c.rxExtraction).not.toBeNull();
+      expect(await resultEvents(prisma, id)).toHaveLength(0);
+    });
+
+    it('decides when clearance arrives', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h);
+      h.rxExtract.mockResolvedValue(storylineRx());
+      h.clearance.mockResolvedValue(clearanceResponse(0.6));
+      await h.rxWorker.handle(id);
+
+      await expect(h.qcWorker.handle(id, qcRunId)).resolves.toBe('recorded');
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+      expect(await resultEvents(prisma, id)).toHaveLength(1);
+      expect(verifyChain(c.events).valid).toBe(true);
+    });
+  });
+
+  it('simultaneous Rx and clearance produce one transition', async () => {
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    h.rxExtract.mockResolvedValue(storylineRx());
+    // Several cases, so both finishing orders and true overlap get exercised.
+    for (let i = 0; i < 5; i++) {
+      const { id, qcRunId } = await startedCase(prisma, h);
+
+      await Promise.all([
+        h.qcWorker.handle(id, qcRunId),
+        h.rxWorker.handle(id),
+      ]);
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+      const results = await resultEvents(prisma, id);
+      expect(results).toHaveLength(1);
+      expect(results[0].toStatus).toBe(CaseStatus.QC_FLAGGED);
+      expect(
+        c.findings.filter((f) => f.type === QcFindingType.CLEARANCE),
+      ).toHaveLength(1);
+      expect(c.findings).toHaveLength(1);
+      expect(verifyChain(c.events).valid).toBe(true);
+    }
+  });
+
+  it('rx retry after a failed decide still decides', async () => {
+    const { id, qcRunId } = await startedCase(prisma, h);
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    h.rxExtract.mockResolvedValue(storylineRx());
+    await h.qcWorker.handle(id, qcRunId);
+    const decide = vi
+      .spyOn(h.decider, 'decide')
+      .mockRejectedValueOnce(new Error('db hiccup'));
+
+    await expect(h.rxWorker.handle(id)).rejects.toThrow('db hiccup');
+    const saved = await load(id);
+    expect(saved.status).toBe(CaseStatus.QC_RUNNING);
+    expect(saved.rxExtraction).not.toBeNull();
+
+    await expect(h.rxWorker.handle(id)).resolves.toBe('recorded');
+
+    expect(h.rxExtract).toHaveBeenCalledTimes(1);
+    expect(decide).toHaveBeenCalledTimes(2);
+    expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
+    expect(await resultEvents(prisma, id)).toHaveLength(1);
+  });
+
+  it('duplicate rx delivery stores one extraction', async () => {
+    const { id, qcRunId } = await startedCase(prisma, h);
+    h.rxExtract.mockResolvedValue(storylineRx());
+
+    await Promise.all([h.rxWorker.handle(id), h.rxWorker.handle(id)]);
+
+    expect(await prisma.rxExtraction.count({ where: { caseId: id } })).toBe(1);
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    await h.qcWorker.handle(id, qcRunId);
+    expect(await resultEvents(prisma, id)).toHaveLength(1);
+  });
+
+  it('router failure leaves the case QC_FLAGGED and the job succeeds', async () => {
+    const { id, qcRunId } = await startedCase(prisma, h);
+    h.rxExtract.mockResolvedValue(storylineRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    h.route.mockRejectedValue(new Error('router down'));
+    await h.rxWorker.handle(id);
+
+    await expect(
+      h.qcWorker.processJob({
+        data: { caseId: id, qcRunId },
+        retryCount: 0,
+        retryLimit: 2,
+      }),
+    ).resolves.toBe('recorded');
+
+    expect(h.route).toHaveBeenCalledWith(id);
+    const c = await load(id);
+    expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+    expect(c.qcError).toBeNull();
+  });
+
+  it('routes a flagged case once, and never a passed one', async () => {
+    h.rxExtract.mockResolvedValue(storylineRx());
+    const flagged = await startedCase(prisma, h);
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    await h.rxWorker.handle(flagged.id);
+    await h.qcWorker.handle(flagged.id, flagged.qcRunId);
+    const passed = await startedCase(prisma, h);
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+    await h.rxWorker.handle(passed.id);
+    await h.qcWorker.handle(passed.id, passed.qcRunId);
+
+    expect(h.route).toHaveBeenCalledTimes(1);
+    expect(h.route).toHaveBeenCalledWith(flagged.id);
+  });
+
+  it('storyline fcz: zirconia from notes flags at 1.0', async () => {
+    const { id, qcRunId } = await startedCase(prisma, h);
+    h.rxExtract.mockResolvedValue(storylineRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6004));
+
+    await h.rxWorker.handle(id);
+    await h.qcWorker.handle(id, qcRunId);
+
+    expect(h.rxExtract).toHaveBeenCalledWith({
+      structured: {},
+      notes: STORYLINE_NOTES,
+      case_tooth_fdi: 36,
+    });
+    const c = await load(id);
+    expect(c).toMatchObject({
+      status: CaseStatus.QC_FLAGGED,
+      thresholdMm: 1.0,
+      material: Material.ZIRCONIA,
+      materialSource: FieldSource.LLM,
+    });
+    expect(c.rxExtraction).toMatchObject({
+      status: RxExtractionStatus.DONE,
+      mode: 'mock',
+      model: 'mock',
+      latencyMs: 0,
+      response: storylineRx(),
+    });
+    const findings = await findingsOf(qcRunId);
+    expect(findings.map((f) => f.type)).toEqual([QcFindingType.CLEARANCE]);
+    expect(findings[0]).toMatchObject({
+      measuredMm: 0.6004,
+      thresholdMm: 1.0,
+      severity: Severity.MEDIUM,
+    });
+    const [result] = await resultEvents(prisma, id);
+    expect(result.payload).toMatchObject({
+      qc_run_id: qcRunId,
+      threshold_mm: 1.0,
+      material: Material.ZIRCONIA,
+    });
+  });
+
+  it('structured material resolves as STRUCTURED', async () => {
+    const { id, qcRunId } = await startedCase(prisma, h);
+    const rx = storylineRx();
+    rx.merge.material = {
+      value: 'zirconia',
+      source: 'structured',
+      evidence_span: null,
+      confidence: null,
+    };
+    h.rxExtract.mockResolvedValue(rx);
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+
+    await h.rxWorker.handle(id);
+    await h.qcWorker.handle(id, qcRunId);
+
+    expect(await load(id)).toMatchObject({
+      status: CaseStatus.QC_PASSED,
+      material: Material.ZIRCONIA,
+      materialSource: FieldSource.STRUCTURED,
+      guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+    });
+  });
+
+  it('conflict below every candidate flags with lowest threshold', async () => {
+    const { id, qcRunId } = await conflictCase();
+    h.rxExtract.mockResolvedValue(conflictRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+
+    await h.qcWorker.handle(id, qcRunId);
+    await h.rxWorker.handle(id);
+
+    const c = await load(id);
+    expect(c).toMatchObject({
+      status: CaseStatus.QC_FLAGGED,
+      thresholdMm: 1.0,
+      material: null,
+      materialSource: null,
+    });
+    const findings = await findingsOf(qcRunId);
+    const rx = findings.filter((f) => f.type === QcFindingType.RX_CONFLICT);
+    expect(rx).toHaveLength(1);
+    expect(rx[0]).toMatchObject({
+      severity: Severity.LOW,
+      measuredMm: null,
+      thresholdMm: null,
+      detail: { field: 'material', message: CONFLICT_DETAIL },
+    });
+    expect(
+      findings.filter((f) => f.type === QcFindingType.CLEARANCE),
+    ).toHaveLength(1);
+  });
+
+  it('conflict between thresholds goes to RX_REVIEW', async () => {
+    const { id, qcRunId } = await conflictCase();
+    h.rxExtract.mockResolvedValue(conflictRx());
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+
+    await h.rxWorker.handle(id);
+    await h.qcWorker.handle(id, qcRunId);
+
+    const c = await load(id);
+    expect(c.status).toBe(CaseStatus.RX_REVIEW);
+    expect(c.qcDoneAt).not.toBeNull();
+    expect(c.thresholdMm).toBeNull();
+    expect(c.guaranteeStatus).toBe(GuaranteeStatus.NOT_APPLICABLE);
+    const findings = await findingsOf(qcRunId);
+    expect(findings.map((f) => f.type)).toEqual([QcFindingType.RX_CONFLICT]);
+    expect(await resultEvents(prisma, id)).toHaveLength(1);
+    expect(h.route).not.toHaveBeenCalled();
+  });
+
+  it('rescan reuses the extraction', async () => {
+    const first = await startedCase(prisma, h);
+    h.rxExtract.mockResolvedValue(storylineRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    await h.rxWorker.handle(first.id);
+    await h.qcWorker.handle(first.id, first.qcRunId);
+    await putOnHold(h, first.id);
+    h.send.mockClear();
+
+    const second = await h.queue.start(first.id);
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+    await h.qcWorker.handle(first.id, second.qcRunId);
+
+    expect(rxJobsSent()).toHaveLength(0);
+    expect(h.rxExtract).toHaveBeenCalledTimes(1);
+    const c = await load(first.id);
+    expect(c.status).toBe(CaseStatus.QC_PASSED);
+    expect(c.guaranteeStatus).toBe(GuaranteeStatus.ELIGIBLE);
+    expect(await findingsOf(second.qcRunId)).toEqual([]);
+  });
+
+  it('unresolved material shows its Rx findings on run 2 too', async () => {
+    const first = await conflictCase();
+    h.rxExtract.mockResolvedValue(conflictRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    await h.rxWorker.handle(first.id);
+    await h.qcWorker.handle(first.id, first.qcRunId);
+    await putOnHold(h, first.id);
+
+    const second = await h.queue.start(first.id);
+    h.clearance.mockResolvedValue(clearanceResponse(0.5));
+    await h.qcWorker.handle(first.id, second.qcRunId);
+
+    expect((await load(first.id)).status).toBe(CaseStatus.QC_FLAGGED);
+    for (const qcRunId of [first.qcRunId, second.qcRunId]) {
+      const findings = await findingsOf(qcRunId);
+      expect(
+        findings.filter((f) => f.type === QcFindingType.RX_CONFLICT),
+      ).toHaveLength(1);
+      expect(
+        findings.filter((f) => f.type === QcFindingType.CLEARANCE),
+      ).toHaveLength(1);
+    }
+  });
+
+  describe('failed Rx with no structured material goes to RX_REVIEW unless below every threshold', () => {
+    /** The final attempt of the Rx job, with the engine unreachable. */
+    async function failRx(id: string) {
+      h.rxExtract.mockRejectedValue(new Error('engine unreachable'));
+      await expect(
+        h.rxWorker.processJob({
+          data: { caseId: id },
+          retryCount: 2,
+          retryLimit: 2,
+        }),
+      ).rejects.toThrow('engine unreachable');
+    }
+
+    it('earlier attempts store nothing', async () => {
+      const { id } = await startedCase(prisma, h, { rxNotes: '' });
+      h.rxExtract.mockRejectedValue(new Error('engine unreachable'));
+
+      await expect(
+        h.rxWorker.processJob({
+          data: { caseId: id },
+          retryCount: 1,
+          retryLimit: 2,
+        }),
+      ).rejects.toThrow('engine unreachable');
+
+      expect((await load(id)).rxExtraction).toBeNull();
+    });
+
+    it('goes to RX_REVIEW at 1.2', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h, { rxNotes: '' });
+      h.clearance.mockResolvedValue(clearanceResponse(1.2));
+      await h.qcWorker.handle(id, qcRunId);
+
+      await failRx(id);
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.RX_REVIEW);
+      expect(c.rxExtraction).toMatchObject({
+        status: RxExtractionStatus.FAILED,
+        response: {
+          status: 'failed',
+          merge: {
+            resolved_material: null,
+            candidate_materials: [],
+            issues: [
+              {
+                type: 'rx_low_confidence',
+                field: 'material',
+                detail: 'extraction service unavailable',
+              },
+            ],
+          },
+        },
+      });
+      const findings = await findingsOf(qcRunId);
+      expect(findings).toHaveLength(1);
+      expect(findings[0]).toMatchObject({
+        type: QcFindingType.RX_LOW_CONFIDENCE,
+        severity: Severity.LOW,
+        detail: {
+          field: 'material',
+          message: 'extraction service unavailable',
+        },
+      });
+    });
+
+    it('flags against the lowest lab threshold at 0.6', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h, { rxNotes: '' });
+      await failRx(id);
+      h.clearance.mockResolvedValue(clearanceResponse(0.6));
+
+      await h.qcWorker.handle(id, qcRunId);
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+      expect(c.thresholdMm).toBe(1.0);
+      expect((await findingsOf(qcRunId)).map((f) => f.type).sort()).toEqual([
+        QcFindingType.CLEARANCE,
+        QcFindingType.RX_LOW_CONFIDENCE,
+      ]);
+    });
+
+    it('a final failure after the case left QC_RUNNING stores nothing', async () => {
+      const { id, qcRunId } = await startedCase(prisma, h, {
+        material: Material.ZIRCONIA,
+      });
+      h.clearance.mockResolvedValue(clearanceResponse(0.6));
+      // The case reaches its result while the extraction call is in flight.
+      h.rxExtract.mockImplementation(async () => {
+        await h.qcWorker.handle(id, qcRunId);
+        throw new Error('engine unreachable');
+      });
+
+      await expect(
+        h.rxWorker.processJob({
+          data: { caseId: id },
+          retryCount: 2,
+          retryLimit: 2,
+        }),
+      ).rejects.toThrow('engine unreachable');
+
+      const c = await load(id);
+      expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+      expect(c.rxExtraction).toBeNull();
+    });
+  });
+
+  it('a technician material leaves out material issues on later runs', async () => {
+    const first = await conflictCase();
+    h.rxExtract.mockResolvedValue(conflictRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    await h.rxWorker.handle(first.id);
+    await h.qcWorker.handle(first.id, first.qcRunId);
+    await prisma.case.update({
+      where: { id: first.id },
+      data: {
+        material: Material.LITHIUM_DISILICATE,
+        materialSource: FieldSource.TECHNICIAN,
+      },
+    });
+    await putOnHold(h, first.id);
+
+    const second = await h.queue.start(first.id);
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+    await h.qcWorker.handle(first.id, second.qcRunId);
+
+    const c = await load(first.id);
+    expect(c.status).toBe(CaseStatus.QC_FLAGGED);
+    expect(c.thresholdMm).toBe(1.5);
+    expect((await findingsOf(second.qcRunId)).map((f) => f.type)).toEqual([
+      QcFindingType.CLEARANCE,
+    ]);
+  });
+
+  it('resend also re-sends a lost Rx job', async () => {
+    const { id } = await startedCase(prisma, h);
+    await prisma.case.update({
+      where: { id },
+      data: { qcError: 'QC did not finish; retry' },
+    });
+    h.send.mockClear();
+
+    await h.queue.resend(id);
+
+    expect(rxJobsSent()).toEqual([[QUEUES.rxExtract, { caseId: id }]]);
+  });
+});
