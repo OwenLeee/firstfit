@@ -16,6 +16,8 @@ export function useLiveUpdates(): void {
       void queryClient.invalidateQueries({ queryKey: ['decisions'] })
     }
     source.addEventListener('case.updated', refresh)
+    // Events fired while the connection was down are lost, so catch up on every (re)open.
+    source.onopen = refresh
     return () => source.close()
   }, [queryClient])
 }

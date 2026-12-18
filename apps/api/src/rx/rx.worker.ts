@@ -155,6 +155,22 @@ export class RxWorker implements OnApplicationBootstrap {
     await this.decider.decide(caseId);
   }
 
+  /** Tells open lab pages the case changed, with its current status. A failure must not fail the job. */
+  private async publishUpdated(caseId: string): Promise<void> {
+    if (!this.live) return;
+    try {
+      const c = await this.prisma.case.findUnique({
+        where: { id: caseId },
+        select: { status: true },
+      });
+      if (c) {
+        this.live.publish({ type: 'case.updated', caseId, status: c.status });
+      }
+    } catch (err) {
+      this.logger.warn(`live update for case ${caseId} failed: ${String(err)}`);
+    }
+  }
+
   /** Stores the response verbatim; a concurrent duplicate that stored first wins. */
   private async store(caseId: string, res: RxExtractResponse): Promise<void> {
     try {
@@ -173,11 +189,7 @@ export class RxWorker implements OnApplicationBootstrap {
           outputTokens: res.output_tokens,
         },
       });
-      this.live?.publish({
-        type: 'case.updated',
-        caseId,
-        status: CaseStatus.QC_RUNNING,
-      });
+      await this.publishUpdated(caseId);
     } catch (err) {
       if (
         err instanceof Prisma.PrismaClientKnownRequestError &&
