@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   type CaseDecision,
   type CaseDetail,
@@ -47,26 +48,22 @@ function DecisionBody({
   const latest =
     link.data && link.submittedAt >= send.submittedAt ? link.data : send.data
   const dentistLink = decision.status === 'SENT' && (
-    <p className="dentist-link">
-      {latest && (
-        <>
-          <a href={latest.dentistUrl} target="_blank" rel="noreferrer">
-            Dentist link
-          </a>{' '}
-        </>
-      )}
-      <button
-        type="button"
-        onClick={() => link.mutate()}
-        disabled={link.isPending}
-      >
-        Issue new dentist link
-      </button>{' '}
-      <span className="muted">
-        Opening issues a new link; earlier links stop working.
-      </span>
-      {link.error && <span className="error"> {link.error.message}</span>}
-    </p>
+    <div className="dentist-link">
+      {latest && <LinkActions key={latest.dentistUrl} url={latest.dentistUrl} />}
+      <p>
+        <button
+          type="button"
+          onClick={() => link.mutate()}
+          disabled={link.isPending}
+        >
+          Issue new dentist link
+        </button>{' '}
+        <span className="muted">
+          Each click creates a new link; older links stop working.
+        </span>
+        {link.error && <span className="error"> {link.error.message}</span>}
+      </p>
+    </div>
   )
 
   if (decision.status === 'DRAFTING') {
@@ -122,5 +119,29 @@ function DecisionBody({
       )}
       {dentistLink}
     </>
+  )
+}
+
+/** The current dentist link: copy it, or open it in a new tab. */
+function LinkActions({ url }: { url: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <p>
+      <span className="dentist-url">{url}</span>{' '}
+      <button
+        type="button"
+        onClick={() =>
+          navigator.clipboard.writeText(url).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          )
+        }
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>{' '}
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        Open link
+      </a>
+    </p>
   )
 }

@@ -480,3 +480,9 @@ code {
   position: absolute;
   inset: 0;
 }
+
+.dentist-url {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  word-break: break-all;
+}

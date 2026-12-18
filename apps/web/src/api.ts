@@ -174,21 +174,15 @@ export function useRedraft(caseId: string) {
   })
 }
 
-/** Issues a new dentist link (earlier links stop working) and opens it in a new tab. */
+/** Issues a new dentist link; earlier links stop working. */
 export function useDentistLink(caseId: string) {
   return useMutation({
     mutationFn: async () => {
-      // Open synchronously so the popup blocker allows it, then point it at the URL.
-      const tab = window.open('', '_blank')
       const { data, response } = await api.POST(
         '/cases/{id}/decision-request/link',
         { params: { path: { id: caseId } } },
       )
-      if (!data) {
-        tab?.close()
-        throw failed('Creating the dentist link', response)
-      }
-      if (tab) tab.location.href = data.dentistUrl
+      if (!data) throw failed('Creating the dentist link', response)
       return data
     },
   })
