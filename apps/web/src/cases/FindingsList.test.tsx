@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { QcFinding } from '../api'
+import type { CaseDetail, QcFinding } from '../api'
 import { FindingsList } from './FindingsList'
 
 const clearance: QcFinding = {
@@ -62,5 +62,61 @@ describe('FindingsList', () => {
   it('says when there are none', () => {
     render(<FindingsList findings={[]} />)
     expect(screen.getByText('No findings.')).toBeTruthy()
+  })
+
+  it('marks an Rx conflict resolved once the lab confirmed the field, with when', () => {
+    const rx = {
+      confirmedBy: 'Lab technician',
+      merge: {
+        issues: [
+          {
+            type: 'rx_conflict',
+            field: 'material',
+            detail: '',
+            text: 'Confirmed: Zirconia · Technician',
+            settled: true,
+          },
+        ],
+      },
+    } as unknown as NonNullable<CaseDetail['rx']>
+    const events = [
+      {
+        seq: 4,
+        fromStatus: 'PENDING_REVIEW',
+        toStatus: 'PENDING_REVIEW',
+        actor: 'Lab technician',
+        payload: { kind: 'rx_confirmed', fields: { material: 'ZIRCONIA' } },
+        prevHash: '',
+        hash: '',
+        createdAt: '2026-12-17T10:05:00.000Z',
+      },
+    ] as CaseDetail['events']
+    render(
+      <FindingsList findings={[clearance, rxConflict, rxUnclear]} rx={rx} events={events} />,
+    )
+    const items = screen.getAllByRole('listitem')
+    expect(items[1].className).toBe('f-resolved')
+    expect(items[1].textContent).toContain(
+      'Resolved · Confirmed: Zirconia · Technician · ',
+    )
+    expect(items[1].querySelector('time')?.getAttribute('datetime')).toBe(
+      '2026-12-17T10:05:00.000Z',
+    )
+    // The material conflict is settled; the clearance finding is not an Rx issue.
+    expect(items[0].className).not.toBe('f-resolved')
+    expect(items[2].className).not.toBe('f-resolved')
+  })
+
+  it('leaves an unsettled Rx finding open', () => {
+    const rx = {
+      merge: {
+        issues: [
+          { type: 'rx_conflict', field: 'material', detail: '', text: 'x', settled: false },
+        ],
+      },
+    } as unknown as NonNullable<CaseDetail['rx']>
+    render(<FindingsList findings={[rxConflict]} rx={rx} />)
+    expect(screen.getByRole('listitem').className).not.toBe('f-resolved')
+    expect(screen.queryByText(/Resolved/)).toBeNull()
   })
 })
