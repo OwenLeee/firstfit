@@ -109,6 +109,14 @@ code {
   height: 520px;
 }
 
+.viewer-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
 .viewer-empty {
   padding: 40px;
   text-align: center;

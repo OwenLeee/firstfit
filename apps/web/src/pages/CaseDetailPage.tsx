@@ -1,15 +1,19 @@
+import { useGLTF } from '@react-three/drei'
+import { useLoader } from '@react-three/fiber'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { formatMm, formatStatus } from '../format'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
+import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
 import { useStableFileUrl } from '../viewer/stable-url'
 
 const HASH_CHARS = 8
 
 export function CaseDetailPage() {
   const { id = '' } = useParams()
-  const { data, error, isPending } = useCase(id)
+  const { data, error, isPending, refetch } = useCase(id)
 
   return (
     <main className="page">
@@ -18,18 +22,21 @@ export function CaseDetailPage() {
       </p>
       {isPending && <p className="muted">Loading case…</p>}
       {error && <p className="error">{error.message}</p>}
-      {data && <CaseDetailView key={data.id} c={data} />}
+      {data && (
+        <CaseDetailView key={data.id} c={data} onReloadCase={() => refetch()} />
+      )}
     </main>
   )
 }
 
-function CaseDetailView({ c }: { c: CaseDetail }) {
-  const [thresholdMm, setThresholdMm] = useState(c.thresholdMm)
-  const [showOpposing, setShowOpposing] = useState(true)
+function CaseDetailView({
+  c,
+  onReloadCase,
+}: {
+  c: CaseDetail
+  onReloadCase: () => Promise<unknown>
+}) {
   const retry = useRetryQc(c.id)
-  const heatmapUrl = useStableFileUrl(c.heatmapFileId, c.heatmapUrl)
-  const opposingUrl = useStableFileUrl(c.opposingFileId, c.opposingUrl)
-
   return (
     <>
       <header className="case-header">
@@ -60,44 +67,7 @@ function CaseDetailView({ c }: { c: CaseDetail }) {
         )}
       </header>
 
-      <section className="viewer-panel">
-        <div className="viewer-controls">
-          <label>
-            Threshold {thresholdMm.toFixed(1)} mm
-            <input
-              type="range"
-              min={0.5}
-              max={2.0}
-              step={0.1}
-              value={thresholdMm}
-              onChange={(e) => setThresholdMm(Number(e.target.value))}
-            />
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={showOpposing}
-              onChange={(e) => setShowOpposing(e.target.checked)}
-              disabled={!opposingUrl}
-            />
-            Show opposing arch
-          </label>
-          <Legend />
-        </div>
-        {heatmapUrl ? (
-          <HeatmapViewer
-            heatmapUrl={heatmapUrl}
-            opposingUrl={opposingUrl}
-            thresholdMm={thresholdMm}
-            minPoint={c.minPoint as Point3 | null}
-            showOpposing={showOpposing}
-          />
-        ) : (
-          <p className="muted viewer-empty">
-            No heatmap yet — it appears once QC has run.
-          </p>
-        )}
-      </section>
+      <ViewerPanel key={c.thresholdMm} c={c} onReloadCase={onReloadCase} />
 
       <section>
         <h2>Findings</h2>
@@ -166,6 +136,91 @@ function CaseDetailView({ c }: { c: CaseDetail }) {
         </table>
       </section>
     </>
+  )
+}
+
+/** Keyed on the case threshold so the slider re-initialises when it changes. */
+function ViewerPanel({
+  c,
+  onReloadCase,
+}: {
+  c: CaseDetail
+  onReloadCase: () => Promise<unknown>
+}) {
+  const [thresholdMm, setThresholdMm] = useState(c.thresholdMm)
+  const [showOpposing, setShowOpposing] = useState(false)
+  // URLs that failed to load; the hooks below refuse to keep them.
+  const [failed, setFailed] = useState<{
+    heatmap: string | null
+    opposing: string | null
+  }>({ heatmap: null, opposing: null })
+  const heatmapUrl = useStableFileUrl(
+    c.heatmapFileId,
+    c.heatmapUrl,
+    failed.heatmap,
+  )
+  const opposingUrl = useStableFileUrl(
+    c.opposingFileId,
+    c.opposingUrl,
+    failed.opposing,
+  )
+
+  // Drop the loaders' cached (possibly rejected) entries and refetch the case.
+  // The viewer remounts when fresh URLs arrive (the boundary's resetKeys).
+  const reload = async () => {
+    if (heatmapUrl) useGLTF.clear(heatmapUrl)
+    if (opposingUrl) useLoader.clear(STLLoader, opposingUrl)
+    setFailed({ heatmap: heatmapUrl, opposing: opposingUrl })
+    await onReloadCase()
+  }
+
+  return (
+    <section className="viewer-panel">
+      <div className="viewer-controls">
+        <label>
+          Threshold {thresholdMm.toFixed(1)} mm
+          <input
+            type="range"
+            min={0.5}
+            max={2.0}
+            step={0.1}
+            value={thresholdMm}
+            onChange={(e) => setThresholdMm(Number(e.target.value))}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={showOpposing}
+            onChange={(e) => setShowOpposing(e.target.checked)}
+            disabled={!opposingUrl}
+          />
+          Show opposing arch
+        </label>
+        <Legend />
+      </div>
+      {heatmapUrl ? (
+        <ViewerErrorBoundary
+          onRetry={reload}
+          resetKeys={[heatmapUrl, opposingUrl]}
+        >
+          <HeatmapViewer
+            heatmapUrl={heatmapUrl}
+            opposingUrl={opposingUrl}
+            thresholdMm={thresholdMm}
+            minPoint={c.minPoint as Point3 | null}
+            showOpposing={showOpposing}
+            roi={{ center: c.roi.center as Point3, radius_mm: c.roi.radius_mm }}
+            toothFdi={c.toothFdi}
+            minClearanceMm={c.minClearanceMm}
+          />
+        </ViewerErrorBoundary>
+      ) : (
+        <p className="muted viewer-empty">
+          No heatmap yet — it appears once QC has run.
+        </p>
+      )}
+    </section>
   )
 }
 

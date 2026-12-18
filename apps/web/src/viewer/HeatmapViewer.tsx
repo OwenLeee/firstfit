@@ -1,18 +1,16 @@
 import { Html, OrbitControls, useGLTF } from '@react-three/drei'
 import { Canvas, useLoader, useThree } from '@react-three/fiber'
-import { Suspense, useLayoutEffect, useMemo } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo } from 'react'
 import {
-  Box3,
   type BufferGeometry,
   Mesh,
   MeshStandardMaterial,
-  Sphere,
-  Vector3,
 } from 'three'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
-import { applyHeatmapColors, OUTSIDE_ROI_MM } from './heatmap-colors'
+import { type Point3, type Roi, occlusalPose } from './camera'
+import { applyHeatmapColors } from './heatmap-colors'
 
-export type Point3 = [number, number, number]
+export type { Point3 }
 
 export interface HeatmapViewerProps {
   /** Presigned URL of the prep-arch GLB carrying `_clearance` per vertex. */
@@ -23,10 +21,14 @@ export interface HeatmapViewerProps {
   /** Location of the minimum (mm, prep mesh frame); null shows no pin. */
   minPoint: Point3 | null
   showOpposing: boolean
+  /** Region of interest around the prep tooth (mm, prep mesh frame). */
+  roi: Roi
+  toothFdi: number
+  /** Minimum clearance from the API; labels the pin. */
+  minClearanceMm: number | null
 }
 
-// Dental scans are Z-up (occlusal axis); three.js defaults to Y-up.
-const UP = new Vector3(0, 0, 1)
+const FOV_DEG = 35
 
 /**
  * 3D clearance heatmap. The GLB and STL are rendered as-is in their shared
@@ -37,7 +39,7 @@ export function HeatmapViewer(props: HeatmapViewerProps) {
   return (
     <div className="viewer">
       <Canvas
-        camera={{ fov: 35, near: 0.5, far: 5000, up: UP.toArray() }}
+        camera={{ fov: FOV_DEG, near: 0.5, far: 5000, up: [0, 1, 0] }}
         dpr={[1, 2]}
       >
         <color attach="background" args={['#f4f5f7']} />
@@ -58,54 +60,56 @@ function Scene({
   thresholdMm,
   minPoint,
   showOpposing,
+  roi,
+  toothFdi,
+  minClearanceMm,
 }: HeatmapViewerProps) {
   // Presigned MinIO URLs; the engine never Draco/meshopt-compresses, so skip
   // those decoders (drei would otherwise fetch the Draco decoder from a CDN).
   const { scene } = useGLTF(heatmapUrl, false, false)
 
-  const { geometries, bounds, minMm } = useMemo(() => {
+  const { geometries, materials } = useMemo(() => {
     const geometries: BufferGeometry[] = []
+    const materials: MeshStandardMaterial[] = []
     scene.traverse((obj) => {
       if (!(obj instanceof Mesh)) return
       const geometry = obj.geometry as BufferGeometry
       if (!geometry.getAttribute('_clearance')) return
       geometries.push(geometry)
-      obj.material = new MeshStandardMaterial({
+      const material = new MeshStandardMaterial({
         vertexColors: true,
         roughness: 0.65,
         metalness: 0,
       })
+      obj.material = material
+      materials.push(material)
     })
-    const bounds = new Box3().setFromObject(scene).getBoundingSphere(new Sphere())
-    let minMm = Infinity
-    for (const g of geometries) {
-      const c = g.getAttribute('_clearance')
-      for (let i = 0; i < c.count; i++) {
-        const d = c.getX(i)
-        if (d < OUTSIDE_ROI_MM && d < minMm) minMm = d
-      }
-    }
-    return { geometries, bounds, minMm }
+    return { geometries, materials }
   }, [scene])
+
+  useEffect(
+    () => () => {
+      for (const m of materials) m.dispose()
+    },
+    [materials],
+  )
 
   // Recolour in place on every threshold change; the meshes are not refetched.
   useLayoutEffect(() => {
     for (const g of geometries) applyHeatmapColors(g, thresholdMm)
   }, [geometries, thresholdMm])
 
-  const target = useMemo(
-    () => (minPoint ? new Vector3(...minPoint) : bounds.center.clone()),
-    [minPoint, bounds],
-  )
-
   return (
     <>
       <primitive object={scene} />
       {opposingUrl && showOpposing && <Opposing url={opposingUrl} />}
-      {minPoint && Number.isFinite(minMm) && (
-        <Pin point={minPoint} label={`${minMm.toFixed(2)} mm`} />
+      {minPoint && (
+        <Pin
+          point={minPoint}
+          label={minClearanceMm === null ? '' : `${minClearanceMm.toFixed(2)} mm`}
+        />
       )}
-      <AimCamera target={target} distance={Math.max(bounds.radius, 5) * 1.5} />
+      <AimCamera roi={roi} toothFdi={toothFdi} />
     </>
   )
 }
@@ -139,17 +143,19 @@ function Pin({ point, label }: { point: Point3; label: string }) {
   )
 }
 
-/** Places the camera on the buccal side, slightly above, looking at `target`. */
-function AimCamera({ target, distance }: { target: Vector3; distance: number }) {
+/** Frames the ROI from above the occlusal surface. */
+function AimCamera({ roi, toothFdi }: { roi: Roi; toothFdi: number }) {
   const camera = useThree((s) => s.camera)
+  const pose = useMemo(
+    () => occlusalPose(roi, toothFdi, FOV_DEG),
+    // The ROI arrives as a fresh object on every refetch; key on its values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [roi.center[0], roi.center[1], roi.center[2], roi.radius_mm, toothFdi],
+  )
   useLayoutEffect(() => {
-    camera.up.copy(UP)
-    camera.position.set(
-      target.x,
-      target.y - distance,
-      target.z + distance * 0.45,
-    )
-    camera.lookAt(target)
-  }, [camera, target, distance])
-  return <OrbitControls makeDefault target={target} />
+    camera.up.set(...pose.up)
+    camera.position.set(...pose.position)
+    camera.lookAt(...pose.target)
+  }, [camera, pose])
+  return <OrbitControls makeDefault target={pose.target} />
 }
