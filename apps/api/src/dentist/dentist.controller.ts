@@ -12,6 +12,7 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
+  ApiExtraModels,
   ApiGoneResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -21,8 +22,11 @@ import {
 import { DentistService } from './dentist.service.js';
 import {
   DentistDecisionRequestDto,
+  DENTIST_VIEW_SCHEMA,
   DentistLinkErrorDto,
-  DentistViewDto,
+  DentistRequestViewDto,
+  DentistResolvedViewDto,
+  type DentistViewDto,
 } from './dto.js';
 
 const TOKEN = {
@@ -36,6 +40,7 @@ const TOKEN = {
  * the token is in the URL: never a case id.
  */
 @ApiTags('dentist')
+@ApiExtraModels(DentistRequestViewDto, DentistResolvedViewDto)
 @Controller('d')
 export class DentistController {
   constructor(
@@ -44,7 +49,7 @@ export class DentistController {
 
   @Get(':token')
   @ApiParam(TOKEN)
-  @ApiOkResponse({ type: DentistViewDto })
+  @ApiOkResponse({ schema: DENTIST_VIEW_SCHEMA })
   @ApiNotFoundResponse({
     type: DentistLinkErrorDto,
     description: 'Unknown or replaced link',
@@ -58,7 +63,7 @@ export class DentistController {
   @HttpCode(HttpStatus.OK)
   @ApiParam(TOKEN)
   @ApiBody({ type: DentistDecisionRequestDto })
-  @ApiOkResponse({ type: DentistViewDto })
+  @ApiOkResponse({ schema: DENTIST_VIEW_SCHEMA })
   @ApiBadRequestResponse({ description: 'The request body is malformed' })
   @ApiNotFoundResponse({
     type: DentistLinkErrorDto,
@@ -66,7 +71,7 @@ export class DentistController {
   })
   @ApiGoneResponse({ type: DentistLinkErrorDto, description: 'Expired link' })
   @ApiConflictResponse({
-    type: DentistViewDto,
+    schema: DENTIST_VIEW_SCHEMA,
     description: 'A choice was already recorded; the body shows it',
   })
   decide(

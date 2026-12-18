@@ -242,7 +242,10 @@ export function useTogglePolicy() {
   })
 }
 
-export type DentistView = components['schemas']['DentistViewDto']
+export type DentistRequestView = components['schemas']['DentistRequestViewDto']
+export type DentistResolvedView = components['schemas']['DentistResolvedViewDto']
+/** Discriminated by `state`: a resolved link carries no message and no scan. */
+export type DentistView = DentistRequestView | DentistResolvedView
 export type DentistChoice = components['schemas']['DecisionChoice']
 export type DentistDecidedBy = components['schemas']['DecidedBy']
 
@@ -264,7 +267,7 @@ function isDentistView(body: unknown): body is DentistView {
     typeof body === 'object' &&
     body !== null &&
     'caseRef' in body &&
-    'message' in body &&
+    'state' in body &&
     'decision' in body
   )
 }

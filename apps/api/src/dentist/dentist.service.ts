@@ -225,35 +225,25 @@ export class DentistService {
         lab: { select: { name: true } },
       },
     });
+    const decision =
+      d.choice && d.decidedBy && d.decidedAt
+        ? {
+            choice: d.choice,
+            label: optionLabel(CHOICE_OPTION[d.choice]),
+            decidedBy: d.decidedBy,
+            decidedAt: d.decidedAt.toISOString(),
+          }
+        : null;
     const base = {
       caseRef: d.caseId.slice(0, 8),
       toothFdi: c.toothFdi,
       doctorName: c.doctor.displayName,
       labName: c.lab.name,
-      message: withOptionLabels(d.finalMessage as unknown as DecisionDraftDto),
-      roi: c.roi as unknown as Roi,
-      decision:
-        d.choice && d.decidedBy && d.decidedAt
-          ? {
-              choice: d.choice,
-              label: optionLabel(CHOICE_OPTION[d.choice]),
-              decidedBy: d.decidedBy,
-              decidedAt: d.decidedAt.toISOString(),
-            }
-          : null,
       expiresAt: d.tokenExpiresAt!.toISOString(),
     };
-    if (await rescanPassed(db, d)) {
+    if (decision && (await rescanPassed(db, d))) {
       // The scan the dentist was asked about is superseded: show nothing of it.
-      return {
-        ...base,
-        heatmapUrl: null,
-        opposingUrl: null,
-        minPoint: null,
-        minClearanceMm: null,
-        thresholdMm: c.thresholdMm ?? DEFAULT_THRESHOLD_MM,
-        state: 'resolved',
-      };
+      return { ...base, state: 'resolved', decision };
     }
     const run = await db.qcRun.findUniqueOrThrow({
       where: { id: d.qcRunId },
@@ -273,6 +263,9 @@ export class DentistService {
       run.findings[0]?.thresholdMm ?? c.thresholdMm ?? DEFAULT_THRESHOLD_MM;
     return {
       ...base,
+      message: withOptionLabels(d.finalMessage as unknown as DecisionDraftDto),
+      roi: c.roi as unknown as Roi,
+      decision,
       heatmapUrl: meshes.heatmapUrl,
       opposingUrl: meshes.opposingUrl,
       minPoint: meshes.minPoint,

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DentistView } from '../api'
+import type { DentistRequestView, DentistResolvedView } from '../api'
 
 const net = vi.hoisted(() => ({
   handler: (async () => new Response('{}')) as (
@@ -26,7 +26,7 @@ const json = (status: number, body: unknown) =>
     headers: { 'content-type': 'application/json' },
   })
 
-const view = (over: Partial<DentistView> = {}): DentistView => ({
+const view = (over: Partial<DentistRequestView> = {}): DentistRequestView => ({
   caseRef: 'abcd1234',
   toothFdi: 36,
   doctorName: 'Dr Lee',
@@ -65,6 +65,22 @@ const recorded = (choice: 'RESCAN' | 'PROCEED' | 'CALL_ME') =>
       decidedAt: '2026-01-01T00:00:00.000Z',
     },
   })
+
+/** A resolved link: who asked and what was recorded, no message and no scan. */
+const resolved = (): DentistResolvedView => ({
+  caseRef: 'abcd1234',
+  toothFdi: 36,
+  doctorName: 'Dr Lee',
+  labName: 'Bright Lab',
+  state: 'resolved',
+  decision: {
+    choice: 'RESCAN',
+    label: LABELS.RESCAN,
+    decidedBy: 'DENTIST',
+    decidedAt: '2026-01-01T00:00:00.000Z',
+  },
+  expiresAt: '2030-01-01T00:00:00.000Z',
+})
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -182,15 +198,11 @@ describe('DentistPage', () => {
 
   it('a resolved link says the rescan was received and offers nothing else', async () => {
     serve(() =>
-      json(200, {
-        ...recorded('RESCAN'),
-        state: 'resolved',
-        heatmapUrl: null,
-        minClearanceMm: null,
-      }),
+      json(200, resolved()),
     )
     renderPage()
     expect(await screen.findByText('Rescan received, all good')).toBeTruthy()
+    expect(screen.getByText('Bright Lab · Case abcd1234')).toBeTruthy()
     expect(
       screen.getByText(
         "The new scan passed the lab's check, so there's nothing more to do.",
@@ -199,6 +211,18 @@ describe('DentistPage', () => {
     expect(screen.queryByTestId('viewer')).toBeNull()
     expect(screen.queryByText(/scan view is not available/)).toBeNull()
     expect(screen.queryByText(/already recorded/)).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('a 409 carrying the minimal resolved body shows the resolved page', async () => {
+    serve(
+      () => json(200, view()),
+      () => json(409, resolved()),
+    )
+    renderPage()
+    await screen.findByText('Margin check')
+    fireEvent.click(screen.getByText('Rescan the tooth'))
+    expect(await screen.findByText('Rescan received, all good')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

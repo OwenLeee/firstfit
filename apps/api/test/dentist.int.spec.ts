@@ -75,6 +75,18 @@ const VIEW_KEYS = [
   'toothFdi',
 ];
 
+/** What a resolved link keeps: no message and none of the scan. */
+const SCAN_KEYS = [
+  'message',
+  'roi',
+  'heatmapUrl',
+  'opposingUrl',
+  'minPoint',
+  'minClearanceMm',
+  'thresholdMm',
+];
+const RESOLVED_KEYS = VIEW_KEYS.filter((k) => !SCAN_KEYS.includes(k));
+
 const s3 = config.s3;
 const s3Client = new S3Client({
   endpoint: s3.endpoint,
@@ -483,19 +495,18 @@ describe('Dentist decision page (integration)', () => {
     await rescanWith(id, 1.202);
 
     const res = await view(token).expect(200);
-    expect(Object.keys(res.body).sort()).toEqual(VIEW_KEYS);
+    expect(Object.keys(res.body).sort()).toEqual(RESOLVED_KEYS);
     expect(res.body).toMatchObject({
+      caseRef: id.slice(0, 8),
       state: 'resolved',
-      heatmapUrl: null,
-      opposingUrl: null,
-      minPoint: null,
-      minClearanceMm: null,
-      decision: { choice: 'RESCAN' },
+      decision: { choice: 'RESCAN', label: 'Rescan now' },
     });
-    // A second tap on the old link still gets 409 with the same body.
+    for (const key of SCAN_KEYS) expect(res.body).not.toHaveProperty(key);
+    // A second tap on the old link still gets 409 with the same minimal body.
     const post = await decide(token, 'PROCEED').expect(409);
+    expect(Object.keys(post.body).sort()).toEqual(RESOLVED_KEYS);
     expect(post.body.state).toBe('resolved');
-    expect(post.body.heatmapUrl).toBeNull();
+    for (const key of SCAN_KEYS) expect(post.body).not.toHaveProperty(key);
   });
 
   it('a resolved link stays resolved after the case moves on', async () => {

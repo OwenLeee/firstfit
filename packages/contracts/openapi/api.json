@@ -482,7 +482,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DentistViewDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DentistRequestViewDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DentistResolvedViewDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "state",
+                    "mapping": {
+                      "awaiting": "#/components/schemas/DentistRequestViewDto",
+                      "decided": "#/components/schemas/DentistRequestViewDto",
+                      "resolved": "#/components/schemas/DentistResolvedViewDto"
+                    }
+                  }
                 }
               }
             }
@@ -543,7 +558,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DentistViewDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DentistRequestViewDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DentistResolvedViewDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "state",
+                    "mapping": {
+                      "awaiting": "#/components/schemas/DentistRequestViewDto",
+                      "decided": "#/components/schemas/DentistRequestViewDto",
+                      "resolved": "#/components/schemas/DentistResolvedViewDto"
+                    }
+                  }
                 }
               }
             }
@@ -566,7 +596,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DentistViewDto"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DentistRequestViewDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DentistResolvedViewDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "state",
+                    "mapping": {
+                      "awaiting": "#/components/schemas/DentistRequestViewDto",
+                      "decided": "#/components/schemas/DentistRequestViewDto",
+                      "resolved": "#/components/schemas/DentistResolvedViewDto"
+                    }
+                  }
                 }
               }
             }
@@ -2066,15 +2111,6 @@
           "caseId"
         ]
       },
-      "DentistViewState": {
-        "type": "string",
-        "enum": [
-          "awaiting",
-          "decided",
-          "resolved"
-        ],
-        "description": "resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned"
-      },
       "DentistDecisionDto": {
         "type": "object",
         "properties": {
@@ -2108,7 +2144,7 @@
           "decidedAt"
         ]
       },
-      "DentistViewDto": {
+      "DentistRequestViewDto": {
         "type": "object",
         "properties": {
           "caseRef": {
@@ -2125,6 +2161,10 @@
           "labName": {
             "type": "string",
             "description": "Name of the lab asking"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "message": {
             "description": "The message as sent",
@@ -2165,11 +2205,10 @@
             "type": "number"
           },
           "state": {
-            "description": "resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DentistViewState"
-              }
+            "type": "string",
+            "enum": [
+              "awaiting",
+              "decided"
             ]
           },
           "decision": {
@@ -2181,10 +2220,6 @@
                 "$ref": "#/components/schemas/DentistDecisionDto"
               }
             ]
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
           }
         },
         "required": [
@@ -2192,6 +2227,7 @@
           "toothFdi",
           "doctorName",
           "labName",
+          "expiresAt",
           "message",
           "heatmapUrl",
           "opposingUrl",
@@ -2200,8 +2236,49 @@
           "minClearanceMm",
           "thresholdMm",
           "state",
-          "decision",
-          "expiresAt"
+          "decision"
+        ]
+      },
+      "DentistResolvedViewDto": {
+        "type": "object",
+        "properties": {
+          "caseRef": {
+            "type": "string",
+            "description": "Short case reference (first 8 characters of the case id)"
+          },
+          "toothFdi": {
+            "type": "integer",
+            "description": "FDI tooth number"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "labName": {
+            "type": "string",
+            "description": "Name of the lab asking"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "resolved"
+            ]
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DentistDecisionDto"
+          }
+        },
+        "required": [
+          "caseRef",
+          "toothFdi",
+          "doctorName",
+          "labName",
+          "expiresAt",
+          "state",
+          "decision"
         ]
       },
       "DentistLinkErrorDto": {

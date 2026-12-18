@@ -633,11 +633,6 @@ export interface components {
             /** Format: uuid */
             caseId: string;
         };
-        /**
-         * @description resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned
-         * @enum {string}
-         */
-        DentistViewState: "awaiting" | "decided" | "resolved";
         DentistDecisionDto: {
             choice: components["schemas"]["DecisionChoice"];
             /** @description The chosen option's fixed label, e.g. "Proceed as is" */
@@ -646,7 +641,7 @@ export interface components {
             /** Format: date-time */
             decidedAt: string;
         };
-        DentistViewDto: {
+        DentistRequestViewDto: {
             /** @description Short case reference (first 8 characters of the case id) */
             caseRef: string;
             /** @description FDI tooth number */
@@ -654,6 +649,8 @@ export interface components {
             doctorName: string;
             /** @description Name of the lab asking */
             labName: string;
+            /** Format: date-time */
+            expiresAt: string;
             /** @description The message as sent */
             message: components["schemas"]["DecisionDraftDto"];
             /** @description Presigned GET URL of the heatmap the request is about */
@@ -665,12 +662,30 @@ export interface components {
             minPoint: number[] | null;
             minClearanceMm: number | null;
             thresholdMm: number;
-            /** @description resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned */
-            state: components["schemas"]["DentistViewState"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "awaiting" | "decided";
             /** @description The recorded choice; null until one is made */
             decision: components["schemas"]["DentistDecisionDto"] | null;
+        };
+        DentistResolvedViewDto: {
+            /** @description Short case reference (first 8 characters of the case id) */
+            caseRef: string;
+            /** @description FDI tooth number */
+            toothFdi: number;
+            doctorName: string;
+            /** @description Name of the lab asking */
+            labName: string;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "resolved";
+            decision: components["schemas"]["DentistDecisionDto"];
         };
         DentistLinkErrorDto: {
             message: string;
@@ -1134,7 +1149,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DentistViewDto"];
+                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"];
                 };
             };
             /** @description Unknown or replaced link */
@@ -1178,7 +1193,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DentistViewDto"];
+                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"];
                 };
             };
             /** @description The request body is malformed */
@@ -1203,7 +1218,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DentistViewDto"];
+                    "application/json": components["schemas"]["DentistRequestViewDto"] | components["schemas"]["DentistResolvedViewDto"];
                 };
             };
             /** @description Expired link */

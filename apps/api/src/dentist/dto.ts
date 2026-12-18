@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { point3, RoiDto, type Point3 } from '../cases/dto.js';
 import { DecisionDraftDto } from '../decisions/dto.js';
 import { DecidedBy, DecisionChoice } from '../generated/prisma/enums.js';
@@ -20,8 +20,8 @@ export class DentistDecisionDto {
   decidedAt: string;
 }
 
-/** What a dentist link shows: one decision request, nothing else of the lab's. */
-export class DentistViewDto {
+/** What every dentist link shows: whose request it is, and the link's lifetime. */
+class DentistViewBaseDto {
   @ApiProperty({
     type: String,
     description: 'Short case reference (first 8 characters of the case id)',
@@ -37,6 +37,12 @@ export class DentistViewDto {
   @ApiProperty({ type: String, description: 'Name of the lab asking' })
   labName: string;
 
+  @ApiProperty({ type: String, format: 'date-time' })
+  expiresAt: string;
+}
+
+/** A decision request, open or answered: the message and the scan it is about. */
+export class DentistRequestViewDto extends DentistViewBaseDto {
   @ApiProperty({ type: DecisionDraftDto, description: 'The message as sent' })
   message: DecisionDraftDto;
 
@@ -71,13 +77,8 @@ export class DentistViewDto {
   @ApiProperty({ type: Number })
   thresholdMm: number;
 
-  @ApiProperty({
-    enum: ['awaiting', 'decided', 'resolved'],
-    enumName: 'DentistViewState',
-    description:
-      'resolved: the dentist chose a rescan and the new scan has since passed the check; no scan data is returned',
-  })
-  state: 'awaiting' | 'decided' | 'resolved';
+  @ApiProperty({ type: String, enum: ['awaiting', 'decided'] })
+  state: 'awaiting' | 'decided';
 
   @ApiProperty({
     type: DentistDecisionDto,
@@ -85,10 +86,38 @@ export class DentistViewDto {
     description: 'The recorded choice; null until one is made',
   })
   decision: DentistDecisionDto | null;
-
-  @ApiProperty({ type: String, format: 'date-time' })
-  expiresAt: string;
 }
+
+/**
+ * The dentist chose a rescan and the new scan has since passed the lab's
+ * check: only who asked and what was recorded; no message and no scan data.
+ */
+export class DentistResolvedViewDto extends DentistViewBaseDto {
+  @ApiProperty({ type: String, enum: ['resolved'] })
+  state: 'resolved';
+
+  @ApiProperty({ type: DentistDecisionDto })
+  decision: DentistDecisionDto;
+}
+
+/** What a dentist link shows: one decision request, nothing else of the lab's. */
+export type DentistViewDto = DentistRequestViewDto | DentistResolvedViewDto;
+
+/** OpenAPI schema of {@link DentistViewDto}, discriminated by `state`. */
+export const DENTIST_VIEW_SCHEMA = {
+  oneOf: [
+    { $ref: getSchemaPath(DentistRequestViewDto) },
+    { $ref: getSchemaPath(DentistResolvedViewDto) },
+  ],
+  discriminator: {
+    propertyName: 'state',
+    mapping: {
+      awaiting: getSchemaPath(DentistRequestViewDto),
+      decided: getSchemaPath(DentistRequestViewDto),
+      resolved: getSchemaPath(DentistResolvedViewDto),
+    },
+  },
+};
 
 export class DentistDecisionRequestDto {
   @ApiProperty({ enum: DecisionChoice, enumName: 'DecisionChoice' })

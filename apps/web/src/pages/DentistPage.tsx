@@ -7,7 +7,8 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import {
   type DentistChoice,
   type DentistDecidedBy,
-  type DentistView,
+  type DentistRequestView,
+  type DentistResolvedView,
   useDentistDecision,
   useDentistView,
 } from '../api'
@@ -49,7 +50,7 @@ export function DentistPage() {
 }
 
 /** The rescan the dentist asked for came in and passed: nothing left to answer. */
-function Resolved({ view }: { view: DentistView }) {
+function Resolved({ view }: { view: DentistResolvedView }) {
   return (
     <>
       <header>
@@ -65,7 +66,13 @@ function Resolved({ view }: { view: DentistView }) {
   )
 }
 
-function Request({ token, view }: { token: string; view: DentistView }) {
+function Request({
+  token,
+  view,
+}: {
+  token: string
+  view: DentistRequestView
+}) {
   const decision = useDentistDecision(token)
   const [decidedBy, setDecidedBy] = useState<DentistDecidedBy>('DENTIST')
   const recorded = view.decision
@@ -138,7 +145,13 @@ function Request({ token, view }: { token: string; view: DentistView }) {
   )
 }
 
-function Viewer({ token, view }: { token: string; view: DentistView }) {
+function Viewer({
+  token,
+  view,
+}: {
+  token: string
+  view: DentistRequestView
+}) {
   const queryClient = useQueryClient()
   // A URL that failed to load is not reused after a reload.
   const [failed, setFailed] = useState<string | null>(null)
