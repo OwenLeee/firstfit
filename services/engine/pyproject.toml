@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "FirstFit geometry engine"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.22,<3",
     "boto3>=1.45.1",
     "fastapi>=0.168.1",
     "libigl>=2.6.3",

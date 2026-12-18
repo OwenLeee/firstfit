@@ -87,6 +87,30 @@
         "title": "ClearanceResponse",
         "type": "object"
       },
+      "ExtractedUnit": {
+        "properties": {
+          "fdi": {
+            "$ref": "#/components/schemas/StrField"
+          },
+          "material": {
+            "$ref": "#/components/schemas/MaterialField"
+          },
+          "restoration_type": {
+            "$ref": "#/components/schemas/StrField"
+          },
+          "shade": {
+            "$ref": "#/components/schemas/StrField"
+          }
+        },
+        "required": [
+          "fdi",
+          "restoration_type",
+          "material",
+          "shade"
+        ],
+        "title": "ExtractedUnit",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -98,6 +122,168 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "MaterialField": {
+        "properties": {
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evidence_span": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Span"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zirconia",
+                  "lithium_disilicate",
+                  "pfm",
+                  "full_metal",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "evidence_span",
+          "confidence"
+        ],
+        "title": "MaterialField",
+        "type": "object"
+      },
+      "MergeResult": {
+        "properties": {
+          "candidate_materials": {
+            "items": {
+              "enum": [
+                "zirconia",
+                "lithium_disilicate",
+                "pfm",
+                "full_metal",
+                "other"
+              ],
+              "type": "string"
+            },
+            "title": "Candidate Materials",
+            "type": "array"
+          },
+          "fdi": {
+            "$ref": "#/components/schemas/MergedField"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/RxIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "material": {
+            "$ref": "#/components/schemas/MergedField"
+          },
+          "resolved_material": {
+            "anyOf": [
+              {
+                "enum": [
+                  "zirconia",
+                  "lithium_disilicate",
+                  "pfm",
+                  "full_metal",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved Material"
+          },
+          "shade": {
+            "$ref": "#/components/schemas/MergedField"
+          }
+        },
+        "required": [
+          "material",
+          "shade",
+          "fdi",
+          "resolved_material",
+          "candidate_materials",
+          "issues"
+        ],
+        "title": "MergeResult",
+        "type": "object"
+      },
+      "MergedField": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "evidence_span": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Span"
+          },
+          "source": {
+            "enum": [
+              "structured",
+              "llm",
+              "none"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "evidence_span",
+          "confidence"
+        ],
+        "title": "MergedField",
         "type": "object"
       },
       "Roi": {
@@ -131,6 +317,274 @@
           "radius_mm"
         ],
         "title": "Roi",
+        "type": "object"
+      },
+      "RxExtractRequest": {
+        "properties": {
+          "case_tooth_fdi": {
+            "title": "Case Tooth Fdi",
+            "type": "integer"
+          },
+          "notes": {
+            "maxLength": 4000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "structured": {
+            "$ref": "#/components/schemas/StructuredRx"
+          }
+        },
+        "required": [
+          "structured",
+          "notes",
+          "case_tooth_fdi"
+        ],
+        "title": "RxExtractRequest",
+        "type": "object"
+      },
+      "RxExtractResponse": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "dropped_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped Fields",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "llm_output": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RxLlmOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "merge": {
+            "$ref": "#/components/schemas/MergeResult"
+          },
+          "mode": {
+            "enum": [
+              "mock",
+              "live"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "mode",
+          "model",
+          "llm_output",
+          "dropped_fields",
+          "merge",
+          "latency_ms",
+          "input_tokens",
+          "output_tokens",
+          "attempts",
+          "error"
+        ],
+        "title": "RxExtractResponse",
+        "type": "object"
+      },
+      "RxIssue": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "field": {
+            "enum": [
+              "material",
+              "shade",
+              "fdi"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "rx_missing",
+              "rx_conflict",
+              "rx_low_confidence"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "field",
+          "detail"
+        ],
+        "title": "RxIssue",
+        "type": "object"
+      },
+      "RxLlmOutput": {
+        "properties": {
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractedUnit"
+            },
+            "title": "Units",
+            "type": "array"
+          }
+        },
+        "required": [
+          "units"
+        ],
+        "title": "RxLlmOutput",
+        "type": "object"
+      },
+      "StrField": {
+        "properties": {
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evidence_span": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Span"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "evidence_span",
+          "confidence"
+        ],
+        "title": "StrField",
+        "type": "object"
+      },
+      "StructuredRx": {
+        "properties": {
+          "fdi": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fdi"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material"
+          },
+          "restoration_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restoration Type"
+          },
+          "shade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shade"
+          }
+        },
+        "title": "StructuredRx",
         "type": "object"
       },
       "ValidationError": {
@@ -239,6 +693,44 @@
           }
         },
         "summary": "Clearance"
+      }
+    },
+    "/v1/rx/extract": {
+      "post": {
+        "operationId": "rx_extract_v1_rx_extract_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RxExtractRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RxExtractResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rx Extract"
       }
     }
   }

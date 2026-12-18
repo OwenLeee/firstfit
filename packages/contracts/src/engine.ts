@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/rx/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rx Extract */
+        post: operations["rx_extract_v1_rx_extract_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -73,10 +90,52 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** ExtractedUnit */
+        ExtractedUnit: {
+            fdi: components["schemas"]["StrField"];
+            material: components["schemas"]["MaterialField"];
+            restoration_type: components["schemas"]["StrField"];
+            shade: components["schemas"]["StrField"];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** MaterialField */
+        MaterialField: {
+            /** Confidence */
+            confidence: number;
+            /** Evidence Span */
+            evidence_span: string | null;
+            /** Value */
+            value: ("zirconia" | "lithium_disilicate" | "pfm" | "full_metal" | "other") | null;
+        };
+        /** MergeResult */
+        MergeResult: {
+            /** Candidate Materials */
+            candidate_materials: ("zirconia" | "lithium_disilicate" | "pfm" | "full_metal" | "other")[];
+            fdi: components["schemas"]["MergedField"];
+            /** Issues */
+            issues: components["schemas"]["RxIssue"][];
+            material: components["schemas"]["MergedField"];
+            /** Resolved Material */
+            resolved_material: ("zirconia" | "lithium_disilicate" | "pfm" | "full_metal" | "other") | null;
+            shade: components["schemas"]["MergedField"];
+        };
+        /** MergedField */
+        MergedField: {
+            /** Confidence */
+            confidence: number | null;
+            /** Evidence Span */
+            evidence_span: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "structured" | "llm" | "none";
+            /** Value */
+            value: string | null;
         };
         /** Roi */
         Roi: {
@@ -88,6 +147,83 @@ export interface components {
             ];
             /** Radius Mm */
             radius_mm: number;
+        };
+        /** RxExtractRequest */
+        RxExtractRequest: {
+            /** Case Tooth Fdi */
+            case_tooth_fdi: number;
+            /** Notes */
+            notes: string;
+            structured: components["schemas"]["StructuredRx"];
+        };
+        /** RxExtractResponse */
+        RxExtractResponse: {
+            /** Attempts */
+            attempts: number;
+            /** Dropped Fields */
+            dropped_fields: string[];
+            /** Error */
+            error: string | null;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Latency Ms */
+            latency_ms: number;
+            llm_output: components["schemas"]["RxLlmOutput"] | null;
+            merge: components["schemas"]["MergeResult"];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "mock" | "live";
+            /** Model */
+            model: string | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "done" | "failed";
+        };
+        /** RxIssue */
+        RxIssue: {
+            /** Detail */
+            detail: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "material" | "shade" | "fdi";
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "rx_missing" | "rx_conflict" | "rx_low_confidence";
+        };
+        /** RxLlmOutput */
+        RxLlmOutput: {
+            /** Units */
+            units: components["schemas"]["ExtractedUnit"][];
+        };
+        /** StrField */
+        StrField: {
+            /** Confidence */
+            confidence: number;
+            /** Evidence Span */
+            evidence_span: string | null;
+            /** Value */
+            value: string | null;
+        };
+        /** StructuredRx */
+        StructuredRx: {
+            /** Fdi */
+            fdi?: number | null;
+            /** Material */
+            material?: string | null;
+            /** Restoration Type */
+            restoration_type?: string | null;
+            /** Shade */
+            shade?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -153,6 +289,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClearanceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rx_extract_v1_rx_extract_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RxExtractRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RxExtractResponse"];
                 };
             };
             /** @description Validation Error */
