@@ -1,4 +1,9 @@
-import { Injectable, type MessageEvent } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  type MessageEvent,
+  Optional,
+} from '@nestjs/common';
 import { interval, map, merge, type Observable, Subject } from 'rxjs';
 import type { CaseStatus } from '../generated/prisma/enums.js';
 
@@ -10,11 +15,24 @@ export type LiveEvent = {
 };
 
 export const PING_INTERVAL_MS = 15_000;
+/** Overrides PING_INTERVAL_MS, e.g. for a test that waits for a ping. */
+export const LIVE_PING_MS = Symbol('LIVE_PING_MS');
 
 /** In-process bus behind GET /events. Events are not stored: a client that reconnects refetches. */
 @Injectable()
 export class LiveEvents {
   private readonly bus = new Subject<LiveEvent>();
+
+  constructor(
+    @Optional()
+    @Inject(LIVE_PING_MS)
+    private readonly pingMs: number = PING_INTERVAL_MS,
+  ) {}
+
+  /** Whether any client is subscribed. A closed connection unsubscribes. */
+  get listening(): boolean {
+    return this.bus.observed;
+  }
 
   publish(e: LiveEvent): void {
     this.bus.next(e);
@@ -31,7 +49,7 @@ export class LiveEvents {
           }),
         ),
       ),
-      interval(PING_INTERVAL_MS).pipe(
+      interval(this.pingMs).pipe(
         map((): MessageEvent => ({ type: 'ping', data: {} })),
       ),
     );
