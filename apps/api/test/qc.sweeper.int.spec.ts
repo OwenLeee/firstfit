@@ -31,7 +31,10 @@ import { QUEUES } from '../src/jobs/queues.js';
 import { DecisionStatus } from '../src/generated/prisma/enums.js';
 
 /** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
-const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
+const noRouter: DecisionRouter = {
+  route: () => Promise.resolve('skipped'),
+  sendDraftJob: () => Promise.resolve(null),
+};
 
 describe('Sweeper (integration)', () => {
   let prisma: PrismaService;

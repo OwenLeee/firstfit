@@ -25,7 +25,10 @@ import { QcWorker } from '../src/qc/qc.worker.js';
 import { StorageService } from '../src/storage/storage.service.js';
 
 /** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
-const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
+const noRouter: DecisionRouter = {
+  route: () => Promise.resolve('skipped'),
+  sendDraftJob: () => Promise.resolve(null),
+};
 
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 

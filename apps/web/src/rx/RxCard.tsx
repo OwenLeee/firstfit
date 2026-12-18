@@ -5,6 +5,8 @@ import {
   type RxMaterialName,
   useConfirmMaterial,
 } from '../api'
+import { DiscardConfirm } from '../decisions/DiscardConfirm'
+import { useDraftEdited } from '../decisions/draft-edits'
 import { formatStatus } from '../format'
 import { highlightSpans } from './highlight'
 
@@ -35,6 +37,32 @@ function chipFor(
     return { label: 'Field', className: 'chip-field' }
   if (field.source === 'llm') return { label: 'AI', className: 'chip-ai' }
   return null
+}
+
+/** Statuses where the case waits on review or the dentist. */
+const WAITING: CaseDetail['status'][] = [
+  'PENDING_REVIEW',
+  'AWAITING_DECISION',
+  'ON_HOLD',
+]
+
+/** A confirm there is only recorded; the request already sent stays. */
+const RECORD_ONLY: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
+
+/**
+ * Whether the technician can confirm the material now: in Rx review, on a
+ * passed case whose guarantee waits on the Rx, or while the case waits and
+ * its Rx still has an open material question.
+ */
+function canConfirm(c: RxCase): boolean {
+  if (c.status === 'RX_REVIEW') return true
+  if (c.status === 'QC_PASSED') return c.guaranteeStatus === 'PENDING_RX'
+  if (!WAITING.includes(c.status) || !c.rx) return false
+  return (
+    c.rx.confirmedBy === null &&
+    c.materialSource !== 'TECHNICIAN' &&
+    c.rx.merge.issues.some((i) => i.field === 'material')
+  )
 }
 
 export function RxCard({ c }: { c: RxCase }) {
@@ -102,16 +130,15 @@ export function RxCard({ c }: { c: RxCase }) {
           ))}
         </ul>
       )}
-      {(c.status === 'RX_REVIEW' ||
-        (c.status === 'QC_PASSED' && c.guaranteeStatus === 'PENDING_RX')) && (
-        <ConfirmMaterial c={c} />
-      )}
+      {canConfirm(c) && <ConfirmMaterial c={c} />}
     </section>
   )
 }
 
 function ConfirmMaterial({ c }: { c: RxCase }) {
   const confirm = useConfirmMaterial(c.id)
+  const draftEdited = useDraftEdited()
+  const [asking, setAsking] = useState(false)
   const candidates = c.rx?.merge.candidate_materials ?? []
   const options =
     candidates.length > 0
@@ -121,6 +148,8 @@ function ConfirmMaterial({ c }: { c: RxCase }) {
   const [material, setMaterial] = useState<Material | ''>(
     c.status === 'QC_PASSED' && c.material ? c.material : '',
   )
+  // In review the confirm redrafts the message, replacing unsaved edits.
+  const asksFirst = c.status === 'PENDING_REVIEW' && draftEdited
   return (
     <div className="confirm-material">
       <label>
@@ -137,14 +166,37 @@ function ConfirmMaterial({ c }: { c: RxCase }) {
           ))}
         </select>
       </label>
-      <button
-        type="button"
-        disabled={material === '' || confirm.isPending}
-        onClick={() => material && confirm.mutate(material)}
-      >
-        {confirm.isPending ? 'Confirming…' : 'Confirm material'}
-      </button>
-      {confirm.error && <span className="error">{confirm.error.message}</span>}
+      {asking ? (
+        <DiscardConfirm
+          question="Confirming the material redrafts the message. Discard your edits?"
+          confirmLabel="Discard and confirm"
+          onConfirm={() => {
+            setAsking(false)
+            if (material) confirm.mutate(material)
+          }}
+          onCancel={() => setAsking(false)}
+          disabled={confirm.isPending}
+        />
+      ) : (
+        <button
+          type="button"
+          disabled={material === '' || confirm.isPending}
+          onClick={() => {
+            if (!material) return
+            if (asksFirst) setAsking(true)
+            else confirm.mutate(material)
+          }}
+        >
+          {confirm.isPending ? 'Confirming…' : 'Confirm material'}
+        </button>
+      )}
+      {RECORD_ONLY.includes(c.status) && (
+        <p className="muted">
+          Recorded for the lab; the message already sent to the dentist is not
+          changed.
+        </p>
+      )}
+      {confirm.error && <p className="error">{confirm.error.message}</p>}
     </div>
   )
 }

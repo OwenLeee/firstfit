@@ -7,6 +7,7 @@ import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
 import { EventLog } from '../cases/EventLog'
 import { DecisionPanel } from '../decisions/DecisionPanel'
+import { DraftEditsProvider } from '../decisions/DraftEditsProvider'
 import { formatFinding, formatMm, formatStatus } from '../format'
 import { RxCard } from '../rx/RxCard'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
@@ -74,8 +75,10 @@ function CaseDetailView({
       </header>
 
       <CaseTimeline timeline={c.timeline} events={c.events} />
-      <RxCard c={c} />
-      <DecisionPanel c={c} />
+      <DraftEditsProvider>
+        <RxCard c={c} />
+        <DecisionPanel c={c} />
+      </DraftEditsProvider>
 
       <ViewerPanel key={c.thresholdMm} c={c} onReloadCase={onReloadCase} />
 

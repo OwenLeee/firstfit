@@ -283,3 +283,12 @@ def test_template_uses_shared_material_names():
     )
     msg = render_template("clearance-below-threshold", 1, "en", values, "f1")
     assert "lithium disilicate (e.max)" in msg.body
+
+
+def test_mock_draft_after_a_technician_confirm_does_not_ask_about_the_material():
+    # What the API sends once a technician confirmed lithium disilicate: the
+    # clearance finding at that material's threshold, the conflict left out.
+    f = _finding().model_copy(update={"material": "lithium_disilicate", "threshold_mm": 1.5})
+    body = _mock_body([f])
+    assert "lithium disilicate (e.max) needs at least 1.5 mm" in body
+    assert "which material" not in body and "confirm" not in body.lower()

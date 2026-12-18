@@ -25,6 +25,7 @@ import { type DecisionDraft, EngineClient } from '../qc/engine.client.js';
 import { computeDecisionHash } from './decision-hash.js';
 import {
   DecisionRouterService,
+  FINDING_CASE_SELECT,
   findingContext,
   openFindings,
 } from './decision-router.service.js';
@@ -214,7 +215,7 @@ export class DecisionsService {
   ): Promise<void> {
     const c = await this.prisma.case.findUniqueOrThrow({
       where: { id: caseId },
-      select: { toothFdi: true, material: true, materialSource: true },
+      select: FINDING_CASE_SELECT,
     });
     const findings = openFindings(
       await this.prisma.qcFinding.findMany({

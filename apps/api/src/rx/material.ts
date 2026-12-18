@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import type { components } from '@firstfit/contracts/engine';
 import { Material } from '../generated/prisma/enums.js';
 
@@ -27,4 +28,41 @@ export function toPrismaMaterial(m: EngineMaterial): Material {
 
 export function fromPrismaMaterial(m: Material): EngineMaterial {
   return FROM_PRISMA[m];
+}
+
+type DisplayNames = components['schemas']['MaterialDisplayNames'];
+
+/**
+ * How each material is named to a dentist, read from the engine's OpenAPI
+ * document in the contracts package (the engine's vocabulary owns the names).
+ */
+function loadDisplayNames(): DisplayNames {
+  const spec = createRequire(import.meta.url)(
+    '@firstfit/contracts/openapi/engine.json',
+  ) as {
+    components: {
+      schemas: {
+        MaterialDisplayNames?: {
+          properties?: Record<string, { const?: unknown }>;
+        };
+      };
+    };
+  };
+  const props = spec.components.schemas.MaterialDisplayNames?.properties ?? {};
+  const names: Partial<Record<EngineMaterial, string>> = {};
+  for (const m of ENGINE_MATERIALS) {
+    const name = props[m]?.const;
+    if (typeof name !== 'string') {
+      throw new Error(`the engine contract has no display name for ${m}`);
+    }
+    names[m] = name;
+  }
+  return names as DisplayNames;
+}
+
+const DISPLAY_NAMES = loadDisplayNames();
+
+/** The material as a dentist reads it, e.g. "lithium disilicate (e.max)". */
+export function displayMaterial(m: Material): string {
+  return DISPLAY_NAMES[fromPrismaMaterial(m)];
 }

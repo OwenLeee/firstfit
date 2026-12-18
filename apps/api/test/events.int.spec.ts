@@ -119,6 +119,7 @@ describe('live case updates (integration)', () => {
     const boss = { send } as unknown as BossService;
     const noRouter: DecisionRouter = {
       route: () => Promise.resolve('skipped'),
+      sendDraftJob: () => Promise.resolve(null),
     };
     let queue: QcQueue;
 

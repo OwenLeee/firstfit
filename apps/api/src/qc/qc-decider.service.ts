@@ -4,6 +4,7 @@ import { DEFAULT_THRESHOLD_MM } from '../config.js';
 import type { Case, QcRun } from '../generated/prisma/client.js';
 import {
   CaseStatus,
+  DecisionStatus,
   FieldSource,
   GuaranteeStatus,
   type Material,
@@ -11,9 +12,17 @@ import {
   Severity,
 } from '../generated/prisma/enums.js';
 import type { TxClient } from '../prisma/prisma.service.js';
+import {
+  ALREADY_CONFIRMED,
+  NOT_MEASURED,
+  NOTHING_TO_CONFIRM,
+  notConfirmableIn,
+  scanBelowMinimum,
+  scanMeetsMinimum,
+} from '../rx/confirm-reasons.js';
 import { toPrismaMaterial } from '../rx/material.js';
 import { decideOutcome, type DecideOutcome } from './decide.js';
-import { hasOpenRxIssues } from './guarantee.js';
+import { hasOpenRxIssues, isSettledRxIssue } from './guarantee.js';
 import { DECISION_ROUTER, type DecisionRouter } from './decision-router.js';
 import type { RxExtractResponse } from './engine.client.js';
 
@@ -26,8 +35,28 @@ type RxIssue = RxMerge['issues'][number];
 export type ConfirmResult = {
   status: CaseStatus;
   material: Material;
-  thresholdMm: number;
+  /** Null only for a waiting case that never had one (not expected). */
+  thresholdMm: number | null;
 };
+
+/** Statuses where a confirm is taken while the case waits on review or the dentist. */
+const WAITING = new Set<CaseStatus>([
+  CaseStatus.PENDING_REVIEW,
+  CaseStatus.AWAITING_DECISION,
+  CaseStatus.ON_HOLD,
+]);
+
+/** Whether the Rx still has a material issue no technician has settled. */
+function hasOpenMaterialIssue(
+  rx: { response: unknown; confirmedBy: string | null } | null,
+  materialSource: FieldSource | null,
+): boolean {
+  if (!rx || rx.confirmedBy !== null) return false;
+  const merge = (rx.response as RxExtractResponse).merge;
+  return merge.issues.some(
+    (i) => i.field === 'material' && !isSettledRxIssue(i, materialSource),
+  );
+}
 
 const STATUS_OF: Record<DecideOutcome['kind'], CaseStatus> = {
   passed: CaseStatus.QC_PASSED,
@@ -187,11 +216,7 @@ export class QcDecider {
       // Every run that uses the extraction shows why the material is
       // unresolved; a technician-confirmed material settles the material ones.
       const issues = (merge?.issues ?? []).filter(
-        (i) =>
-          !(
-            i.field === 'material' &&
-            c.materialSource === FieldSource.TECHNICIAN
-          ),
+        (i) => !isSettledRxIssue(i, c.materialSource),
       );
       return {
         to: STATUS_OF[outcome.kind],
@@ -244,17 +269,24 @@ export class QcDecider {
   }
 
   /**
-   * A technician's material for a case in RX_REVIEW: measures the latest run
-   * against that material's threshold and records the result, like decide.
+   * A technician's material for the case, under the case lock. Every confirm
+   * sets the material (source TECHNICIAN) and records who confirmed the Rx,
+   * which settles its material issues.
    *
-   * Also settles the Rx of a QC_PASSED case whose guarantee is PENDING_RX: the
-   * status stays QC_PASSED, the guarantee becomes ELIGIBLE and the log gets a
-   * QC_PASSED -> QC_PASSED event with kind `rx_confirmed`. A material the
-   * measured clearance would not pass is refused there, since the case has
-   * already passed.
+   * - RX_REVIEW: measures the latest run against the material's threshold and
+   *   records the result, like decide.
+   * - QC_PASSED with the guarantee PENDING_RX: the guarantee becomes ELIGIBLE.
+   *   A material the measured clearance would not pass is refused.
+   * - PENDING_REVIEW: the threshold becomes the material's, and the draft is
+   *   written again without the material question. A material the measured
+   *   clearance would pass is refused: the flag would no longer hold.
+   * - AWAITING_DECISION, ON_HOLD: recorded only. The request already sent,
+   *   the threshold and the findings stay as they are; a rescan's QC uses
+   *   the material.
    *
-   * 409 for any other case (QC_RUNNING -> QC_FLAGGED is also a legal edge, so
-   * the transition table alone would let it through).
+   * Outside RX_REVIEW the status stays and the log gets a same-status event
+   * with kind `rx_confirmed`. In the waiting statuses a confirm needs an open
+   * material issue. Any refusal is a 409 with a plain reason.
    */
   async confirmMaterial(
     caseId: string,
@@ -262,31 +294,32 @@ export class QcDecider {
     confirmedBy: string,
   ): Promise<ConfirmResult> {
     let confirmed: ConfirmResult | undefined;
+    let redraft: string | null = null;
     await this.transitions.transitionWith(
       caseId,
       confirmedBy,
       async (tx, c) => {
+        const rx = await tx.rxExtraction.findUnique({ where: { caseId } });
         const pendingRx =
           c.status === CaseStatus.QC_PASSED &&
           c.guaranteeStatus === GuaranteeStatus.PENDING_RX;
-        if (c.status !== CaseStatus.RX_REVIEW && !pendingRx) {
+        const waiting = WAITING.has(c.status);
+        if (c.status !== CaseStatus.RX_REVIEW && !pendingRx && !waiting) {
           throw new ConflictException(
-            `Case ${caseId} is ${c.status}, not awaiting material confirmation`,
+            rx?.confirmedBy != null ||
+              (c.status === CaseStatus.QC_PASSED &&
+                c.materialSource === FieldSource.TECHNICIAN)
+              ? ALREADY_CONFIRMED
+              : notConfirmableIn(c.status),
           );
         }
-        const run = await latestRunOf(tx, caseId);
-        if (run?.minClearanceMm == null) {
-          throw new ConflictException(`Case ${caseId} has no measured QC run`);
-        }
-        const outcome = decideOutcome({
-          minClearanceMm: run.minClearanceMm,
-          resolvedMaterial: material,
-          candidateMaterials: [],
-          thresholds: await labThresholds(tx, c.labId),
-          fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
-        });
-        if (outcome.kind === 'rx_review') {
-          throw new Error('unreachable: a resolved material always decides');
+        if (waiting && !hasOpenMaterialIssue(rx, c.materialSource)) {
+          throw new ConflictException(
+            rx?.confirmedBy != null ||
+              c.materialSource === FieldSource.TECHNICIAN
+              ? ALREADY_CONFIRMED
+              : NOTHING_TO_CONFIRM,
+          );
         }
         const settle = async (t: TxClient) => {
           await t.case.update({
@@ -298,11 +331,41 @@ export class QcDecider {
             data: { confirmedBy, confirmedAt: new Date() },
           });
         };
+
+        if (
+          c.status === CaseStatus.AWAITING_DECISION ||
+          c.status === CaseStatus.ON_HOLD
+        ) {
+          confirmed = {
+            status: c.status,
+            material,
+            thresholdMm: c.thresholdMm,
+          };
+          return {
+            to: c.status,
+            payload: { kind: 'rx_confirmed', material },
+            apply: settle,
+          };
+        }
+
+        const run = await latestRunOf(tx, caseId);
+        if (run?.minClearanceMm == null) {
+          throw new ConflictException(NOT_MEASURED);
+        }
+        const outcome = decideOutcome({
+          minClearanceMm: run.minClearanceMm,
+          resolvedMaterial: material,
+          candidateMaterials: [],
+          thresholds: await labThresholds(tx, c.labId),
+          fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
+        });
+        if (outcome.kind === 'rx_review') {
+          throw new Error('unreachable: a resolved material always decides');
+        }
+
         if (pendingRx) {
           if (outcome.kind !== 'passed') {
-            throw new ConflictException(
-              `Case ${caseId} passed QC; ${run.minClearanceMm} mm does not clear the ${outcome.thresholdMm} mm ${material} threshold`,
-            );
+            throw new ConflictException(scanBelowMinimum(material));
           }
           confirmed = {
             status: CaseStatus.QC_PASSED,
@@ -329,6 +392,59 @@ export class QcDecider {
             },
           };
         }
+
+        if (c.status === CaseStatus.PENDING_REVIEW) {
+          if (outcome.kind !== 'flagged') {
+            throw new ConflictException(scanMeetsMinimum(material));
+          }
+          const decision = await tx.decision.findFirst({
+            where: { caseId },
+            orderBy: { createdAt: 'desc' },
+          });
+          confirmed = {
+            status: CaseStatus.PENDING_REVIEW,
+            material,
+            thresholdMm: outcome.thresholdMm,
+          };
+          return {
+            to: CaseStatus.PENDING_REVIEW,
+            payload: {
+              kind: 'rx_confirmed',
+              material,
+              threshold_mm: outcome.thresholdMm,
+            },
+            apply: async (t) => {
+              await t.case.update({
+                where: { id: c.id },
+                data: { thresholdMm: outcome.thresholdMm },
+              });
+              // The draft quotes the clearance finding's threshold.
+              await t.qcFinding.updateMany({
+                where: { qcRunId: run.id, type: QcFindingType.CLEARANCE },
+                data: {
+                  thresholdMm: outcome.thresholdMm,
+                  ...(outcome.severity && { severity: outcome.severity }),
+                },
+              });
+              await settle(t);
+              if (
+                decision?.status === DecisionStatus.DRAFT_READY ||
+                decision?.status === DecisionStatus.DRAFTING
+              ) {
+                await t.decision.update({
+                  where: { id: decision.id },
+                  data: {
+                    status: DecisionStatus.DRAFTING,
+                    draftError: null,
+                    draftRequestedAt: new Date(),
+                  },
+                });
+                redraft = decision.id;
+              }
+            },
+          };
+        }
+
         const to = STATUS_OF[outcome.kind];
         confirmed = { status: to, material, thresholdMm: outcome.thresholdMm };
         return {
@@ -346,11 +462,26 @@ export class QcDecider {
           },
         };
       },
-      { allowRxConfirmOnPassed: true },
+      { allowRxConfirm: true },
     );
     if (!confirmed) throw new Error('unreachable: confirm always transitions');
+    if (redraft !== null) await this.sendDraftJob(redraft);
     if (confirmed.status === CaseStatus.QC_FLAGGED) await this.route(caseId);
     return confirmed;
+  }
+
+  /**
+   * Queues the redraft a confirm asked for. A failure is logged, not thrown:
+   * the confirm has committed and the sweep re-sends drafts left waiting.
+   */
+  private async sendDraftJob(decisionId: string): Promise<void> {
+    try {
+      await this.router.sendDraftJob(decisionId);
+    } catch (err) {
+      this.logger.error(
+        `draft job for decision ${decisionId} not sent; left for the sweeper: ${String(err)}`,
+      );
+    }
   }
 
   /**

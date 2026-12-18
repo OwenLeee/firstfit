@@ -12,7 +12,11 @@ import { BossService } from '../jobs/boss.service.js';
 import { type DraftJobData, QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EngineClient } from '../qc/engine.client.js';
-import { findingContext, openFindings } from './decision-router.service.js';
+import {
+  FINDING_CASE_SELECT,
+  findingContext,
+  openFindings,
+} from './decision-router.service.js';
 
 export type DraftHandleResult = 'skipped' | 'drafted';
 
@@ -67,16 +71,23 @@ export class DraftWorker implements OnApplicationBootstrap {
   /**
    * Skipped unless the decision is still DRAFTING, so a duplicate or re-sent
    * job does nothing once a draft is stored. The engine gets the run's
-   * findings, less a material Rx issue a technician already settled.
+   * findings, less a material Rx issue a technician already settled. A draft
+   * written while a technician confirmed the material is not stored; the
+   * decision is drafted again from what the confirm left.
    */
   async handle(decisionId: string): Promise<DraftHandleResult> {
+    for (;;) {
+      const result = await this.draftOnce(decisionId);
+      if (result !== 'material_changed') return result;
+    }
+  }
+
+  private async draftOnce(
+    decisionId: string,
+  ): Promise<DraftHandleResult | 'material_changed'> {
     const d = await this.prisma.decision.findUnique({
       where: { id: decisionId },
-      include: {
-        case: {
-          select: { toothFdi: true, material: true, materialSource: true },
-        },
-      },
+      include: { case: { select: FINDING_CASE_SELECT } },
     });
     if (d?.status !== DecisionStatus.DRAFTING) return 'skipped';
     const findings = openFindings(
@@ -93,14 +104,27 @@ export class DraftWorker implements OnApplicationBootstrap {
     });
     // Guarded: a concurrent delivery of the same job may have stored first.
     const { count } = await this.prisma.decision.updateMany({
-      where: { id: decisionId, status: DecisionStatus.DRAFTING },
+      where: {
+        id: decisionId,
+        status: DecisionStatus.DRAFTING,
+        case: { materialSource: d.case.materialSource },
+      },
       data: {
         status: DecisionStatus.DRAFT_READY,
         aiDraft: res as unknown as Prisma.InputJsonObject,
         draftError: null,
       },
     });
-    if (count === 0) return 'skipped';
+    if (count === 0) {
+      const now = await this.prisma.decision.findUnique({
+        where: { id: decisionId },
+        select: { status: true, case: { select: { materialSource: true } } },
+      });
+      return now?.status === DecisionStatus.DRAFTING &&
+        now.case.materialSource !== d.case.materialSource
+        ? 'material_changed'
+        : 'skipped';
+    }
     await this.transitions.publishCurrentStatus(d.caseId);
     return 'drafted';
   }

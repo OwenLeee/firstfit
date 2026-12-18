@@ -175,7 +175,7 @@ export function harness(prisma: PrismaService): Harness {
   const route = vi.fn().mockResolvedValue('review');
   const boss = { send } as unknown as BossService;
   const engine = { clearance, rxExtract } as unknown as EngineClient;
-  const router: DecisionRouter = { route };
+  const router: DecisionRouter = { route, sendDraftJob: vi.fn() };
   const queue = new QcQueue(prisma, transitions, boss);
   const decider = new QcDecider(transitions, router);
   const qcWorker = new QcWorker(prisma, engine, decider, boss, transitions);

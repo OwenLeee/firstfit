@@ -35,6 +35,7 @@ def test_extract_storyline_200():
 
 
 def test_extract_storyline_with_scenario_form_has_no_issues():
+    # The API's fcz-auto scenario form; its storyline test pins the same one.
     form = {"fdi": 36, "restoration_type": "crown", "material": None, "shade": None}
     j = client.post("/v1/rx/extract", json=_body(form)).json()
     assert j["merge"]["resolved_material"] == "zirconia"

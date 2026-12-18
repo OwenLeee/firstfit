@@ -8,6 +8,8 @@ import {
   type useSendDecision,
 } from '../api'
 import { formatStatus } from '../format'
+import { DiscardConfirm } from './DiscardConfirm'
+import { useReportDraftEdited } from './draft-edits'
 
 const OPTION_KEYS: DecisionOptionKey[] = ['rescan', 'proceed', 'call_me']
 
@@ -49,6 +51,7 @@ export function ReviewEditor({
   const [draft, setDraft] = useState<DecisionDraft>(initial)
   const [confirming, setConfirming] = useState(false)
   const edited = JSON.stringify(draft) !== JSON.stringify(initial)
+  useReportDraftEdited(edited)
   const redraft = useRedraft(caseId)
 
   const complete =
@@ -144,22 +147,16 @@ export function ReviewEditor({
       {redraft.error && <p className="error">{redraft.error.message}</p>}
       <div className="actions">
         {confirming ? (
-          <span className="redraft-confirm" role="alertdialog">
-            <span>Redraft and discard your edits?</span>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirming(false)
-                redraft.mutate()
-              }}
-              disabled={redraft.isPending || send.isPending}
-            >
-              Discard and redraft
-            </button>
-            <button type="button" onClick={() => setConfirming(false)}>
-              Keep editing
-            </button>
-          </span>
+          <DiscardConfirm
+            question="Redraft and discard your edits?"
+            confirmLabel="Discard and redraft"
+            onConfirm={() => {
+              setConfirming(false)
+              redraft.mutate()
+            }}
+            onCancel={() => setConfirming(false)}
+            disabled={redraft.isPending || send.isPending}
+          />
         ) : (
           <button
             type="button"

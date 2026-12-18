@@ -118,10 +118,17 @@ export function useConfirmMaterial(caseId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (material: Material) => {
-      const { response } = await api.POST('/cases/{id}/rx/confirm', {
+      const { error, response } = await api.POST('/cases/{id}/rx/confirm', {
         params: { path: { id: caseId } },
         body: { material, confirmedBy: TECHNICIAN },
       })
+      // A 409 carries a plain reason (already confirmed, or the scan and the
+      // material don't fit the case's state).
+      if (response.status === 409) {
+        throw new Error(
+          apiMessage(error, "The material can't be confirmed now."),
+        )
+      }
       if (!response.ok) throw failed('Confirming the material', response)
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
@@ -185,7 +192,7 @@ export function useDentistLink(caseId: string) {
       // A 409 carries a plain reason (no request out, or its link expired).
       if (response.status === 409) {
         throw new Error(
-          linkMessage(error, 'There is no dentist request to issue a link for.'),
+          apiMessage(error, 'There is no dentist request to issue a link for.'),
         )
       }
       if (!data) throw failed('Creating the dentist link', response)
@@ -257,7 +264,8 @@ function isDentistView(body: unknown): body is DentistView {
   )
 }
 
-function linkMessage(error: unknown, fallback: string): string {
+/** The plain reason an API refusal carries in `message`, or the fallback. */
+function apiMessage(error: unknown, fallback: string): string {
   const m = (error as { message?: unknown } | undefined)?.message
   return typeof m === 'string' && m ? m : fallback
 }
@@ -271,12 +279,12 @@ export function useDentistView(token: string) {
       })
       if (data) return { kind: 'view', view: data }
       if (response.status === 404) {
-        return { kind: 'message', message: linkMessage(error, LINK_NOT_VALID) }
+        return { kind: 'message', message: apiMessage(error, LINK_NOT_VALID) }
       }
       if (response.status === 410) {
         return {
           kind: 'message',
-          message: linkMessage(error, 'This link has expired.'),
+          message: apiMessage(error, 'This link has expired.'),
         }
       }
       throw failed('Loading the request', response)
@@ -304,7 +312,7 @@ export function useDentistDecision(token: string) {
         return { kind: 'view', view: error, conflict: true }
       }
       if (response.status === 404 || response.status === 410) {
-        return { kind: 'message', message: linkMessage(error, LINK_NOT_VALID) }
+        return { kind: 'message', message: apiMessage(error, LINK_NOT_VALID) }
       }
       throw failed('Sending your choice', response)
     },

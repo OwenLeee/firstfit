@@ -159,7 +159,7 @@ export class CaseEventDto {
     type: 'object',
     additionalProperties: true,
     description:
-      'Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx of a passed case (QC_PASSED -> QC_PASSED, no status change), with `material` and `guarantee`',
+      'Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx without a status change (same status before and after), with `material`; on a passed case also `guarantee`, in PENDING_REVIEW also `threshold_mm`',
   })
   payload: Record<string, unknown>;
 
@@ -330,8 +330,13 @@ export class RxConfirmResultDto {
   @ApiProperty({ enum: Material, enumName: 'Material' })
   material: Material;
 
-  @ApiProperty({ type: Number, description: 'Threshold (mm) now applied' })
-  thresholdMm: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Threshold (mm) now applied; for a confirm recorded while the dentist decides or the case is on hold, the threshold the case already had',
+  })
+  thresholdMm: number | null;
 }
 
 export class CaseDetailDto extends CaseSummaryDto {

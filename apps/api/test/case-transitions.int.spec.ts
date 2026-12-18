@@ -21,7 +21,10 @@ import type { DecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 
 /** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
-const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
+const noRouter: DecisionRouter = {
+  route: () => Promise.resolve('skipped'),
+  sendDraftJob: () => Promise.resolve(null),
+};
 
 const ROI = {
   center: [1.5, -2.25, 10] as [number, number, number],
@@ -293,7 +296,7 @@ describe('CaseTransitionsService (integration)', () => {
       const c = await passedCase(GuaranteeStatus.PENDING_RX);
 
       const ev = await service.transitionWith(c.id, 'J. Park', sameStatus, {
-        allowRxConfirmOnPassed: true,
+        allowRxConfirm: true,
       });
 
       expect(ev).toMatchObject({
@@ -329,7 +332,7 @@ describe('CaseTransitionsService (integration)', () => {
 
         await expect(
           service.transitionWith(c.id, 'J. Park', sameStatus, {
-            allowRxConfirmOnPassed: true,
+            allowRxConfirm: true,
           }),
         ).rejects.toBeInstanceOf(IllegalTransitionError);
 
@@ -349,11 +352,107 @@ describe('CaseTransitionsService (integration)', () => {
           c.id,
           'tech',
           async () => ({ to: CaseStatus.RECEIVED, payload: {} }),
-          { allowRxConfirmOnPassed: true },
+          { allowRxConfirm: true },
         ),
       ).rejects.toBeInstanceOf(IllegalTransitionError);
       await expect(
         service.transition(c.id, CaseStatus.RECEIVED, 'tech', {}),
+      ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+      expect(await events(c.id)).toHaveLength(1);
+    });
+  });
+
+  describe('an Rx confirm on a case waiting for the dentist', () => {
+    /** A case in `status`, written directly, with timestamps to watch. */
+    async function caseIn(status: CaseStatus) {
+      const c = await newCase();
+      await prisma.case.update({
+        where: { id: c.id },
+        data: {
+          status,
+          qcDoneAt: new Date('2026-12-01T10:00:00Z'),
+          notifiedAt: new Date('2026-12-01T11:00:00Z'),
+        },
+      });
+      return prisma.case.findUniqueOrThrow({ where: { id: c.id } });
+    }
+    const confirmIn = (status: CaseStatus) => async () => ({
+      to: status,
+      payload: { kind: 'rx_confirmed', material: Material.ZIRCONIA },
+    });
+
+    it.each([
+      CaseStatus.PENDING_REVIEW,
+      CaseStatus.AWAITING_DECISION,
+      CaseStatus.ON_HOLD,
+    ])('records %s -> itself and changes nothing else', async (status) => {
+      const before = await caseIn(status);
+
+      const ev = await service.transitionWith(
+        before.id,
+        'J. Park',
+        confirmIn(status),
+        { allowRxConfirm: true },
+      );
+
+      expect(ev).toMatchObject({
+        seq: 2,
+        fromStatus: status,
+        toStatus: status,
+        payload: { kind: 'rx_confirmed' },
+      });
+      expect(
+        await prisma.case.findUniqueOrThrow({ where: { id: before.id } }),
+      ).toEqual(before);
+      expect(verifyChain(await events(before.id))).toEqual({
+        valid: true,
+        brokenAtSeq: null,
+      });
+    });
+
+    it.each([
+      CaseStatus.PENDING_REVIEW,
+      CaseStatus.AWAITING_DECISION,
+      CaseStatus.ON_HOLD,
+    ])('rejects %s -> itself without the option', async (status) => {
+      const c = await caseIn(status);
+
+      await expect(
+        service.transitionWith(c.id, 'J. Park', confirmIn(status)),
+      ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+      expect(await events(c.id)).toHaveLength(1);
+    });
+
+    it('rejects the same move when it is not an Rx confirm', async () => {
+      const c = await caseIn(CaseStatus.AWAITING_DECISION);
+
+      await expect(
+        service.transitionWith(
+          c.id,
+          'J. Park',
+          async () => ({ to: CaseStatus.AWAITING_DECISION, payload: {} }),
+          { allowRxConfirm: true },
+        ),
+      ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+      expect(await events(c.id)).toHaveLength(1);
+    });
+
+    it.each([
+      CaseStatus.RX_REVIEW,
+      CaseStatus.QC_RUNNING,
+      CaseStatus.QC_FLAGGED,
+      CaseStatus.FOLLOW_UP,
+      CaseStatus.READY_FOR_DESIGN,
+    ])('rejects %s -> itself even as an Rx confirm', async (status) => {
+      const c = await caseIn(status);
+
+      await expect(
+        service.transitionWith(c.id, 'J. Park', confirmIn(status), {
+          allowRxConfirm: true,
+        }),
       ).rejects.toBeInstanceOf(IllegalTransitionError);
 
       expect(await events(c.id)).toHaveLength(1);

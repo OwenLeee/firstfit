@@ -21,8 +21,9 @@ import {
   EngineClient,
   type FindingContext,
   type RenderResponse,
+  type RxExtractResponse,
 } from '../qc/engine.client.js';
-import { fromPrismaMaterial } from '../rx/material.js';
+import { type EngineMaterial, fromPrismaMaterial } from '../rx/material.js';
 import {
   type AutoPolicyInput,
   matchAutoPolicy,
@@ -62,12 +63,31 @@ const CONTEXT_TYPE: Record<QcFindingType, FindingContext['type']> = {
   RX_LOW_CONFIDENCE: 'rx_low_confidence',
 };
 
-/** A finding as the engine's message endpoints take it. */
-export function findingContext(
-  f: FindingRow,
-  c: { toothFdi: number; material: Material | null },
-): FindingContext {
-  const detail = f.detail as { message?: string } | null;
+/** The case fields a finding's message context reads. */
+export type FindingCase = {
+  toothFdi: number;
+  material: Material | null;
+  rxExtraction?: { response: unknown } | null;
+};
+
+/** The materials the case's Rx is in two minds about, form first. */
+function candidateMaterials(c: FindingCase): EngineMaterial[] {
+  const merge = (c.rxExtraction?.response as RxExtractResponse | undefined)
+    ?.merge;
+  return merge?.candidate_materials ?? [];
+}
+
+/**
+ * A finding as the engine's message endpoints take it. A material conflict
+ * carries the materials in dispute, so the drafter need not read them from
+ * the detail text.
+ */
+export function findingContext(f: FindingRow, c: FindingCase): FindingContext {
+  const detail = f.detail as { message?: string; field?: string } | null;
+  const candidates =
+    f.type === QcFindingType.RX_CONFLICT && detail?.field === 'material'
+      ? candidateMaterials(c)
+      : [];
   return {
     id: f.id,
     type: CONTEXT_TYPE[f.type],
@@ -76,8 +96,17 @@ export function findingContext(
     threshold_mm: f.thresholdMm,
     material: c.material === null ? null : fromPrismaMaterial(c.material),
     detail: detail?.message ?? null,
+    ...(candidates.length > 0 && { candidate_materials: candidates }),
   };
 }
+
+/** What findingContext needs of a case, as a Prisma select. */
+export const FINDING_CASE_SELECT = {
+  toothFdi: true,
+  material: true,
+  materialSource: true,
+  rxExtraction: { select: { response: true } },
+} as const;
 
 const latestRunOf = (tx: TxClient, caseId: string) =>
   tx.qcRun.findFirst({

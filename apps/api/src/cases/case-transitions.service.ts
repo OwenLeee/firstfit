@@ -29,13 +29,38 @@ export type PlannedTransition = {
 /** Options for transitionWith. */
 export type TransitionOptions = {
   /**
-   * Lets the plan record QC_PASSED -> QC_PASSED, and only while the case's
-   * guarantee is PENDING_RX: a technician confirming the Rx of a case that has
-   * already passed. The status is left as it is. Every other same-status move
-   * is still rejected.
+   * Lets the plan record a same-status event for a technician's Rx confirm
+   * (payload `kind: "rx_confirmed"`) while the case waits: PENDING_REVIEW,
+   * AWAITING_DECISION, ON_HOLD, or QC_PASSED with the guarantee PENDING_RX.
+   * The status is left as it is. Every other same-status move is still
+   * rejected.
    */
-  allowRxConfirmOnPassed?: boolean;
+  allowRxConfirm?: boolean;
 };
+
+/** Statuses an Rx confirm is recorded in without a status change. */
+const RX_CONFIRM_IN_PLACE = new Set<CaseStatus>([
+  CaseStatus.QC_PASSED,
+  CaseStatus.PENDING_REVIEW,
+  CaseStatus.AWAITING_DECISION,
+  CaseStatus.ON_HOLD,
+]);
+
+/** Whether `planned` is an Rx confirm the case records in place. */
+function isRxConfirmInPlace(
+  current: Case,
+  planned: PlannedTransition,
+  options: TransitionOptions,
+): boolean {
+  return (
+    options.allowRxConfirm === true &&
+    planned.payload.kind === 'rx_confirmed' &&
+    planned.to === current.status &&
+    RX_CONFIRM_IN_PLACE.has(current.status) &&
+    (current.status !== CaseStatus.QC_PASSED ||
+      current.guaranteeStatus === GuaranteeStatus.PENDING_RX)
+  );
+}
 
 /** Thrown when a transition is not allowed from the case's current status (HTTP 409). */
 export class IllegalTransitionError extends ConflictException {
@@ -167,12 +192,8 @@ export class CaseTransitionsService {
       const planned = await plan(tx, current);
       if (!planned) return null;
       const from = current.status;
-      const rxConfirmOnPassed =
-        options.allowRxConfirmOnPassed === true &&
-        from === CaseStatus.QC_PASSED &&
-        planned.to === CaseStatus.QC_PASSED &&
-        current.guaranteeStatus === GuaranteeStatus.PENDING_RX;
-      if (!rxConfirmOnPassed && !canTransition(from, planned.to)) {
+      const inPlace = isRxConfirmInPlace(current, planned, options);
+      if (!inPlace && !canTransition(from, planned.to)) {
         throw new IllegalTransitionError(from, planned.to);
       }
       const event = await this.appendEvent(
@@ -183,7 +204,7 @@ export class CaseTransitionsService {
         actor,
         planned.payload,
       );
-      if (!rxConfirmOnPassed) {
+      if (!inPlace) {
         await tx.case.update({
           where: { id: caseId },
           data: { status: planned.to },

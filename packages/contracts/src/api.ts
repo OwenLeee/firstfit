@@ -445,7 +445,7 @@ export interface components {
             fromStatus: components["schemas"]["CaseStatus"] | null;
             toStatus: components["schemas"]["CaseStatus"];
             actor: string;
-            /** @description Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx of a passed case (QC_PASSED -> QC_PASSED, no status change), with `material` and `guarantee` */
+            /** @description Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx without a status change (same status before and after), with `material`; on a passed case also `guarantee`, in PENDING_REVIEW also `threshold_mm` */
             payload: {
                 [key: string]: unknown;
             };
@@ -568,8 +568,8 @@ export interface components {
         RxConfirmResultDto: {
             status: components["schemas"]["CaseStatus"];
             material: components["schemas"]["Material"];
-            /** @description Threshold (mm) now applied */
-            thresholdMm: number;
+            /** @description Threshold (mm) now applied; for a confirm recorded while the dentist decides or the case is on hold, the threshold the case already had */
+            thresholdMm: number | null;
         };
         ScenarioDto: {
             /** @enum {string} */
@@ -942,7 +942,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Material confirmed and the QC result recorded; for a passed case whose guarantee was PENDING_RX, the guarantee is now ELIGIBLE */
+            /** @description Material confirmed. In RX_REVIEW the QC result is recorded. Otherwise the status stays: a passed case whose guarantee was PENDING_RX is now ELIGIBLE; in PENDING_REVIEW the threshold becomes the material's and the message is redrafted; in AWAITING_DECISION or ON_HOLD the confirm is recorded only */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -965,7 +965,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The case is neither in RX_REVIEW nor QC_PASSED with guarantee PENDING_RX, or its measured clearance would not pass with this material */
+            /** @description Refused, with a plain reason in `message`: the case is in no status that takes a confirm, its material is already confirmed or has no open question, or the measured clearance does not fit the material (a passed case would fail, a flagged case in review would pass) */
             409: {
                 headers: {
                     [name: string]: unknown;

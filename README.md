@@ -93,6 +93,7 @@ The first live Rx run scored 0.9333 on material: the model did not know that Kat
 - Live updates use an in-process event stream, so they work with a single API process only.
 - The lab API has no authentication yet. Presigned file URLs contain case ids, so opaque keys are needed before any deployment.
 - Dentist links are shown in the lab UI instead of being emailed.
+- A technician can't confirm, on a flagged case, a material whose minimum the scan already meets; the lab checks the material with the dentist instead.
 
 ## Tests
 

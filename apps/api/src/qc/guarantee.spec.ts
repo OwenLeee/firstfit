@@ -1,5 +1,5 @@
 import { FieldSource } from '../generated/prisma/enums.js';
-import { hasOpenRxIssues } from './guarantee.js';
+import { hasOpenRxIssues, isSettledRxIssue } from './guarantee.js';
 
 const conflict = { type: 'rx_conflict', field: 'material' } as const;
 const noShade = { type: 'rx_missing', field: 'shade' } as const;
@@ -56,5 +56,22 @@ describe('hasOpenRxIssues', () => {
         FieldSource.LLM,
       ),
     ).toBe(true);
+  });
+});
+
+describe('isSettledRxIssue', () => {
+  it('settles a material issue once a technician set the material', () => {
+    expect(isSettledRxIssue(conflict, FieldSource.TECHNICIAN)).toBe(true);
+  });
+
+  it.each([FieldSource.LLM, FieldSource.STRUCTURED, null])(
+    'leaves a material issue open for a material from %s',
+    (source) => {
+      expect(isSettledRxIssue(conflict, source)).toBe(false);
+    },
+  );
+
+  it('never settles an issue on another field', () => {
+    expect(isSettledRxIssue(noShade, FieldSource.TECHNICIAN)).toBe(false);
   });
 });

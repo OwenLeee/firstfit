@@ -9,6 +9,8 @@ vi.mock('../api', async (importOriginal) => ({
 }))
 
 const { ReviewEditor } = await import('./ReviewEditor')
+const { DraftEditsProvider } = await import('./DraftEditsProvider')
+const { useDraftEdited } = await import('./draft-edits')
 
 const draft: DecisionDraft = {
   subject: 'Margin check',
@@ -97,5 +99,24 @@ describe('ReviewEditor options', () => {
     expect((field as HTMLTextAreaElement).value).toBe(
       'A much longer consequence',
     )
+  })
+})
+
+describe('ReviewEditor unsaved edits', () => {
+  function Probe() {
+    return <p>{useDraftEdited() ? 'edits pending' : 'no edits'}</p>
+  }
+
+  it('tells the rest of the page while the draft has unsaved edits', () => {
+    const view = render(
+      <DraftEditsProvider>
+        <Probe />
+        <ReviewEditor caseId="c1" decision={decision} send={send} />
+      </DraftEditsProvider>,
+    )
+    expect(screen.getByText('no edits')).toBeTruthy()
+    edit()
+    expect(screen.getByText('edits pending')).toBeTruthy()
+    view.unmount()
   })
 })

@@ -1,5 +1,6 @@
 import { Material } from '../generated/prisma/enums.js';
 import {
+  displayMaterial,
   ENGINE_MATERIALS,
   fromPrismaMaterial,
   toPrismaMaterial,
@@ -21,5 +22,20 @@ describe('material names', () => {
     expect(ENGINE_MATERIALS.map(toPrismaMaterial).sort()).toEqual(
       Object.values(Material).sort(),
     );
+  });
+});
+
+describe('displayMaterial', () => {
+  it("uses the engine's names for a dentist", () => {
+    expect(displayMaterial(Material.LITHIUM_DISILICATE)).toBe(
+      'lithium disilicate (e.max)',
+    );
+    expect(displayMaterial(Material.ZIRCONIA)).toBe('zirconia');
+  });
+
+  it('has a name for every material', () => {
+    for (const m of Object.values(Material)) {
+      expect(displayMaterial(m)).toMatch(/\S/);
+    }
   });
 });

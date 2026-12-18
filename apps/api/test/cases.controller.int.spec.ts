@@ -31,7 +31,10 @@ import {
 import { DraftWorker } from '../src/decisions/draft.worker.js';
 
 /** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
-const noRouter: DecisionRouter = { route: () => Promise.resolve('skipped') };
+const noRouter: DecisionRouter = {
+  route: () => Promise.resolve('skipped'),
+  sendDraftJob: () => Promise.resolve(null),
+};
 
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 

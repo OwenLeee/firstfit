@@ -51,13 +51,13 @@ export class RxController {
   @ApiOkResponse({
     type: RxConfirmResultDto,
     description:
-      'Material confirmed and the QC result recorded; for a passed case whose guarantee was PENDING_RX, the guarantee is now ELIGIBLE',
+      "Material confirmed. In RX_REVIEW the QC result is recorded. Otherwise the status stays: a passed case whose guarantee was PENDING_RX is now ELIGIBLE; in PENDING_REVIEW the threshold becomes the material's and the message is redrafted; in AWAITING_DECISION or ON_HOLD the confirm is recorded only",
   })
   @ApiBadRequestResponse({ description: 'Unknown material or no confirmedBy' })
   @ApiNotFoundResponse({ description: 'No case with this id' })
   @ApiConflictResponse({
     description:
-      'The case is neither in RX_REVIEW nor QC_PASSED with guarantee PENDING_RX, or its measured clearance would not pass with this material',
+      'Refused, with a plain reason in `message`: the case is in no status that takes a confirm, its material is already confirmed or has no open question, or the measured clearance does not fit the material (a passed case would fail, a flagged case in review would pass)',
   })
   confirm(
     @Param('id', ParseUUIDPipe) id: string,

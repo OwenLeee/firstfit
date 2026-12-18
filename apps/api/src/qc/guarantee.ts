@@ -9,17 +9,27 @@ export type RxSettlement = {
 };
 
 /**
+ * Whether a technician has settled this Rx issue: a technician-set material
+ * settles the issues about the material, and only those.
+ */
+export function isSettledRxIssue(
+  issue: { field: string },
+  materialSource: FieldSource | null,
+): boolean {
+  return (
+    issue.field === 'material' && materialSource === FieldSource.TECHNICIAN
+  );
+}
+
+/**
  * Whether the case's Rx still has issues no technician has settled. A
- * confirmed Rx settles all of them; a technician-set material settles the
- * material ones. A case with no extraction has none.
+ * confirmed Rx settles all of them; see isSettledRxIssue for the rest. A case
+ * with no extraction has none.
  */
 export function hasOpenRxIssues(
   rx: RxSettlement | null,
   materialSource: FieldSource | null,
 ): boolean {
   if (!rx || rx.confirmedBy !== null) return false;
-  return rx.issues.some(
-    (i) =>
-      !(i.field === 'material' && materialSource === FieldSource.TECHNICIAN),
-  );
+  return rx.issues.some((i) => !isSettledRxIssue(i, materialSource));
 }

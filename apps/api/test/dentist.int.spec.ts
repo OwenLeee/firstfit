@@ -447,6 +447,14 @@ describe('Dentist decision page (integration)', () => {
   it('the fcz-auto scenario ends ELIGIBLE after a passing rescan', async () => {
     // storylineRx is the engine's mock response for these notes.
     expect(SCENARIOS['fcz-auto'].rxNotes).toBe(STORYLINE_NOTES);
+    // The form the engine test pins with these notes (test_rx_api.py,
+    // test_extract_storyline_with_scenario_form_has_no_issues).
+    expect(SCENARIOS['fcz-auto'].rxStructured).toEqual({
+      fdi: 36,
+      restoration_type: 'crown',
+      material: null,
+      shade: null,
+    });
     const created = await http()
       .post('/intake/simulate')
       .send({ scenario: 'fcz-auto' })
