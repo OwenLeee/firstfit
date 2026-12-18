@@ -1,4 +1,9 @@
-import { type CaseDetail, useDentistLink } from '../api'
+import {
+  type CaseDecision,
+  type CaseDetail,
+  useDentistLink,
+  useSendDecision,
+} from '../api'
 import { formatStatus } from '../format'
 import { GuaranteeBadge } from './GuaranteeBadge'
 import { ReviewEditor } from './ReviewEditor'
@@ -11,92 +16,111 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
 
 export function DecisionPanel({ c }: { c: CaseDetail }) {
   const decision = c.decision
-  const link = useDentistLink(c.id)
   const badge = (
     <GuaranteeBadge status={c.guaranteeStatus} toothFdi={c.toothFdi} />
   )
 
-  if (!decision) {
-    return (
-      <section>
-        <h2>Decision {badge}</h2>
+  return (
+    <section className="decision-panel">
+      <h2>Decision {badge}</h2>
+      {decision ? (
+        // Keyed: a link from one decision is never shown for the next.
+        <DecisionBody key={decision.id} caseId={c.id} decision={decision} />
+      ) : (
         <p className="muted">No decision request yet.</p>
-      </section>
-    )
-  }
+      )}
+    </section>
+  )
+}
 
-  const openLink = (
-    <>
+function DecisionBody({
+  caseId,
+  decision,
+}: {
+  caseId: string
+  decision: CaseDecision
+}) {
+  const send = useSendDecision(caseId)
+  const link = useDentistLink(caseId)
+
+  // The newest link this page was given: by the send, or by a reissue after it.
+  const latest =
+    link.data && link.submittedAt >= send.submittedAt ? link.data : send.data
+  const dentistLink = decision.status === 'SENT' && (
+    <p className="dentist-link">
+      {latest && (
+        <>
+          <a href={latest.dentistUrl} target="_blank" rel="noreferrer">
+            Dentist link
+          </a>{' '}
+        </>
+      )}
       <button
         type="button"
         onClick={() => link.mutate()}
         disabled={link.isPending}
       >
-        Open dentist view
-      </button>
+        Issue new dentist link
+      </button>{' '}
+      <span className="muted">
+        Opening issues a new link; earlier links stop working.
+      </span>
       {link.error && <span className="error"> {link.error.message}</span>}
-    </>
+    </p>
   )
 
-  let body
   if (decision.status === 'DRAFTING') {
-    body = <p className="muted">Drafting…</p>
-  } else if (decision.status === 'DRAFT_READY') {
-    body = (
+    return <p className="muted">Drafting…</p>
+  }
+  if (decision.status === 'DRAFT_READY') {
+    return (
       <ReviewEditor
         key={JSON.stringify(decision.aiDraft?.draft ?? decision.draftError)}
-        caseId={c.id}
+        caseId={caseId}
         decision={decision}
+        send={send}
       />
     )
-  } else {
-    const message = decision.finalMessage
-    body = (
-      <>
-        {decision.approvalMode === 'AUTO_POLICY' && decision.policy ? (
-          <p>
-            Auto-sent under policy #{decision.policy.number}, approved by{' '}
-            {decision.policy.approvedBy} on{' '}
-            {dateFormat.format(new Date(decision.policy.approvedAt))}
-          </p>
-        ) : (
-          decision.reviewedBy && <p>Reviewed and sent by {decision.reviewedBy}</p>
-        )}
-        {message && (
-          <blockquote className="sent-message">
-            <strong>{message.subject}</strong>
-            <p>{message.body}</p>
-            <ul>
-              {message.options.map((o) => (
-                <li key={o.key}>
-                  {o.label} <span className="muted">— {o.consequence}</span>
-                </li>
-              ))}
-            </ul>
-          </blockquote>
-        )}
-        {decision.choice && decision.decidedAt ? (
-          <p>
-            <strong>{formatStatus(decision.choice)}</strong> chosen by{' '}
-            {decision.decidedBy
-              ? formatStatus(decision.decidedBy).toLowerCase()
-              : 'the dentist'}{' '}
-            on {new Date(decision.decidedAt).toLocaleString()}
-          </p>
-        ) : decision.status === 'EXPIRED' ? (
-          <p className="error">The link expired without a decision.</p>
-        ) : (
-          <p className="muted">Waiting for the dentist.</p>
-        )}
-        {openLink}
-      </>
-    )
   }
-
+  const message = decision.finalMessage
   return (
-    <section className="decision-panel">
-      <h2>Decision {badge}</h2>
-      {body}
-    </section>
+    <>
+      {decision.approvalMode === 'AUTO_POLICY' && decision.policy ? (
+        <p>
+          Auto-sent under policy #{decision.policy.number}, approved by{' '}
+          {decision.policy.approvedBy} on{' '}
+          {dateFormat.format(new Date(decision.policy.approvedAt))}
+        </p>
+      ) : (
+        decision.reviewedBy && <p>Reviewed and sent by {decision.reviewedBy}</p>
+      )}
+      {message && (
+        <blockquote className="sent-message">
+          <strong>{message.subject}</strong>
+          <p>{message.body}</p>
+          <ul>
+            {message.options.map((o) => (
+              <li key={o.key}>
+                {o.label} <span className="muted">— {o.consequence}</span>
+              </li>
+            ))}
+          </ul>
+        </blockquote>
+      )}
+      {decision.choice && decision.decidedAt ? (
+        <p>
+          <strong>{formatStatus(decision.choice)}</strong> chosen by{' '}
+          {decision.decidedBy
+            ? formatStatus(decision.decidedBy).toLowerCase()
+            : 'the dentist'}{' '}
+          on {new Date(decision.decidedAt).toLocaleString()}
+        </p>
+      ) : decision.status === 'EXPIRED' ? (
+        <p className="error">The link expired without a decision.</p>
+      ) : (
+        <p className="muted">Waiting for the dentist.</p>
+      )}
+      {dentistLink}
+    </>
   )
 }

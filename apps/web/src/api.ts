@@ -174,7 +174,7 @@ export function useRedraft(caseId: string) {
   })
 }
 
-/** Rotates the magic link and opens the new dentist URL in a new tab. */
+/** Issues a new dentist link (earlier links stop working) and opens it in a new tab. */
 export function useDentistLink(caseId: string) {
   return useMutation({
     mutationFn: async () => {

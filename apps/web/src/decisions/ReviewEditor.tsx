@@ -5,7 +5,7 @@ import {
   type DecisionOptionKey,
   GuardrailError,
   useRedraft,
-  useSendDecision,
+  type useSendDecision,
 } from '../api'
 
 const OPTION_KEYS: DecisionOptionKey[] = ['rescan', 'proceed', 'call_me']
@@ -17,17 +17,22 @@ const EMPTY_DRAFT: DecisionDraft = {
   options: OPTION_KEYS.map((key) => ({ key, label: '', consequence: '' })),
 }
 
-/** Editable draft. Remounted (keyed) when a new AI draft arrives. */
+/**
+ * Editable draft. Remounted (keyed) when a new AI draft arrives. The send
+ * mutation belongs to the parent, which keeps showing its result (the dentist
+ * link) after this editor unmounts.
+ */
 export function ReviewEditor({
   caseId,
   decision,
+  send,
 }: {
   caseId: string
   decision: CaseDecision
+  send: ReturnType<typeof useSendDecision>
 }) {
   const ai = decision.aiDraft
   const [draft, setDraft] = useState<DecisionDraft>(ai?.draft ?? EMPTY_DRAFT)
-  const send = useSendDecision(caseId)
   const redraft = useRedraft(caseId)
 
   const complete =
