@@ -124,7 +124,6 @@ export function ReviewEditor({
           <div key={o.key} className="option-row">
             <span className="option-name">{o.label}</span>
             <textarea
-              rows={2}
               aria-label={`${o.label} consequence`}
               placeholder="Consequence"
               value={o.consequence}

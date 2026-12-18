@@ -1707,6 +1707,12 @@ input[type='radio'] {
 
 .review-editor textarea {
   resize: vertical;
+  field-sizing: content;
+  min-height: 3.5lh;
+}
+
+.review-editor .option-row textarea {
+  min-height: 2.75lh;
 }
 
 .review-editor fieldset {
