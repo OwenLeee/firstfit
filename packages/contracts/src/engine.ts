@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/materials/display-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Material Display Names
+         * @description How each material is named to a dentist or a technician.
+         */
+        get: operations["material_display_names_v1_materials_display_names_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/messages/check": {
         parameters: {
             query?: never;
@@ -245,6 +265,34 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** MaterialDisplayNames */
+        MaterialDisplayNames: {
+            /**
+             * Full Metal
+             * @constant
+             */
+            full_metal: "full-metal";
+            /**
+             * Lithium Disilicate
+             * @constant
+             */
+            lithium_disilicate: "lithium disilicate (e.max)";
+            /**
+             * Other
+             * @constant
+             */
+            other: "another material";
+            /**
+             * Pfm
+             * @constant
+             */
+            pfm: "PFM";
+            /**
+             * Zirconia
+             * @constant
+             */
+            zirconia: "zirconia";
         };
         /** MaterialField */
         MaterialField: {
@@ -473,6 +521,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    material_display_names_v1_materials_display_names_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialDisplayNames"];
                 };
             };
         };

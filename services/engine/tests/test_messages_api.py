@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from engine.main import app
+from engine.rx.vocab import MATERIAL_DISPLAY_NAMES, MATERIALS
 
 client = TestClient(app)
 
@@ -41,3 +42,16 @@ def test_check_returns_violations():
     v = r.json()["violations"]
     assert "forbidden_phrase:mistake" in v and "missing_option:rescan" in v
     assert "measurement_not_cited:f1" in v
+
+
+def test_material_names_are_the_names_messages_use():
+    r = client.get("/v1/materials/display-names")
+    assert r.status_code == 200
+    assert r.json() == MATERIAL_DISPLAY_NAMES
+    assert r.json()["lithium_disilicate"] == "lithium disilicate (e.max)"
+
+
+def test_material_names_are_fixed_in_the_openapi_schema():
+    schema = app.openapi()["components"]["schemas"]["MaterialDisplayNames"]
+    assert set(schema["required"]) == set(MATERIALS)
+    assert {m: p["const"] for m, p in schema["properties"].items()} == MATERIAL_DISPLAY_NAMES

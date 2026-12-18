@@ -3,6 +3,8 @@
 import re
 from typing import Literal, get_args
 
+from pydantic import BaseModel, create_model
+
 Material = Literal["zirconia", "lithium_disilicate", "pfm", "full_metal", "other"]
 MATERIALS: tuple[str, ...] = get_args(Material)
 
@@ -47,6 +49,13 @@ MATERIAL_DISPLAY_NAMES: dict[str, str] = {
     "full_metal": "full-metal",
     "other": "another material",
 }
+
+
+# Each field is fixed to its name, so the names are in the OpenAPI document too.
+MaterialDisplayNames: type[BaseModel] = create_model(
+    "MaterialDisplayNames",
+    **{m: (Literal[name], ...) for m, name in MATERIAL_DISPLAY_NAMES.items()},  # type: ignore[call-overload, valid-type]
+)
 
 
 def display_material(material: str | None) -> str:

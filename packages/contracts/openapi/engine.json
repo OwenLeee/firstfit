@@ -416,6 +416,44 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "MaterialDisplayNames": {
+        "properties": {
+          "full_metal": {
+            "const": "full-metal",
+            "title": "Full Metal",
+            "type": "string"
+          },
+          "lithium_disilicate": {
+            "const": "lithium disilicate (e.max)",
+            "title": "Lithium Disilicate",
+            "type": "string"
+          },
+          "other": {
+            "const": "another material",
+            "title": "Other",
+            "type": "string"
+          },
+          "pfm": {
+            "const": "PFM",
+            "title": "Pfm",
+            "type": "string"
+          },
+          "zirconia": {
+            "const": "zirconia",
+            "title": "Zirconia",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zirconia",
+          "lithium_disilicate",
+          "pfm",
+          "full_metal",
+          "other"
+        ],
+        "title": "MaterialDisplayNames",
+        "type": "object"
+      },
       "MaterialField": {
         "properties": {
           "confidence": {
@@ -1062,6 +1100,25 @@
           }
         },
         "summary": "Clearance"
+      }
+    },
+    "/v1/materials/display-names": {
+      "get": {
+        "description": "How each material is named to a dentist or a technician.",
+        "operationId": "material_display_names_v1_materials_display_names_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialDisplayNames"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Material Display Names"
       }
     },
     "/v1/messages/check": {
