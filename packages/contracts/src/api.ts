@@ -384,6 +384,8 @@ export interface components {
             materialMentions: components["schemas"]["RxMaterialMentionDto"][];
             /** @description Every material as a label on its own (the vocabulary name, capitalised), e.g. LITHIUM_DISILICATE is "Lithium disilicate (e.max)", for naming merged values and confirm choices */
             materialNames: components["schemas"]["MaterialNamesDto"];
+            /** @description The merged material value as a label on its own, e.g. "Zirconia"; a value outside the vocabulary is shown with spaces, capitalised. Null when the merge left the material unresolved */
+            mergedMaterialName: string | null;
             /** @description Technician who confirmed the Rx, if one did */
             confirmedBy: string | null;
             /** @description What the confirm gave for each field it settled; null before a confirm (and for a confirm recorded before the fields were kept) */
@@ -535,7 +537,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @description While the material is unresolved (the case has none and the Rx resolved none), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null once the material is known */
+            /** @description While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise */
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
             material: components["schemas"]["Material"] | null;
             /** @description The material as a label on its own (the vocabulary name, capitalised), e.g. "Lithium disilicate (e.max)"; null when the case has none */

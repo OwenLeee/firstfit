@@ -23,6 +23,7 @@ import {
 import { findingText, issuesForLab } from '../rx/issue-text.js';
 import {
   asLabel,
+  displayEngineMaterialName,
   materialLabel,
   materialLabels,
   mentionTooltip,
@@ -102,6 +103,12 @@ function withIssueText(
 /** The engine's merge as the extraction stored it. */
 function mergeOf(rx: { response: unknown }): RxExtractResponse['merge'] {
   return (rx.response as RxExtractResponse).merge;
+}
+
+/** The merged material value as a label on its own; null when unresolved. */
+function mergedMaterialLabel(merge: RxExtractResponse['merge']): string | null {
+  const value = merge.material.value;
+  return value === null ? null : asLabel(displayEngineMaterialName(value));
 }
 
 function pointOf(location: unknown): Point3 | null {
@@ -192,6 +199,7 @@ export class CasesService {
               tooltip: asLabel(mentionTooltip(m.text, m.material)),
             })),
             materialNames: materialLabels(),
+            mergedMaterialName: mergedMaterialLabel(mergeOf(rx)),
             confirmedBy: rx.confirmedBy,
             confirmedFields:
               rx.confirmedFields === null
@@ -267,13 +275,15 @@ export class CasesService {
   }
 
   /**
-   * While neither the case nor its Rx names a material, the range of the
-   * lab's thresholds it could still be measured against; null once one does.
+   * While neither the case nor its Rx names a material and QC has applied no
+   * threshold (Rx review, or QC still running for such a case), the range of
+   * the lab's thresholds it could still be measured against; null otherwise.
    */
   private async unresolvedThresholdRange(
-    c: Pick<Case, 'labId' | 'material'>,
+    c: Pick<Case, 'labId' | 'material' | 'thresholdMm'>,
     merge: RxExtractResponse['merge'] | null,
   ): Promise<{ min: number; max: number } | null> {
+    if (c.thresholdMm !== null) return null;
     if (c.material !== null || merge?.resolved_material) return null;
     const rows = await this.prisma.labThreshold.findMany({
       where: { labId: c.labId },

@@ -135,16 +135,6 @@ function canConfirm(c: RxCase): boolean {
   return WAITING.includes(c.status)
 }
 
-/** A merged material value as a dentist reads it; null when unresolved. */
-function mergedMaterialName(
-  value: string | null,
-  names: Rx['materialNames'],
-): string | null {
-  if (value === null) return null
-  const known = MATERIALS.find((m) => m.mergeName === value)
-  return known ? names[known.value] : value.replace(/_/g, ' ')
-}
-
 export function RxCard({ c }: { c: RxCase }) {
   const rx = c.rx
   if (!rx) {
@@ -161,7 +151,7 @@ export function RxCard({ c }: { c: RxCase }) {
   const materialValue =
     technicianMaterial && c.material
       ? rx.materialNames[c.material]
-      : mergedMaterialName(merge.material.value, rx.materialNames)
+      : rx.mergedMaterialName
   const fields: {
     name: string
     field: MergedField

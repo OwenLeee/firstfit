@@ -16,7 +16,7 @@ export function ClearanceLine({
       Min clearance <strong>{formatMm(c.minClearanceMm)}</strong> ·{' '}
       {range && range.min !== range.max
         ? `Threshold depends on material (${formatMmRange(range.min, range.max)})`
-        : `threshold ${formatMm(range ? range.min : c.thresholdMm)}`}
+        : `Threshold ${formatMm(range ? range.min : c.thresholdMm)}`}
     </p>
   )
 }

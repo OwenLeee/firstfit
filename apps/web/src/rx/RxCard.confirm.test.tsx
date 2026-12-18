@@ -64,6 +64,7 @@ function conflictCase(
       // Served by the API; deliberately not the API's own cap.
       shadeMaxLength: 12,
       materialNames: MATERIAL_NAMES,
+      mergedMaterialName: null,
       materialMentions: [
         {
           material: 'lithium_disilicate',
@@ -231,8 +232,19 @@ describe('RxCard findings', () => {
       confidence: 0.6,
     }
     c.rx!.merge.candidate_materials = ['full_metal', 'lithium_disilicate']
+    c.rx!.mergedMaterialName = 'Lithium disilicate (e.max)'
     return c
   }
+
+  it('shows the material row as the API labels it, even outside the vocabulary', () => {
+    const c = aiReadCase('PENDING_REVIEW')
+    c.rx!.merge.material = { ...c.rx!.merge.material, value: 'resin_composite' }
+    c.rx!.mergedMaterialName = 'Resin composite'
+    renderCard(c)
+    expect(
+      screen.getByText('Material', { selector: 'dt' }).nextElementSibling?.textContent,
+    ).toBe('Resin compositeAI')
+  })
 
   it.each([
     ['unconfirmed', () => aiReadCase('PENDING_REVIEW')],

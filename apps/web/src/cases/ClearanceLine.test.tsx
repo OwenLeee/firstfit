@@ -9,7 +9,7 @@ describe('ClearanceLine', () => {
   it('shows the threshold applied once the material is known', () => {
     expect(
       line({ minClearanceMm: 1.2, thresholdMm: 1, thresholdRangeMm: null }),
-    ).toBe('Min clearance 1.20 mm · threshold 1.00 mm')
+    ).toBe('Min clearance 1.20 mm · Threshold 1.00 mm')
   })
 
   it('says the threshold depends on the material while it is unresolved', () => {
@@ -31,6 +31,6 @@ describe('ClearanceLine', () => {
         thresholdMm: 1,
         thresholdRangeMm: { min: 1.5, max: 1.5 },
       }),
-    ).toBe('Min clearance — · threshold 1.50 mm')
+    ).toBe('Min clearance — · Threshold 1.50 mm')
   })
 })

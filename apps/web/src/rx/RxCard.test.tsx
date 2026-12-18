@@ -51,6 +51,7 @@ function caseWith(
       confirmFields: status === 'RX_REVIEW' ? ['material', 'shade'] : ['shade'],
       shadeMaxLength: 16,
       materialNames: MATERIAL_NAMES,
+      mergedMaterialName: 'Zirconia',
       materialMentions: [
         {
           material: 'zirconia',

@@ -429,6 +429,14 @@ export class CaseRxDto {
   @ApiProperty({
     type: String,
     nullable: true,
+    description:
+      'The merged material value as a label on its own, e.g. "Zirconia"; a value outside the vocabulary is shown with spaces, capitalised. Null when the merge left the material unresolved',
+  })
+  mergedMaterialName: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
     description: 'Technician who confirmed the Rx, if one did',
   })
   confirmedBy: string | null;
@@ -523,7 +531,7 @@ export class CaseDetailDto extends CaseSummaryDto {
     type: ThresholdRangeDto,
     nullable: true,
     description:
-      "While the material is unresolved (the case has none and the Rx resolved none), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null once the material is known",
+      "While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise",
   })
   thresholdRangeMm: ThresholdRangeDto | null;
 

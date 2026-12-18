@@ -117,6 +117,15 @@ describe('CaseListPage rows', () => {
     expect(badge.classList.contains('badge')).toBe(true)
   })
 
+  it('keeps millimetre values on one line', async () => {
+    await renderPage()
+    const cells = within(rowOf('abcdef12')).getAllByRole('cell')
+    for (const cell of [cells[5], cells[6]]) {
+      expect(cell.textContent).toMatch(/ mm$/)
+      expect(cell.classList.contains('nowrap')).toBe(true)
+    }
+  })
+
   it('gives each row its own link', async () => {
     await renderPage()
     const hrefs = screen

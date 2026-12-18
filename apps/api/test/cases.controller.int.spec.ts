@@ -597,6 +597,38 @@ describe('CasesController (integration)', () => {
     expect(await rangeOf(resolved)).toBeNull();
   });
 
+  it('GET /cases/:id has no threshold range once QC applied a threshold', async () => {
+    // Flagged below the lowest candidate: the material is still open, but the
+    // case was measured against that threshold.
+    const id = await unresolvedCase(conflictRx());
+    await prisma.case.update({
+      where: { id },
+      data: { status: CaseStatus.QC_FLAGGED, thresholdMm: 1.0 },
+    });
+
+    expect(await rangeOf(id)).toBeNull();
+  });
+
+  it('GET /cases/:id labels the merged material, one outside the vocabulary too', async () => {
+    const known = await runningCase();
+    await storeRx(known, storylineRx());
+    const unknown = await runningCase();
+    const rx = storylineRx();
+    rx.merge.material.value = 'resin_composite';
+    await storeRx(unknown, rx);
+    const none = await runningCase();
+    const empty = storylineRx();
+    empty.merge.material.value = null;
+    await storeRx(none, empty);
+
+    const labelOf = async (id: string) =>
+      ((await http().get(`/cases/${id}`).expect(200)).body as CaseDetail).rx
+        ?.mergedMaterialName;
+    expect(await labelOf(known)).toBe('Zirconia');
+    expect(await labelOf(unknown)).toBe('Resin composite');
+    expect(await labelOf(none)).toBeNull();
+  });
+
   it('GET /cases/:id names every material for the Rx card', async () => {
     const id = await runningCase();
     await storeRx(id, storylineRx());

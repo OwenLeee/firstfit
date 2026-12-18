@@ -117,13 +117,13 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
               <td
                 className={
                   c.minClearanceMm !== null && c.minClearanceMm < c.thresholdMm
-                    ? 'below'
-                    : undefined
+                    ? 'nowrap below'
+                    : 'nowrap'
                 }
               >
                 {formatMm(c.minClearanceMm)}
               </td>
-              <td>{formatMm(c.thresholdMm)}</td>
+              <td className="nowrap">{formatMm(c.thresholdMm)}</td>
               <td className="muted nowrap">
                 <ShortTime iso={c.createdAt} />
               </td>
