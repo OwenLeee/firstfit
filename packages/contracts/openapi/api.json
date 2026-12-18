@@ -411,6 +411,131 @@
           "intake"
         ]
       }
+    },
+    "/d/{token}": {
+      "get": {
+        "operationId": "DentistController_view",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The magic-link token",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistViewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or replaced link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistLinkErrorDto"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistLinkErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "dentist"
+        ]
+      }
+    },
+    "/d/{token}/decision": {
+      "post": {
+        "operationId": "DentistController_decide",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "description": "The magic-link token",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DentistDecisionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body is malformed"
+          },
+          "404": {
+            "description": "Unknown or replaced link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistLinkErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A choice was already recorded; the body shows it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistViewDto"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DentistLinkErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "dentist"
+        ]
+      }
     }
   },
   "info": {
@@ -1647,6 +1772,165 @@
         },
         "required": [
           "submissionId"
+        ]
+      },
+      "DentistViewState": {
+        "type": "string",
+        "enum": [
+          "awaiting",
+          "decided"
+        ]
+      },
+      "DentistDecisionDto": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              }
+            ]
+          },
+          "decidedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecidedBy"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "choice",
+          "decidedBy",
+          "decidedAt"
+        ]
+      },
+      "DentistViewDto": {
+        "type": "object",
+        "properties": {
+          "caseRef": {
+            "type": "string",
+            "description": "Short case reference (first 8 characters of the case id)"
+          },
+          "toothFdi": {
+            "type": "integer",
+            "description": "FDI tooth number"
+          },
+          "doctorName": {
+            "type": "string"
+          },
+          "message": {
+            "description": "The message as sent",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionDraftDto"
+              }
+            ]
+          },
+          "heatmapUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Presigned GET URL of the heatmap the request is about"
+          },
+          "opposingUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Presigned GET URL of the opposing arch STL"
+          },
+          "roi": {
+            "$ref": "#/components/schemas/RoiDto"
+          },
+          "minPoint": {
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Location of the minimum clearance (mm, prep mesh frame) of the scan the request is about",
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "minClearanceMm": {
+            "type": "number",
+            "nullable": true
+          },
+          "thresholdMm": {
+            "type": "number"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DentistViewState"
+              }
+            ]
+          },
+          "decision": {
+            "nullable": true,
+            "description": "The recorded choice; null until one is made",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DentistDecisionDto"
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "caseRef",
+          "toothFdi",
+          "doctorName",
+          "message",
+          "heatmapUrl",
+          "opposingUrl",
+          "roi",
+          "minPoint",
+          "minClearanceMm",
+          "thresholdMm",
+          "state",
+          "decision",
+          "expiresAt"
+        ]
+      },
+      "DentistLinkErrorDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "DentistDecisionRequestDto": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              }
+            ]
+          },
+          "decidedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecidedBy"
+              }
+            ]
+          }
+        },
+        "required": [
+          "choice",
+          "decidedBy"
         ]
       }
     }

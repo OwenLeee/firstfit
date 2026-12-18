@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
 import { CasesApiModule } from './cases/cases-api.module.js';
+import { DentistModule } from './dentist/dentist.module.js';
 import { IntakeModule } from './intake/intake.module.js';
 import { RxModule } from './rx/rx.module.js';
 
 @Module({
-  imports: [CasesApiModule, RxModule, IntakeModule],
+  imports: [CasesApiModule, RxModule, IntakeModule, DentistModule],
 })
 export class AppModule {}

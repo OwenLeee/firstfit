@@ -13,7 +13,7 @@ import {
 
 export type Point3 = [number, number, number];
 
-const point3: ApiPropertyOptions = {
+export const point3: ApiPropertyOptions = {
   type: [Number],
   minItems: 3,
   maxItems: 3,

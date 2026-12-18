@@ -1,0 +1,455 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  DeleteObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { type INestApplication, Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { verifyChain } from '../src/cases/case-hash.js';
+import { config } from '../src/config.js';
+import {
+  CaseStatus,
+  DecisionStatus,
+  GuaranteeStatus,
+  QcFindingType,
+} from '../src/generated/prisma/enums.js';
+import { IntakeWorker } from '../src/intake/intake.worker.js';
+import { BossService } from '../src/jobs/boss.service.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import {
+  DECISION_ROUTER,
+  type DecisionRouter,
+} from '../src/qc/decision-router.js';
+import { EngineClient } from '../src/qc/engine.client.js';
+import {
+  resetCaseData,
+  seedReferenceData,
+} from '../src/reference/reference-data.js';
+import {
+  clearanceResponse,
+  harness,
+  type Harness,
+  ROI,
+  startedCase,
+  storylineRx,
+} from './rx-fixtures.js';
+
+const NOT_VALID = { message: 'This link is not valid.' };
+const EXPIRED = { message: 'This link has expired. The lab will contact you.' };
+
+const MESSAGE = {
+  subject: 'Tooth 36: occlusal clearance',
+  body: 'The scan for tooth 36 shows 0.60 mm of occlusal clearance.',
+  cited_findings: [],
+  options: [
+    { key: 'rescan', label: 'Rescan now', consequence: 'Date unchanged.' },
+    {
+      key: 'proceed',
+      label: 'Proceed as is',
+      consequence: 'Not covered by the fit guarantee.',
+    },
+    { key: 'call_me', label: 'Call me', consequence: 'We call you today.' },
+  ],
+};
+
+const VIEW_KEYS = [
+  'caseRef',
+  'decision',
+  'doctorName',
+  'expiresAt',
+  'heatmapUrl',
+  'message',
+  'minClearanceMm',
+  'minPoint',
+  'opposingUrl',
+  'roi',
+  'state',
+  'thresholdMm',
+  'toothFdi',
+];
+
+const s3 = config.s3;
+const s3Client = new S3Client({
+  endpoint: s3.endpoint,
+  region: 'us-east-1',
+  forcePathStyle: true,
+  credentials: { accessKeyId: s3.accessKey, secretAccessKey: s3.secretKey },
+});
+
+// The whole app on the test database with a stub engine and job queue. Cases
+// are flagged through the QC services and auto-sent by the real router; the
+// lab's link rotation hands the test a raw token.
+describe('Dentist decision page (integration)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let router: DecisionRouter;
+  let h: Harness;
+  const keys: string[] = [];
+  const send = vi.fn();
+  const engine = {
+    clearance: vi.fn(),
+    rxExtract: vi.fn(),
+    renderMessage: vi.fn(),
+    draftMessage: vi.fn(),
+    checkMessage: vi.fn(),
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(EngineClient)
+      .useValue(engine)
+      .overrideProvider(BossService)
+      .useValue({ send, boss: { work: vi.fn() } })
+      .compile();
+    app = moduleRef.createNestApplication({ logger: false });
+    await app.init();
+    prisma = app.get(PrismaService);
+    router = app.get(DECISION_ROUTER);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  beforeEach(async () => {
+    await resetCaseData(prisma);
+    await seedReferenceData(prisma);
+    h = harness(prisma);
+    send.mockReset().mockResolvedValue('job-id');
+    engine.renderMessage.mockReset().mockResolvedValue({
+      message: MESSAGE,
+      guardrail: { passed: true, violations: [] },
+    });
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    const files = await prisma.caseFile.findMany({
+      where: { storageKey: { startsWith: 'cases/' } },
+      select: { storageKey: true },
+    });
+    // Rescan copies land under cases/; the first scan's keys were never uploaded.
+    for (const k of [...keys.splice(0), ...files.map((f) => f.storageKey)]) {
+      await s3Client.send(
+        new DeleteObjectCommand({ Bucket: s3.bucket, Key: k }),
+      );
+    }
+  });
+
+  const http = () => request(app.getHttpServer());
+  const view = (token: string) => http().get(`/d/${token}`);
+  const decide = (
+    token: string,
+    choice: string,
+    decidedBy: string = 'DENTIST',
+  ) => http().post(`/d/${token}/decision`).send({ choice, decidedBy });
+  const relink = async (id: string): Promise<string> => {
+    const res = await http()
+      .post(`/cases/${id}/decision-request/link`)
+      .expect(200);
+    return (res.body.dentistUrl as string).split('/d/')[1]!;
+  };
+  const load = (id: string) =>
+    prisma.case.findUniqueOrThrow({
+      where: { id },
+      include: { events: { orderBy: { seq: 'asc' } }, decisions: true },
+    });
+
+  /** A storyline case auto-sent at 0.60 mm; returns its id and a live token. */
+  async function sentCase(): Promise<{ id: string; token: string }> {
+    const { id, qcRunId } = await startedCase(prisma, h);
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    h.rxExtract.mockResolvedValue(storylineRx());
+    await h.qcWorker.handle(id, qcRunId);
+    await h.rxWorker.handle(id);
+    await expect(router.route(id)).resolves.toBe('auto');
+    return { id, token: await relink(id) };
+  }
+
+  async function expire(id: string): Promise<void> {
+    await prisma.decision.updateMany({
+      where: { caseId: id },
+      data: { tokenExpiresAt: new Date(Date.now() - 1_000) },
+    });
+  }
+
+  it('view shows message, pin and threshold', async () => {
+    const { id, token } = await sentCase();
+
+    const res = await view(token).expect(200);
+
+    expect(Object.keys(res.body).sort()).toEqual(VIEW_KEYS);
+    const d = (await load(id)).decisions[0]!;
+    expect(res.body).toMatchObject({
+      caseRef: id.slice(0, 8),
+      toothFdi: 36,
+      doctorName: 'Dr. A. Lee',
+      message: MESSAGE,
+      roi: ROI,
+      minPoint: [12, 0.5, 8],
+      minClearanceMm: 0.6,
+      thresholdMm: 1.0,
+      state: 'awaiting',
+      decision: null,
+      expiresAt: d.tokenExpiresAt!.toISOString(),
+    });
+    expect(res.body.heatmapUrl).toContain(`qc/${'a'.repeat(64)}.glb`);
+    expect(res.body.opposingUrl).toContain(`cases/${id}/opposing.stl`);
+    // Only the short reference; the presigned storage URLs carry object keys.
+    const { heatmapUrl: _h, opposingUrl: _o, ...rest } = res.body;
+    expect(JSON.stringify(rest)).not.toContain(id);
+  });
+
+  it('view comes from the run the dentist was asked about', async () => {
+    const { id, token } = await sentCase();
+    // A later run with other numbers must not leak into the old request.
+    await prisma.qcRun.create({
+      data: {
+        caseId: id,
+        attempt: 2,
+        prepFileId: randomUUID(),
+        opposingFileId: randomUUID(),
+        minClearanceMm: 1.5,
+        minPoint: [1, 2, 3],
+      },
+    });
+
+    const res = await view(token).expect(200);
+
+    expect(res.body).toMatchObject({
+      minClearanceMm: 0.6,
+      minPoint: [12, 0.5, 8],
+    });
+  });
+
+  it('unknown token is 404 with the generic message', async () => {
+    await sentCase();
+    const made_up = randomBytes(32).toString('base64url');
+
+    const get = await view(made_up).expect(404);
+    const post = await decide(made_up, 'RESCAN').expect(404);
+
+    expect(get.body).toEqual(NOT_VALID);
+    expect(post.body).toEqual(NOT_VALID);
+    await view('x').expect(404);
+  });
+
+  it('rotated token is 404', async () => {
+    const { id, token } = await sentCase();
+    const fresh = await relink(id);
+
+    const get = await view(token).expect(404);
+    const post = await decide(token, 'PROCEED').expect(404);
+
+    expect(get.body).toEqual(NOT_VALID);
+    expect(post.body).toEqual(NOT_VALID);
+    expect((await load(id)).status).toBe(CaseStatus.AWAITING_DECISION);
+    await view(fresh).expect(200);
+  });
+
+  it('expired token is 410', async () => {
+    const { id, token } = await sentCase();
+    await expire(id);
+    const before = await load(id);
+
+    const get = await view(token).expect(410);
+    const post = await decide(token, 'RESCAN').expect(410);
+
+    expect(get.body).toEqual(EXPIRED);
+    expect(post.body).toEqual(EXPIRED);
+    const after = await load(id);
+    expect(after.status).toBe(CaseStatus.AWAITING_DECISION);
+    expect(after.events).toHaveLength(before.events.length);
+    expect(after.decisions[0]!.status).toBe(DecisionStatus.SENT);
+  });
+
+  it('expired decided link is 410', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'CALL_ME').expect(200);
+    await expire(id);
+
+    expect((await view(token).expect(410)).body).toEqual(EXPIRED);
+    expect((await decide(token, 'RESCAN').expect(410)).body).toEqual(EXPIRED);
+  });
+
+  it('rescan moves the case to ON_HOLD', async () => {
+    const { id, token } = await sentCase();
+
+    const res = await decide(token, 'RESCAN').expect(200);
+
+    expect(res.body).toMatchObject({
+      state: 'decided',
+      decision: { choice: 'RESCAN', decidedBy: 'DENTIST' },
+    });
+    const c = await load(id);
+    expect(c.status).toBe(CaseStatus.ON_HOLD);
+    expect(c.decidedAt).not.toBeNull();
+    expect(c.guaranteeStatus).toBe(GuaranteeStatus.NOT_APPLICABLE);
+    const d = c.decisions[0]!;
+    expect(d.status).toBe(DecisionStatus.DECIDED);
+    expect(d.tokenConsumedAt).not.toBeNull();
+    expect(d.decidedAt!.toISOString()).toBe(res.body.decision.decidedAt);
+    const event = c.events.at(-1)!;
+    expect(event.fromStatus).toBe(CaseStatus.AWAITING_DECISION);
+    expect(event.actor).toBe('dentist');
+    expect(event.payload).toEqual({
+      decision_id: d.id,
+      choice: 'RESCAN',
+      decided_by: 'DENTIST',
+    });
+    expect(verifyChain(c.events).valid).toBe(true);
+  });
+
+  it('proceed excludes the clearance finding from the guarantee', async () => {
+    const { id, token } = await sentCase();
+
+    await decide(token, 'PROCEED').expect(200);
+
+    const c = await load(id);
+    const finding = await prisma.qcFinding.findFirstOrThrow({
+      where: { caseId: id, type: QcFindingType.CLEARANCE },
+    });
+    expect(c.status).toBe(CaseStatus.READY_FOR_DESIGN);
+    expect(c.guaranteeStatus).toBe(GuaranteeStatus.EXCLUDED);
+    expect(c.guaranteeExcludedFindingId).toBe(finding.id);
+  });
+
+  it('call me moves to FOLLOW_UP', async () => {
+    const { id, token } = await sentCase();
+
+    await decide(token, 'CALL_ME').expect(200);
+
+    const c = await load(id);
+    expect(c.status).toBe(CaseStatus.FOLLOW_UP);
+    expect(c.guaranteeStatus).toBe(GuaranteeStatus.NOT_APPLICABLE);
+    expect(c.decisions[0]!.choice).toBe('CALL_ME');
+  });
+
+  it('decided_by is recorded', async () => {
+    const { id, token } = await sentCase();
+
+    await decide(token, 'PROCEED', 'ASSISTANT').expect(200);
+
+    const c = await load(id);
+    expect(c.decisions[0]!.decidedBy).toBe('ASSISTANT');
+    expect(c.events.at(-1)!.actor).toBe('assistant');
+    expect(c.events.at(-1)!.payload).toMatchObject({
+      decided_by: 'ASSISTANT',
+    });
+  });
+
+  it('rejects a malformed decision', async () => {
+    const { id, token } = await sentCase();
+
+    await decide(token, 'MAYBE').expect(400);
+    await decide(token, 'RESCAN', 'NURSE').expect(400);
+    await http().post(`/d/${token}/decision`).send({}).expect(400);
+
+    expect((await load(id)).status).toBe(CaseStatus.AWAITING_DECISION);
+  });
+
+  it('double tap records one decision', async () => {
+    const { id, token } = await sentCase();
+
+    const results = await Promise.all([
+      decide(token, 'RESCAN'),
+      decide(token, 'PROCEED'),
+    ]);
+
+    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+      200, 409,
+    ]);
+    const won = results.find((r) => r.status === 200)!;
+    const lost = results.find((r) => r.status === 409)!;
+    // The loser is shown the choice that was recorded, not its own.
+    expect(lost.body).toMatchObject({
+      state: 'decided',
+      decision: won.body.decision,
+    });
+    const c = await load(id);
+    expect(
+      c.decisions.filter((d) => d.status === DecisionStatus.DECIDED),
+    ).toHaveLength(1);
+    expect(
+      c.events.filter((e) => e.fromStatus === CaseStatus.AWAITING_DECISION),
+    ).toHaveLength(1);
+    expect(c.decisions[0]!.choice).toBe(won.body.decision.choice);
+    // A later tap on the same unexpired link is 409 too.
+    await decide(token, 'CALL_ME').expect(409);
+  });
+
+  it('decided link shows the choice on GET', async () => {
+    const { token } = await sentCase();
+    const decided = await decide(token, 'PROCEED', 'ASSISTANT').expect(200);
+
+    const res = await view(token).expect(200);
+
+    expect(res.body).toEqual(
+      expect.objectContaining({
+        state: 'decided',
+        decision: {
+          choice: 'PROCEED',
+          decidedBy: 'ASSISTANT',
+          decidedAt: decided.body.decision.decidedAt,
+        },
+      }),
+    );
+  });
+
+  it('rescan then passing QC sets ELIGIBLE', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+
+    const sub = await http()
+      .post('/intake/simulate/rescan')
+      .send({ caseId: id })
+      .expect(202);
+    await prisma.intakeSubmission.update({
+      where: { id: sub.body.submissionId },
+      data: { rawPayload: { meshPrefix: await uploadMeshes() } },
+    });
+    await expect(
+      app.get(IntakeWorker).handle(sub.body.submissionId),
+    ).resolves.toBe('processed');
+    const run2 = await prisma.qcRun.findFirstOrThrow({
+      where: { caseId: id, attempt: 2 },
+    });
+    h.clearance.mockResolvedValue(clearanceResponse(1.202));
+    await expect(h.qcWorker.handle(id, run2.id)).resolves.toBe('recorded');
+
+    const c = await load(id);
+    expect(c.status).toBe(CaseStatus.QC_PASSED);
+    expect(c.guaranteeStatus).toBe(GuaranteeStatus.ELIGIBLE);
+    expect(verifyChain(c.events).valid).toBe(true);
+    // The old link still shows the request it answered, until it expires.
+    expect((await view(token).expect(200)).body).toMatchObject({
+      minClearanceMm: 0.6,
+      state: 'decided',
+    });
+  });
+
+  /** A small mesh set under a unique test prefix. */
+  async function uploadMeshes(): Promise<string> {
+    const prefix = `test-dentist/${randomUUID()}/`;
+    for (const [name, body] of [
+      ['prep.stl', 'prep rescan'],
+      ['opposing.stl', 'opposing rescan'],
+      ['case.json', JSON.stringify({ roi: ROI, toothFdi: 36 })],
+    ]) {
+      keys.push(prefix + name);
+      await s3Client.send(
+        new PutObjectCommand({
+          Bucket: s3.bucket,
+          Key: prefix + name,
+          Body: body,
+        }),
+      );
+    }
+    return prefix;
+  }
+});

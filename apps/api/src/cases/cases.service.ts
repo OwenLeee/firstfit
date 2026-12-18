@@ -12,11 +12,11 @@ import type {
   QcRun,
 } from '../generated/prisma/client.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
-import { CaseFileKind } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
 import { verifyChain } from './case-hash.js';
+import { runFiles } from './run-files.js';
 import type { Roi } from './case-transitions.service.js';
 import type {
   CaseDetailDto,
@@ -101,15 +101,8 @@ export class CasesService {
     if (!c) throw new NotFoundException(`Case ${id} not found`);
 
     const run = c.qcRuns.at(0);
-    const fileById = (fileId: string | null | undefined) =>
-      c.files.find((f) => f.id === fileId);
-    const heatmap = fileById(run?.heatmapFileId);
-    // The opposing arch the latest run measured; before any run, the newest one.
-    const opposing = run
-      ? fileById(run.opposingFileId)
-      : c.files.find((f) => f.kind === CaseFileKind.OPPOSING_ARCH);
-    const presign = (file: { storageKey: string } | undefined) =>
-      file ? this.storage.presignGet(file.storageKey) : null;
+    // The files the latest run measured; before any run, the newest opposing arch.
+    const meshes = await runFiles(this.storage, c.files, run);
 
     const rx = c.rxExtraction;
     const decision = c.decisions.at(0);
@@ -157,11 +150,7 @@ export class CasesService {
         point: pointOf(f.location),
         detail: (f.detail as QcFindingDto['detail']) ?? null,
       })),
-      heatmapUrl: await presign(heatmap),
-      heatmapFileId: heatmap?.id ?? null,
-      opposingUrl: await presign(opposing),
-      opposingFileId: opposing?.id ?? null,
-      minPoint: (run?.minPoint as Point3 | null | undefined) ?? null,
+      ...meshes,
       decision: decision
         ? {
             id: decision.id,

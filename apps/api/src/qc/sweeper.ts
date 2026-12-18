@@ -4,6 +4,7 @@ import {
   Logger,
   OnApplicationBootstrap,
 } from '@nestjs/common';
+import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import { CaseStatus, DecisionStatus } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
 import { QUEUES } from '../jobs/queues.js';
@@ -30,6 +31,7 @@ export type SweepResult = {
   stuckQc: number;
   rerouted: number;
   redrafted: number;
+  expiredDecisions: number;
 };
 
 /**
@@ -46,6 +48,8 @@ export class Sweeper implements OnApplicationBootstrap {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(BossService) private readonly boss: BossService,
     @Inject(DECISION_ROUTER) private readonly router: DecisionRouter,
+    @Inject(CaseTransitionsService)
+    private readonly transitions: CaseTransitionsService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -59,7 +63,55 @@ export class Sweeper implements OnApplicationBootstrap {
     // Before re-routing, so a decision the re-route creates is not re-sent.
     const redrafted = await this.resendStaleDrafts(now);
     const rerouted = await this.rerouteFlagged(now);
-    return { stuckQc, rerouted, redrafted };
+    const expiredDecisions = await this.expireDecisions(now);
+    return { stuckQc, rerouted, redrafted, expiredDecisions };
+  }
+
+  /**
+   * Moves a case whose dentist link ran out unanswered to FOLLOW_UP and marks
+   * the request EXPIRED. The decision is re-checked under the case lock, so a
+   * dentist tapping at the same moment and the sweep never both win.
+   */
+  async expireDecisions(now: Date): Promise<number> {
+    const due = await this.prisma.decision.findMany({
+      where: { status: DecisionStatus.SENT, tokenExpiresAt: { lt: now } },
+      select: { id: true, caseId: true },
+    });
+    let expired = 0;
+    for (const { id, caseId } of due) {
+      try {
+        const event = await this.transitions.transitionWith(
+          caseId,
+          'system',
+          async (tx, c) => {
+            const d = await tx.decision.findUnique({ where: { id } });
+            if (
+              c.status !== CaseStatus.AWAITING_DECISION ||
+              d?.status !== DecisionStatus.SENT ||
+              d.tokenExpiresAt === null ||
+              d.tokenExpiresAt >= now
+            ) {
+              return null;
+            }
+            return {
+              to: CaseStatus.FOLLOW_UP,
+              payload: { decision_id: id, reason: 'expired' },
+              apply: async (t) => {
+                const { count } = await t.decision.updateMany({
+                  where: { id, status: DecisionStatus.SENT },
+                  data: { status: DecisionStatus.EXPIRED },
+                });
+                if (count === 0) throw new Error(`decision ${id} changed`);
+              },
+            };
+          },
+        );
+        if (event) expired++;
+      } catch (err) {
+        this.logger.error(`expiring decision ${id} failed: ${String(err)}`);
+      }
+    }
+    return expired;
   }
 
   /**

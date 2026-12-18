@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
 import {
   CaseFileKind,
@@ -51,7 +52,7 @@ describe('Sweeper (integration)', () => {
       {} as EngineClient,
       boss,
     );
-    sweeper = new Sweeper(prisma, boss, router);
+    sweeper = new Sweeper(prisma, boss, router, transitions);
     const response: components['schemas']['ClearanceResponse'] = {
       input_hash: 'a'.repeat(64),
       min_clearance_mm: 1.2,
@@ -182,7 +183,12 @@ describe('Sweeper (integration)', () => {
     });
 
     await expect(
-      new Sweeper(staleRead, {} as BossService, router).markStuckQc(later),
+      new Sweeper(
+        staleRead,
+        {} as BossService,
+        router,
+        transitions,
+      ).markStuckQc(later),
     ).resolves.toBe(0);
 
     expect((await load(id)).qcError).toBeNull();
@@ -244,6 +250,7 @@ describe('Sweeper (integration)', () => {
       stuckQc: 0,
       rerouted: 1,
       redrafted: 0,
+      expiredDecisions: 0,
     });
 
     const c = await prisma.case.findUniqueOrThrow({
@@ -272,6 +279,7 @@ describe('Sweeper (integration)', () => {
       stuckQc: 0,
       rerouted: 0,
       redrafted: 0,
+      expiredDecisions: 0,
     });
 
     expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
@@ -293,6 +301,7 @@ describe('Sweeper (integration)', () => {
       stuckQc: 0,
       rerouted: 0,
       redrafted: 1,
+      expiredDecisions: 0,
     });
     expect(draftSends()).toEqual([
       [QUEUES.messageDraft, { decisionId: d.id }, { singletonKey: d.id }],
@@ -305,6 +314,98 @@ describe('Sweeper (integration)', () => {
     });
     await expect(sweeper.sweep(later)).resolves.toMatchObject({
       redrafted: 0,
+      expiredDecisions: 0,
     });
+  });
+
+  /** A case awaiting the dentist with a sent request whose link ends at `expiresAt`. */
+  async function awaitingCase(expiresAt: Date) {
+    const id = await flaggedCase();
+    const run = await prisma.qcRun.findFirstOrThrow({ where: { caseId: id } });
+    await transitions.transition(
+      id,
+      CaseStatus.AWAITING_DECISION,
+      'system',
+      {},
+    );
+    const d = await prisma.decision.create({
+      data: {
+        caseId: id,
+        qcRunId: run.id,
+        status: DecisionStatus.SENT,
+        approvalMode: 'TECHNICIAN',
+        findingIds: [],
+        language: 'en',
+        sentAt: new Date(),
+        tokenHash: randomUUID(),
+        tokenExpiresAt: expiresAt,
+      },
+    });
+    return { id, decisionId: d.id };
+  }
+
+  it('expired awaiting decision moves to FOLLOW_UP', async () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const { id, decisionId } = await awaitingCase(expiresAt);
+
+    // Not yet expired: left alone.
+    await expect(sweeper.sweep()).resolves.toMatchObject({
+      expiredDecisions: 0,
+    });
+    expect((await load(id)).status).toBe(CaseStatus.AWAITING_DECISION);
+
+    const later = new Date(expiresAt.getTime() + 1_000);
+    await expect(sweeper.sweep(later)).resolves.toEqual({
+      stuckQc: 0,
+      rerouted: 0,
+      redrafted: 0,
+      expiredDecisions: 1,
+    });
+
+    const c = await prisma.case.findUniqueOrThrow({
+      where: { id },
+      include: { events: { orderBy: { seq: 'asc' } }, decisions: true },
+    });
+    expect(c.status).toBe(CaseStatus.FOLLOW_UP);
+    expect(c.decisions[0]!.status).toBe(DecisionStatus.EXPIRED);
+    const event = c.events.at(-1)!;
+    expect(event.fromStatus).toBe(CaseStatus.AWAITING_DECISION);
+    expect(event.actor).toBe('system');
+    expect(event.payload).toEqual({
+      decision_id: decisionId,
+      reason: 'expired',
+    });
+    // Done: a second sweep records nothing more.
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({
+      expiredDecisions: 0,
+    });
+    expect(await prisma.caseEvent.count({ where: { caseId: id } })).toBe(
+      c.events.length,
+    );
+  });
+
+  it('does not expire a decision the dentist made meanwhile', async () => {
+    const { id, decisionId } = await awaitingCase(new Date(Date.now() - 1_000));
+    // The sweeper read it as SENT; by the time it holds the lock it is decided.
+    await prisma.decision.update({
+      where: { id: decisionId },
+      data: { status: DecisionStatus.DECIDED },
+    });
+    const staleRead = {
+      decision: {
+        findMany: async () => [{ id: decisionId, caseId: id }],
+      },
+    } as unknown as PrismaService;
+
+    await expect(
+      new Sweeper(
+        staleRead,
+        {} as BossService,
+        router,
+        transitions,
+      ).expireDecisions(new Date()),
+    ).resolves.toBe(0);
+
+    expect((await load(id)).status).toBe(CaseStatus.AWAITING_DECISION);
   });
 });
