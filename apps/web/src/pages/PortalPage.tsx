@@ -21,21 +21,24 @@ export function PortalPage() {
   // row, not just until the request settles. Tracked per row.
   const rescanning = useRef(new Set<string>())
   const [submitting, setSubmitting] = useState<ReadonlySet<string>>(new Set())
-  const [rescanErrors, setRescanErrors] = useState<Record<string, string>>({})
+  const [rescanErrors, setRescanErrors] = useState<{ id: string; message: string }[]>([])
   const sync = () => setSubmitting(new Set(rescanning.current))
   const submitRescan = async (id: string) => {
     if (rescanning.current.has(id)) return
     rescanning.current.add(id)
-    setRescanErrors(({ [id]: _cleared, ...rest }) => rest)
+    setRescanErrors((prev) => prev.filter((r) => r.id !== id))
     sync()
     try {
       await rescan.mutateAsync(id)
     } catch (e) {
       rescanning.current.delete(id)
-      setRescanErrors((prev) => ({
-        ...prev,
-        [id]: e instanceof Error ? e.message : 'Submitting the rescan failed.',
-      }))
+      setRescanErrors((prev) => [
+        ...prev.filter((r) => r.id !== id),
+        {
+          id,
+          message: e instanceof Error ? e.message : 'Submitting the rescan failed.',
+        },
+      ])
       sync()
     }
   }
@@ -43,6 +46,13 @@ export function PortalPage() {
     ?.filter((c) => c.status === 'ON_HOLD')
     .map((c) => c.id)
     .join(',')
+  // If the list cannot be refreshed, don't leave rescan buttons stuck.
+  const listFailed = cases.isError
+  useEffect(() => {
+    if (!listFailed || rescanning.current.size === 0) return
+    rescanning.current.clear()
+    sync()
+  }, [listFailed])
   useEffect(() => {
     if (heldIds === undefined) return
     const held = new Set(heldIds.split(','))
@@ -102,12 +112,14 @@ export function PortalPage() {
             >
               {submitting.has(c.id) ? 'Submitting…' : 'Submit rescan'}
             </button>
-            {rescanErrors[c.id] && (
-              <p className="error">{rescanErrors[c.id]}</p>
-            )}
           </li>
         ))}
       </ul>
+      {rescanErrors.map((r) => (
+        <p key={r.id} className="error">
+          Case {shortId(r.id)}: {r.message}
+        </p>
+      ))}
     </main>
   )
 }

@@ -8,6 +8,8 @@ const net = vi.hoisted(() => ({
   release: (() => {}) as () => void,
   cases: [] as Record<string, unknown>[],
   rescanFails: null as string | null,
+  listGets: 0,
+  listFails: false,
 }))
 
 const json = (body: unknown) =>
@@ -41,6 +43,8 @@ globalThis.fetch = (async (input: Request) => {
     return new Response(null, { status: 201 })
   }
   if (url.pathname.endsWith('/intake/scenarios')) return json(scenarios)
+  net.listGets += 1
+  if (net.listFails) return new Response(null, { status: 500 })
   return json(net.cases)
 }) as typeof fetch
 
@@ -90,6 +94,8 @@ describe('PortalPage submissions', () => {
     net.posts = []
     net.cases = [held]
     net.rescanFails = null
+    net.listGets = 0
+    net.listFails = false
   })
 
   it('submits a rescan once and shows it pending on a double click', async () => {
@@ -116,7 +122,7 @@ describe('PortalPage submissions', () => {
     await waitFor(() =>
       expect(net.posts).toEqual(['/api/intake/simulate/rescan']),
     )
-    await new Promise((r) => setTimeout(r, 50))
+    await waitFor(() => expect(net.listGets).toBeGreaterThanOrEqual(2))
     const still = screen.getByRole('button', { name: 'Submitting…' })
     expect((still as HTMLButtonElement).disabled).toBe(true)
   })
@@ -144,12 +150,26 @@ describe('PortalPage submissions', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Submit rescan' }))
     await waitFor(() => expect(net.posts).toHaveLength(1))
+    // The refused case is no longer on hold, so the refetch drops its row.
+    net.cases = []
     net.release()
     expect(
-      await screen.findByText('This case is no longer waiting for a rescan.'),
+      await screen.findByText(/This case is no longer waiting for a rescan\./),
     ).toBeTruthy()
-    const retry = screen.getByRole('button', { name: 'Submit rescan' })
-    expect((retry as HTMLButtonElement).disabled).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('listitem')).toBeNull())
+    expect(
+      screen.getByText(/This case is no longer waiting for a rescan\./),
+    ).toBeTruthy()
+  })
+
+  it('re-enables the button when the list cannot be refreshed', async () => {
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit rescan' }))
+    await waitFor(() => expect(net.posts).toHaveLength(1))
+    net.listFails = true
+    net.release()
+    const again = await screen.findByRole('button', { name: 'Submit rescan' })
+    expect((again as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('submits a scan once and shows it pending on a double click', async () => {
