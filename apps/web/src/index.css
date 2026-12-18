@@ -379,6 +379,10 @@ code,
   background: #26282c;
 }
 
+.btn--primary:active {
+  background: var(--ff-ink-2);
+}
+
 .btn--quiet {
   border-color: transparent;
   background: transparent;
