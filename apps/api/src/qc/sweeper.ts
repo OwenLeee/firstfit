@@ -54,7 +54,13 @@ export class Sweeper implements OnApplicationBootstrap {
       if (!latest || latest.startedAt >= cutoff) continue;
       // Guarded: the case may have finished or been marked since the read.
       const { count } = await this.prisma.case.updateMany({
-        where: { id: c.id, status: CaseStatus.QC_RUNNING, qcError: null },
+        where: {
+          id: c.id,
+          status: CaseStatus.QC_RUNNING,
+          qcError: null,
+          // A rescan may have started a fresh run since the read.
+          qcRuns: { none: { startedAt: { gte: cutoff } } },
+        },
         data: { qcError: QC_STUCK_ERROR },
       });
       marked += count;

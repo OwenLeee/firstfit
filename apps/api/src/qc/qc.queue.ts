@@ -66,20 +66,24 @@ export class QcQueue {
    * good or was swept as stuck (qcError set). No transition.
    */
   async resend(caseId: string): Promise<void> {
-    const { count } = await this.prisma.case.updateMany({
-      where: {
-        id: caseId,
-        status: CaseStatus.QC_RUNNING,
-        qcError: { not: null },
-      },
-      data: { qcError: null },
-    });
     const run = await this.prisma.qcRun.findFirst({
       where: { caseId },
       orderBy: { attempt: 'desc' },
       select: { id: true },
     });
-    if (count === 0 || !run) {
+    const count = run
+      ? (
+          await this.prisma.case.updateMany({
+            where: {
+              id: caseId,
+              status: CaseStatus.QC_RUNNING,
+              qcError: { not: null },
+            },
+            data: { qcError: null },
+          })
+        ).count
+      : 0;
+    if (!run || count === 0) {
       throw new ConflictException(
         `Case ${caseId} is not QC_RUNNING with a recorded QC error`,
       );

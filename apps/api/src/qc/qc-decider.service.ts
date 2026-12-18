@@ -41,6 +41,8 @@ export async function applyQcOutcome(
     data: {
       thresholdMm: outcome.thresholdMm,
       qcDoneAt: new Date(),
+      // A run the sweeper marked as stuck may still finish; the result wins.
+      qcError: null,
       ...(outcome.kind === 'passed' && {
         guaranteeStatus: GuaranteeStatus.ELIGIBLE,
       }),
@@ -58,6 +60,10 @@ export async function applyQcOutcome(
       severity: outcome.severity,
     },
   });
+}
+
+async function clearQcError(tx: TxClient, caseId: string): Promise<void> {
+  await tx.case.update({ where: { id: caseId }, data: { qcError: null } });
 }
 
 /** Turns a measured QC run into the case's QC result transition. */
@@ -102,7 +108,7 @@ export class QcDecider {
         },
         apply:
           outcome.kind === 'rx_review'
-            ? undefined
+            ? (t) => clearQcError(t, c.id)
             : (t) => applyQcOutcome(t, c, run, outcome),
       };
     });

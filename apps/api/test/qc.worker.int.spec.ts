@@ -369,7 +369,9 @@ describe('QcWorker (integration)', () => {
     );
     const c = await load(id);
     expect(c.status).toBe(CaseStatus.QC_PASSED);
-    expect(c.qcRuns.map((r) => r.attempt).sort((a, b) => a - b)).toEqual([1, 2]);
+    expect(c.qcRuns.map((r) => r.attempt).sort((a, b) => a - b)).toEqual([
+      1, 2,
+    ]);
   });
 
   it('stale run job is skipped', async () => {
