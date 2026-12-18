@@ -320,7 +320,10 @@ export interface components {
         RxIssueDto: {
             type: components["schemas"]["RxIssueType"];
             field: components["schemas"]["RxField"];
+            /** @description The engine's own wording, kept as stored; not for display */
             detail: string;
+            /** @description The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia." */
+            text: string;
         };
         RxMergeDto: {
             material: components["schemas"]["RxMergedFieldDto"];
@@ -495,6 +498,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             material: components["schemas"]["Material"] | null;
+            /** @description The material as a dentist reads it, e.g. "lithium disilicate (e.max)"; null when the case has none */
+            materialName: string | null;
             materialSource: components["schemas"]["FieldSource"] | null;
             /** @description Steps in time order, one set per QC run, then the steps the current run is still waiting for */
             timeline: components["schemas"]["CaseTimelineStepDto"][];

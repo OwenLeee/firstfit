@@ -846,13 +846,19 @@
             ]
           },
           "detail": {
-            "type": "string"
+            "type": "string",
+            "description": "The engine's own wording, kept as stored; not for display"
+          },
+          "text": {
+            "type": "string",
+            "description": "The issue in plain words for the lab, with materials named as a dentist reads them, e.g. \"The form says lithium disilicate (e.max) but the notes say zirconia.\""
           }
         },
         "required": [
           "type",
           "field",
-          "detail"
+          "detail",
+          "text"
         ]
       },
       "RxMergeDto": {
@@ -1533,6 +1539,11 @@
               }
             ]
           },
+          "materialName": {
+            "type": "string",
+            "nullable": true,
+            "description": "The material as a dentist reads it, e.g. \"lithium disilicate (e.max)\"; null when the case has none"
+          },
           "materialSource": {
             "nullable": true,
             "allOf": [
@@ -1648,6 +1659,7 @@
           "createdAt",
           "updatedAt",
           "material",
+          "materialName",
           "materialSource",
           "timeline",
           "rx",

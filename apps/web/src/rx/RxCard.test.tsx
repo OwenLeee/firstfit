@@ -25,6 +25,7 @@ function caseWith(
     status,
     guaranteeStatus,
     material: 'ZIRCONIA',
+    materialName: 'zirconia',
     materialSource: 'LLM',
     rx: {
       notes: '#36 FCZ',
@@ -43,7 +44,14 @@ function caseWith(
         fdi: field,
         resolved_material: 'zirconia',
         candidate_materials: ['zirconia'],
-        issues: [{ type: 'rx_missing', field: 'shade', detail: 'shade not found' }],
+        issues: [
+          {
+            type: 'rx_missing',
+            field: 'shade',
+            detail: 'shade not found',
+            text: 'No shade was found on the form or in the notes.',
+          },
+        ],
       },
     },
   }

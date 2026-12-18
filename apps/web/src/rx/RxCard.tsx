@@ -13,7 +13,13 @@ import { highlightSpans } from './highlight'
 /** The parts of a case the Rx card reads. */
 export type RxCase = Pick<
   CaseDetail,
-  'id' | 'status' | 'guaranteeStatus' | 'material' | 'materialSource' | 'rx'
+  | 'id'
+  | 'status'
+  | 'guaranteeStatus'
+  | 'material'
+  | 'materialName'
+  | 'materialSource'
+  | 'rx'
 >
 
 type Rx = NonNullable<CaseDetail['rx']>
@@ -28,11 +34,14 @@ const MATERIALS: { value: Material; mergeName: RxMaterialName }[] = [
   { value: 'OTHER', mergeName: 'other' },
 ]
 
+/** Who set the material when a technician confirmed it. */
+const TECHNICIAN = 'Technician'
+
 function chipFor(
   field: MergedField,
   technicianChosen: boolean,
 ): { label: string; className: string } | null {
-  if (technicianChosen) return { label: 'Technician', className: 'chip-tech' }
+  if (technicianChosen) return { label: TECHNICIAN, className: 'chip-tech' }
   if (field.source === 'structured')
     return { label: 'Field', className: 'chip-field' }
   if (field.source === 'llm') return { label: 'AI', className: 'chip-ai' }
@@ -125,11 +134,17 @@ export function RxCard({ c }: { c: RxCase }) {
       </p>
       {merge.issues.length > 0 && (
         <ul className="rx-issues">
-          {merge.issues.map((issue, i) => (
-            <li key={i} className="error">
-              {issue.field}: {issue.detail}
-            </li>
-          ))}
+          {merge.issues.map((issue, i) =>
+            issue.field === 'material' && technicianMaterial ? (
+              <li key={i} className="resolved">
+                Confirmed: {c.materialName ?? 'material'} · {TECHNICIAN}
+              </li>
+            ) : (
+              <li key={i} className="error">
+                {issue.text}
+              </li>
+            ),
+          )}
         </ul>
       )}
       {canConfirm(c) && <ConfirmMaterial c={c} />}

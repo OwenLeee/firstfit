@@ -13,6 +13,7 @@ import type {
 } from '../generated/prisma/client.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { issueText } from '../rx/issue-text.js';
 import { displayMaterial, toPrismaMaterial } from '../rx/material.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -26,6 +27,7 @@ import type {
   CaseSummaryDto,
   Point3,
   QcFindingDto,
+  RxMergeDto,
 } from './dto.js';
 
 type LatestRun = Pick<QcRun, 'minClearanceMm'> | undefined;
@@ -58,6 +60,14 @@ function toSummary(c: CaseWithDoctor, run: LatestRun): CaseSummaryDto {
     approvalMode: c.decisions[0]?.approvalMode ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
+  };
+}
+
+/** The stored merge with each issue also in plain words. */
+function withIssueText(merge: RxExtractResponse['merge']): RxMergeDto {
+  return {
+    ...merge,
+    issues: merge.issues.map((i) => ({ ...i, text: issueText(i) })),
   };
 }
 
@@ -116,6 +126,7 @@ export class CasesService {
       : null;
     return Object.assign(toSummary(c, run), {
       material: c.material,
+      materialName: c.material ? displayMaterial(c.material) : null,
       materialSource: c.materialSource,
       timeline: buildTimeline(c, c.events),
       rx: rx
@@ -126,7 +137,9 @@ export class CasesService {
             mode: rx.mode,
             model: rx.model,
             latencyMs: rx.latencyMs,
-            merge: (rx.response as unknown as RxExtractResponse).merge,
+            merge: withIssueText(
+              (rx.response as unknown as RxExtractResponse).merge,
+            ),
             // Extractions stored before the engine returned mentions have none.
             materialMentions: (
               (rx.response as unknown as Partial<RxExtractResponse>)

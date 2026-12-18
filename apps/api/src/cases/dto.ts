@@ -252,8 +252,18 @@ export class RxIssueDto {
   @ApiProperty({ enum: ['material', 'shade', 'fdi'], enumName: 'RxField' })
   field: 'material' | 'shade' | 'fdi';
 
-  @ApiProperty({ type: String })
+  @ApiProperty({
+    type: String,
+    description: "The engine's own wording, kept as stored; not for display",
+  })
   detail: string;
+
+  @ApiProperty({
+    type: String,
+    description:
+      'The issue in plain words for the lab, with materials named as a dentist reads them, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia."',
+  })
+  text: string;
 }
 
 /** The engine's merge result, verbatim (engine material names, lowercase). */
@@ -390,6 +400,14 @@ export class RxConfirmResultDto {
 export class CaseDetailDto extends CaseSummaryDto {
   @ApiProperty({ enum: Material, enumName: 'Material', nullable: true })
   material: Material | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The material as a dentist reads it, e.g. "lithium disilicate (e.max)"; null when the case has none',
+  })
+  materialName: string | null;
 
   @ApiProperty({ enum: FieldSource, enumName: 'FieldSource', nullable: true })
   materialSource: FieldSource | null;

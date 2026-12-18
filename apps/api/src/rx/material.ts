@@ -66,3 +66,13 @@ const DISPLAY_NAMES = loadDisplayNames();
 export function displayMaterial(m: Material): string {
   return DISPLAY_NAMES[fromPrismaMaterial(m)];
 }
+
+/**
+ * A material name the engine wrote (e.g. in an Rx issue) as a dentist reads
+ * it; a name the vocabulary does not know is shown with spaces.
+ */
+export function displayEngineMaterialName(name: string): string {
+  return (ENGINE_MATERIALS as string[]).includes(name)
+    ? DISPLAY_NAMES[name as EngineMaterial]
+    : name.replace(/_/g, ' ');
+}

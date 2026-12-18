@@ -295,6 +295,10 @@ code {
   background: #fff1a8;
 }
 
+.rx-issues .resolved {
+  color: #6b7180;
+}
+
 .confirm-material,
 .actions {
   display: flex;

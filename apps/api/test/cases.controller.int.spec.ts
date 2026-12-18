@@ -461,6 +461,51 @@ describe('CasesController (integration)', () => {
     ]);
   });
 
+  it('GET /cases/:id states each stored Rx issue in plain words', async () => {
+    const id = await runningCase();
+    const rx = storylineRx();
+    // Issues as older extractions stored them: field, type and detail only.
+    rx.merge.issues = [
+      {
+        type: 'rx_conflict',
+        field: 'material',
+        detail:
+          "structured material 'lithium_disilicate' differs from notes 'zirconia'",
+      },
+      {
+        type: 'rx_conflict',
+        field: 'fdi',
+        detail: 'Rx tooth 46 differs from case tooth 36',
+      },
+      { type: 'rx_missing', field: 'shade', detail: 'shade not found' },
+    ];
+    await storeRx(id, rx);
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect(
+      (res.body as CaseDetail).rx?.merge.issues.map((i) => i.text),
+    ).toEqual([
+      'The form says lithium disilicate (e.max) but the notes say zirconia.',
+      'The prescription says tooth 46 but the case is for tooth 36.',
+      'No shade was found on the form or in the notes.',
+    ]);
+  });
+
+  it('GET /cases/:id names the case material as a dentist reads it', async () => {
+    const id = await runningCase();
+    await prisma.case.update({
+      where: { id },
+      data: { material: Material.LITHIUM_DISILICATE },
+    });
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect((res.body as CaseDetail).materialName).toBe(
+      'lithium disilicate (e.max)',
+    );
+  });
+
   it('GET /cases/:id has no material mentions for an extraction stored without them', async () => {
     const id = await runningCase();
     const { material_mentions: _, ...older } = storylineRx();

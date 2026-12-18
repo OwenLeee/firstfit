@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CaseDetail } from '../api'
 import { DraftEditsProvider } from '../decisions/DraftEditsProvider'
@@ -37,6 +37,7 @@ function conflictCase(
     status,
     guaranteeStatus: 'NOT_APPLICABLE',
     material: null,
+    materialName: null,
     materialSource: null,
     rx: {
       notes: '#36 emax crown, A2',
@@ -65,7 +66,9 @@ function conflictCase(
           {
             type: 'rx_conflict',
             field: 'material',
-            detail: "structured material 'zirconia' differs from notes",
+            detail:
+              "structured material 'zirconia' differs from notes 'lithium_disilicate'",
+            text: 'The form says zirconia but the notes say lithium disilicate (e.max).',
           },
         ],
       },
@@ -99,6 +102,54 @@ const RECORD_ONLY =
 function choose(label: string) {
   fireEvent.change(screen.getByRole('combobox'), { target: { value: label } })
 }
+
+/** The same case once a technician confirmed the material. */
+function confirmedCase(status: CaseDetail['status']): RxCase {
+  const c = conflictCase(status, { confirmedBy: 'J. Park' })
+  c.material = 'LITHIUM_DISILICATE'
+  c.materialName = 'lithium disilicate (e.max)'
+  c.materialSource = 'TECHNICIAN'
+  c.rx!.merge.issues.push({
+    type: 'rx_missing',
+    field: 'shade',
+    detail: 'shade not found',
+    text: 'No shade was found on the form or in the notes.',
+  })
+  return c
+}
+
+describe('RxCard findings', () => {
+  it('reads each issue in plain words, never the engine detail', () => {
+    renderCard(conflictCase('PENDING_REVIEW'))
+    const items = within(screen.getByRole('list')).getAllByRole('listitem')
+    expect(items.map((li) => li.textContent)).toEqual([
+      'The form says zirconia but the notes say lithium disilicate (e.max).',
+    ])
+    expect(items[0].className).toContain('error')
+  })
+
+  it('has no field or engine names in the findings', () => {
+    renderCard(confirmedCase('AWAITING_DECISION'))
+    const text = screen.getByRole('list').textContent ?? ''
+    expect(text).not.toMatch(/_|\bfdi\b|material:|structured/)
+  })
+
+  it('shows the material issue as resolved once a technician confirmed it', () => {
+    renderCard(confirmedCase('AWAITING_DECISION'))
+    const [material, shade] = within(screen.getByRole('list')).getAllByRole(
+      'listitem',
+    )
+    expect(material.textContent).toBe(
+      'Confirmed: lithium disilicate (e.max) · Technician',
+    )
+    expect(material.className).toContain('resolved')
+    expect(material.className).not.toContain('error')
+    expect(shade.textContent).toBe(
+      'No shade was found on the form or in the notes.',
+    )
+    expect(shade.className).toContain('error')
+  })
+})
 
 describe('RxCard material confirm while the case waits', () => {
   beforeEach(() => {
