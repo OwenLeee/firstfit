@@ -1,4 +1,4 @@
-.PHONY: up down test reset dev-engine dev-api dev-web seed
+.PHONY: up down test reset dev-engine dev-api dev-web seed eval-rx eval-rx-live
 
 up:
 	docker compose up -d
@@ -26,3 +26,9 @@ seed:
 	cd services/engine && uv run python -m engine.fixtures --gap 0.6 --out fixtures_out/flagged
 	cd services/engine && uv run python -m engine.fixtures --gap 1.2 --out fixtures_out/passed
 	pnpm --filter api seed
+
+eval-rx:
+	cd services/engine && uv run python -m engine.evals.rx_eval --mode mock --out engine/evals/results/rx-mock.json --check
+
+eval-rx-live:
+	cd services/engine && AI_MODE=live uv run python -m engine.evals.rx_eval --mode live --out engine/evals/results/rx-live.json --check

@@ -1,0 +1,476 @@
+{
+  "mode": "mock",
+  "model": "mock",
+  "n": 30,
+  "material_accuracy": 0.7333,
+  "fdi_accuracy": 0.9,
+  "conflict_recall": 1.0,
+  "wrong_high_confidence": 0,
+  "unresolved_rate": 0.5333,
+  "mean_latency_ms": 0.0,
+  "cases": [
+    {
+      "id": "abbr-zirc",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "zirconia",
+        "fdi": 36
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "abbr-zr",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 46,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "zirconia",
+        "fdi": 46
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "abbr-fcz",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 26,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "zirconia",
+        "fdi": 26
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "abbr-e.max",
+      "expected": {
+        "material": "lithium_disilicate",
+        "fdi": 11,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "lithium_disilicate",
+        "fdi": 11
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "abbr-emax",
+      "expected": {
+        "material": "lithium_disilicate",
+        "fdi": 21,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "lithium_disilicate",
+        "fdi": 21
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "abbr-fgc",
+      "expected": {
+        "material": "full_metal",
+        "fdi": 37,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "full_metal",
+        "fdi": 37
+      },
+      "issues": [
+        "rx_missing:shade"
+      ],
+      "ok": true
+    },
+    {
+      "id": "brand-bruxzir",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 16,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "zirconia",
+        "fdi": 16
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "brand-ips-emax",
+      "expected": {
+        "material": "lithium_disilicate",
+        "fdi": 24,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "lithium_disilicate",
+        "fdi": 24
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "brand-katana",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 36
+      },
+      "issues": [
+        "rx_missing:material"
+      ],
+      "ok": false
+    },
+    {
+      "id": "brand-lava-plus",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 47,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 47
+      },
+      "issues": [
+        "rx_missing:material"
+      ],
+      "ok": false
+    },
+    {
+      "id": "mixed-zh-zirconia",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "zirconia",
+        "fdi": 36
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "mixed-zh-quanci",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "zirconia",
+        "fdi": 36
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "mixed-zh-emax-crown",
+      "expected": {
+        "material": "lithium_disilicate",
+        "fdi": 21,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "lithium_disilicate",
+        "fdi": 21
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "conf-zirc-vs-pfm",
+      "expected": {
+        "material": null,
+        "fdi": 36,
+        "conflict": true
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 36
+      },
+      "issues": [
+        "rx_conflict:material"
+      ],
+      "ok": true
+    },
+    {
+      "id": "conf-emax-vs-fgc",
+      "expected": {
+        "material": null,
+        "fdi": 11,
+        "conflict": true
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 11
+      },
+      "issues": [
+        "rx_conflict:material"
+      ],
+      "ok": true
+    },
+    {
+      "id": "conf-zirc-vs-emax",
+      "expected": {
+        "material": null,
+        "fdi": 46,
+        "conflict": true
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 46
+      },
+      "issues": [
+        "rx_conflict:material"
+      ],
+      "ok": true
+    },
+    {
+      "id": "conf-pfm-vs-zirc",
+      "expected": {
+        "material": null,
+        "fdi": 25,
+        "conflict": true
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 25
+      },
+      "issues": [
+        "rx_conflict:material"
+      ],
+      "ok": true
+    },
+    {
+      "id": "conf-fgc-vs-zirc",
+      "expected": {
+        "material": null,
+        "fdi": 17,
+        "conflict": true
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 17
+      },
+      "issues": [
+        "rx_conflict:material",
+        "rx_missing:shade"
+      ],
+      "ok": true
+    },
+    {
+      "id": "none-shade-only",
+      "expected": {
+        "material": null,
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 36
+      },
+      "issues": [
+        "rx_missing:material"
+      ],
+      "ok": true
+    },
+    {
+      "id": "none-empty",
+      "expected": {
+        "material": null,
+        "fdi": 14,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 14
+      },
+      "issues": [
+        "rx_missing:material",
+        "rx_missing:shade"
+      ],
+      "ok": true
+    },
+    {
+      "id": "none-vague",
+      "expected": {
+        "material": null,
+        "fdi": 22,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 22
+      },
+      "issues": [
+        "rx_missing:material",
+        "rx_missing:shade"
+      ],
+      "ok": true
+    },
+    {
+      "id": "neg-not-zirconia",
+      "expected": {
+        "material": "lithium_disilicate",
+        "fdi": 11,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 11
+      },
+      "issues": [
+        "rx_low_confidence:material",
+        "rx_missing:shade"
+      ],
+      "ok": false
+    },
+    {
+      "id": "neg-changed-mind",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 36
+      },
+      "issues": [
+        "rx_low_confidence:material",
+        "rx_missing:shade"
+      ],
+      "ok": false
+    },
+    {
+      "id": "neg-no-metal",
+      "expected": {
+        "material": "lithium_disilicate",
+        "fdi": 47,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": 47
+      },
+      "issues": [
+        "rx_low_confidence:material",
+        "rx_missing:shade"
+      ],
+      "ok": false
+    },
+    {
+      "id": "multi-two-teeth",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": null
+      },
+      "issues": [
+        "rx_low_confidence:material",
+        "rx_low_confidence:fdi"
+      ],
+      "ok": false
+    },
+    {
+      "id": "multi-bridge",
+      "expected": {
+        "material": "pfm",
+        "fdi": 46,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": null
+      },
+      "issues": [
+        "rx_low_confidence:material",
+        "rx_low_confidence:fdi"
+      ],
+      "ok": false
+    },
+    {
+      "id": "multi-second-tooth",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 22,
+        "conflict": false
+      },
+      "resolved": {
+        "material": null,
+        "fdi": null
+      },
+      "issues": [
+        "rx_low_confidence:material",
+        "rx_low_confidence:fdi"
+      ],
+      "ok": false
+    },
+    {
+      "id": "clean-zirconia",
+      "expected": {
+        "material": "zirconia",
+        "fdi": 36,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "zirconia",
+        "fdi": 36
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "clean-emax",
+      "expected": {
+        "material": "lithium_disilicate",
+        "fdi": 21,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "lithium_disilicate",
+        "fdi": 21
+      },
+      "issues": [],
+      "ok": true
+    },
+    {
+      "id": "clean-pfm",
+      "expected": {
+        "material": "pfm",
+        "fdi": 26,
+        "conflict": false
+      },
+      "resolved": {
+        "material": "pfm",
+        "fdi": 26
+      },
+      "issues": [],
+      "ok": true
+    }
+  ]
+}
