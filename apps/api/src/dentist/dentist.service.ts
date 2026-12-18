@@ -282,26 +282,21 @@ export class DentistService {
 }
 
 /**
- * What became of the rescan the dentist chose: 'passed' when the case has
- * passed the lab's check since, 'received' once the rescan has come in
- * (its QC started after the choice) and has not passed, whether it is still
- * running, waiting in Rx review or was flagged; null before it is in (or
- * when the choice was not a rescan). Read from the event log, so it stays
- * the same when the case moves on (design, shipping, a new decision
- * request). Only a new scan can start QC after a rescan was chosen, and
+ * What became of any rescan since the dentist answered: 'passed' when the
+ * case has passed the lab's check since, 'received' once a rescan has come in
+ * (its QC started after the answer) and has not passed, whether it is still
+ * running, waiting in Rx review or was flagged; null before that. This holds
+ * for every recorded choice: a call-me or proceed link that a later rescan
+ * overtakes must not show its old message either. Read from the event log,
+ * so it stays the same when the case moves on (design, shipping, a new
+ * decision request). Only a new scan can start QC after an answer, and
  * passing wins over everything else.
  */
 async function rescanOutcome(
   db: Pick<TxClient, 'caseEvent'>,
   d: Decision,
 ): Promise<'passed' | 'received' | null> {
-  if (
-    d.status !== DecisionStatus.DECIDED ||
-    d.choice !== DecisionChoice.RESCAN ||
-    !d.decidedAt
-  ) {
-    return null;
-  }
+  if (d.status !== DecisionStatus.DECIDED || !d.decidedAt) return null;
   const since = (toStatus: CaseStatus) =>
     db.caseEvent.findFirst({
       where: { caseId: d.caseId, toStatus, createdAt: { gt: d.decidedAt! } },

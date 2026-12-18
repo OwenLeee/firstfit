@@ -598,6 +598,24 @@ describe('Dentist decision page (integration)', () => {
     expectRescanReceived((await view(token).expect(200)).body, id);
   });
 
+  it('a decided call-me link also says the rescan is received once a later rescan starts', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'CALL_ME').expect(200);
+    expect((await view(token).expect(200)).body.state).toBe('decided');
+    await app
+      .get(CaseTransitionsService)
+      .transition(id, CaseStatus.ON_HOLD, 'system', {});
+    await rescanIn(id);
+
+    const body = (await view(token).expect(200)).body;
+    expect(Object.keys(body).sort()).toEqual(RESOLVED_KEYS);
+    expect(body).toMatchObject({
+      state: 'rescan_received',
+      decision: { choice: 'CALL_ME' },
+    });
+    for (const key of SCAN_KEYS) expect(body).not.toHaveProperty(key);
+  });
+
   it('a decided rescan link stays decided before the rescan is in', async () => {
     const { token } = await sentCase();
     await decide(token, 'RESCAN').expect(200);

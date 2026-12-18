@@ -483,7 +483,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "A rescan that has come in and not passed the lab's check (running, in review or flagged) shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
+                  "description": "A rescan (after any recorded choice) that has come in and not passed the lab's check (running, in review or flagged) shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DentistRequestViewDto"
@@ -564,7 +564,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "A rescan that has come in and not passed the lab's check (running, in review or flagged) shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
+                  "description": "A rescan (after any recorded choice) that has come in and not passed the lab's check (running, in review or flagged) shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DentistRequestViewDto"
@@ -607,7 +607,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "A rescan that has come in and not passed the lab's check (running, in review or flagged) shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
+                  "description": "A rescan (after any recorded choice) that has come in and not passed the lab's check (running, in review or flagged) shows `rescan_received` on the old link, also after the lab sends a new decision request (which has its own link); the old message is never shown again.",
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/DentistRequestViewDto"
