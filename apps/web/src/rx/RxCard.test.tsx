@@ -36,6 +36,7 @@ function caseWith(
     material: 'ZIRCONIA',
     materialName: 'zirconia',
     materialSource: 'LLM',
+    events: [],
     rx: {
       notes: '#36 FCZ',
       structured: {},

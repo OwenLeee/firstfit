@@ -47,6 +47,7 @@ function conflictCase(
     material: null,
     materialName: null,
     materialSource: null,
+    events: [],
     rx: {
       notes: '#36 emax crown, A2',
       structured: { material: 'zirconia' },
@@ -113,9 +114,30 @@ function choose(label: string) {
   fireEvent.change(screen.getByRole('combobox'), { target: { value: label } })
 }
 
-/** The same case once a technician confirmed the material. */
-function confirmedCase(status: CaseDetail['status']): RxCase {
+/** The event a technician's confirm in the given status writes. */
+function confirmEvent(status: CaseDetail['status']): CaseDetail['events'][0] {
+  return {
+    seq: 7,
+    fromStatus: status,
+    toStatus: status,
+    actor: 'J. Park',
+    payload: { kind: 'rx_confirmed', material: 'LITHIUM_DISILICATE' },
+    prevHash: '0'.repeat(64),
+    hash: '1'.repeat(64),
+    createdAt: '2026-12-17T10:00:00.000Z',
+  }
+}
+
+/**
+ * The same case once a technician confirmed the material, in `confirmedIn`
+ * (by default the status it is in now).
+ */
+function confirmedCase(
+  status: CaseDetail['status'],
+  confirmedIn: CaseDetail['status'] = status,
+): RxCase {
   const c = conflictCase(status, { confirmedBy: 'J. Park' })
+  c.events = [confirmEvent(confirmedIn)]
   c.material = 'LITHIUM_DISILICATE'
   c.materialName = 'lithium disilicate (e.max)'
   c.materialSource = 'TECHNICIAN'
@@ -264,6 +286,14 @@ describe('RxCard material confirm while the case waits', () => {
       )
       expect(screen.queryByRole('button', { name: 'Confirm material' })).toBeNull()
       expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
+    },
+  )
+
+  it.each(['PENDING_REVIEW', 'RX_REVIEW'] as const)(
+    'has no such note when the confirm in %s came before the message was sent',
+    (confirmedIn) => {
+      renderCard(confirmedCase('AWAITING_DECISION', confirmedIn))
+      expect(screen.queryByText(RECORD_ONLY)).toBeNull()
     },
   )
 

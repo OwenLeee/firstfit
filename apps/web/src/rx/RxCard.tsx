@@ -7,6 +7,7 @@ import {
 } from '../api'
 import { DiscardConfirm } from '../decisions/DiscardConfirm'
 import { useDraftEdited } from '../decisions/draft-edits'
+import { isRxConfirmed } from '../format'
 import { highlightSpans } from './highlight'
 
 /** The parts of a case the Rx card reads. */
@@ -19,6 +20,7 @@ export type RxCase = Pick<
   | 'materialName'
   | 'materialSource'
   | 'rx'
+  | 'events'
 >
 
 type Rx = NonNullable<CaseDetail['rx']>
@@ -56,6 +58,15 @@ const WAITING: CaseDetail['status'][] = [
 
 /** A confirm there is only recorded; the request already sent stays. */
 const RECORD_ONLY: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
+
+/**
+ * Whether the latest material confirm was made while the message was
+ * already with the dentist, so it was recorded without changing it.
+ */
+function confirmedAfterSend(c: RxCase): boolean {
+  const confirm = [...c.events].reverse().find(isRxConfirmed)
+  return confirm !== undefined && RECORD_ONLY.includes(confirm.toStatus)
+}
 
 function RecordOnlyNote() {
   return (
@@ -148,7 +159,9 @@ export function RxCard({ c }: { c: RxCase }) {
         })}
       </dl>
       {/* After a confirm the control is gone; the note stays under Material. */}
-      {technicianMaterial && RECORD_ONLY.includes(c.status) && (
+      {technicianMaterial &&
+        RECORD_ONLY.includes(c.status) &&
+        confirmedAfterSend(c) && (
         <RecordOnlyNote />
       )}
       <p className="rx-notes">
