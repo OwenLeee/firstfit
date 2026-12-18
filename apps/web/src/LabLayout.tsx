@@ -19,7 +19,7 @@ export function LabLayout() {
         <span className="spacer" />
         <span className={live === 'open' ? 'live' : 'live is-down'} role="status">
           <i aria-hidden="true" />
-          <span>
+          <span className="live-text">
             {live === 'open'
               ? 'Live · updates without reloading'
               : live === 'connecting'
