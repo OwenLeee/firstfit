@@ -303,6 +303,29 @@ export interface components {
             /** Value */
             value: ("zirconia" | "lithium_disilicate" | "pfm" | "full_metal" | "other") | null;
         };
+        /**
+         * MaterialMention
+         * @description A term in the notes that names a material; notes[start:end] == text.
+         */
+        MaterialMention: {
+            /**
+             * End
+             * @description Offset after the last character, in Unicode code points
+             */
+            end: number;
+            /**
+             * Material
+             * @enum {string}
+             */
+            material: "zirconia" | "lithium_disilicate" | "pfm" | "full_metal" | "other";
+            /**
+             * Start
+             * @description Offset of the first character, in Unicode code points
+             */
+            start: number;
+            /** Text */
+            text: string;
+        };
         /** MergeResult */
         MergeResult: {
             /** Candidate Materials */
@@ -381,6 +404,11 @@ export interface components {
             /** Latency Ms */
             latency_ms: number;
             llm_output: components["schemas"]["RxLlmOutput"] | null;
+            /**
+             * Material Mentions
+             * @description Every term in the notes that names a material, from the material vocabulary
+             */
+            material_mentions: components["schemas"]["MaterialMention"][];
             merge: components["schemas"]["MergeResult"];
             /**
              * Mode

@@ -898,6 +898,41 @@
           "issues"
         ]
       },
+      "RxMaterialMentionDto": {
+        "type": "object",
+        "properties": {
+          "material": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxMaterialName"
+              }
+            ]
+          },
+          "materialName": {
+            "type": "string",
+            "description": "The material as a dentist reads it, e.g. \"lithium disilicate (e.max)\""
+          },
+          "text": {
+            "type": "string",
+            "description": "The term as written in the notes"
+          },
+          "start": {
+            "type": "integer",
+            "description": "Offset of the first character in the notes, in Unicode code points"
+          },
+          "end": {
+            "type": "integer",
+            "description": "Offset after the last character, in Unicode code points"
+          }
+        },
+        "required": [
+          "material",
+          "materialName",
+          "text",
+          "start",
+          "end"
+        ]
+      },
       "CaseRxDto": {
         "type": "object",
         "properties": {
@@ -936,6 +971,13 @@
               }
             ]
           },
+          "materialMentions": {
+            "description": "Every term in the notes that names a material, in order, from the engine's material vocabulary",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RxMaterialMentionDto"
+            }
+          },
           "confirmedBy": {
             "type": "string",
             "nullable": true,
@@ -950,6 +992,7 @@
           "model",
           "latencyMs",
           "merge",
+          "materialMentions",
           "confirmedBy"
         ]
       },

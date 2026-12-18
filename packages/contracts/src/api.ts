@@ -331,6 +331,17 @@ export interface components {
             candidate_materials: components["schemas"]["RxMaterialName"][];
             issues: components["schemas"]["RxIssueDto"][];
         };
+        RxMaterialMentionDto: {
+            material: components["schemas"]["RxMaterialName"];
+            /** @description The material as a dentist reads it, e.g. "lithium disilicate (e.max)" */
+            materialName: string;
+            /** @description The term as written in the notes */
+            text: string;
+            /** @description Offset of the first character in the notes, in Unicode code points */
+            start: number;
+            /** @description Offset after the last character, in Unicode code points */
+            end: number;
+        };
         CaseRxDto: {
             /** @description Free-text Rx notes as submitted */
             notes: string;
@@ -345,6 +356,8 @@ export interface components {
             latencyMs: number;
             /** @description The engine's merge of structured and extracted fields: per-field value, source and evidence span, resolved and candidate materials, issues */
             merge: components["schemas"]["RxMergeDto"];
+            /** @description Every term in the notes that names a material, in order, from the engine's material vocabulary */
+            materialMentions: components["schemas"]["RxMaterialMentionDto"][];
             /** @description Technician who confirmed the material, if one did */
             confirmedBy: string | null;
         };

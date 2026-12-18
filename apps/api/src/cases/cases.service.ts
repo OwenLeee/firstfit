@@ -13,6 +13,7 @@ import type {
 } from '../generated/prisma/client.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { displayMaterial, toPrismaMaterial } from '../rx/material.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
 import { verifyChain } from './case-hash.js';
@@ -126,6 +127,14 @@ export class CasesService {
             model: rx.model,
             latencyMs: rx.latencyMs,
             merge: (rx.response as unknown as RxExtractResponse).merge,
+            // Extractions stored before the engine returned mentions have none.
+            materialMentions: (
+              (rx.response as unknown as Partial<RxExtractResponse>)
+                .material_mentions ?? []
+            ).map((m) => ({
+              ...m,
+              materialName: displayMaterial(toPrismaMaterial(m.material)),
+            })),
             confirmedBy: rx.confirmedBy,
           }
         : null,

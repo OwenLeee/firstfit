@@ -10,7 +10,11 @@ from engine.rx.schema import (
     StructuredRx,
 )
 from engine.rx.validate import validate_llm_output
-from engine.rx.vocab import find_material_mentions, normalize_material
+from engine.rx.vocab import (
+    find_material_mention_spans,
+    find_material_mentions,
+    normalize_material,
+)
 
 
 def sf(value=None, span=None, conf=0.0):
@@ -71,6 +75,43 @@ def test_rx_prompt_lists_brand_glossary():
 def test_cjk_and_word_boundary():
     assert find_material_mentions("請用氧化鋯") == [("zirconia", "氧化鋯")]
     assert find_material_mentions("zrx") == []
+
+
+def spans(notes):
+    return [(m.material, m.text, m.start, m.end) for m in find_material_mention_spans(notes)]
+
+
+def test_mention_spans_for_abbreviation_and_synonym():
+    assert spans("#36 FCZ, A2") == [("zirconia", "FCZ", 4, 7)]
+    assert spans("zirc pls, form says e.max") == [
+        ("zirconia", "zirc", 0, 4),
+        ("lithium_disilicate", "e.max", 20, 25),
+    ]
+
+
+def test_mention_spans_for_brand_and_cjk():
+    assert spans("Katana crown on 36") == [("zirconia", "Katana", 0, 6)]
+    assert spans("請用氧化鋯") == [("zirconia", "氧化鋯", 2, 5)]
+
+
+def test_mention_spans_prefer_the_longest_term():
+    # "IPS e.max ZirCAD" is zirconia, not the lithium disilicate "e.max" inside it.
+    assert spans("IPS e.max ZirCAD crown") == [("zirconia", "IPS e.max ZirCAD", 0, 16)]
+    assert spans("ips e.max onlay") == [("lithium_disilicate", "ips e.max", 0, 9)]
+
+
+def test_mention_spans_slice_back_to_the_notes():
+    notes = "請用氧化鋯 or Lava Plus; not PFM, maybe full-contour zirconia / emax"
+    found = find_material_mention_spans(notes)
+    assert len(found) == 5
+    for m in found:
+        assert notes[m.start : m.end] == m.text
+    assert [(m.material, m.text) for m in found] == find_material_mentions(notes)
+
+
+def test_mention_spans_empty_without_terms():
+    assert spans("") == []
+    assert spans("zrx crown, Lava Ultimate") == []
 
 
 def test_span_not_in_notes_is_dropped():

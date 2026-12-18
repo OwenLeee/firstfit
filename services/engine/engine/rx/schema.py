@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from engine.rx.vocab import Material
+from engine.rx.vocab import Material, MaterialMention
 
 
 class StrField(BaseModel):
@@ -77,3 +77,6 @@ class RxExtractResponse(BaseModel):
     output_tokens: int | None
     attempts: int
     error: str | None
+    material_mentions: list[MaterialMention] = Field(
+        description="Every term in the notes that names a material, from the material vocabulary"
+    )

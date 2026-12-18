@@ -99,6 +99,9 @@ export function storylineRx(): RxExtractResponse {
     output_tokens: null,
     attempts: 1,
     error: null,
+    material_mentions: [
+      { material: 'zirconia', text: 'FCZ', start: 4, end: 7 },
+    ],
   };
 }
 
@@ -148,6 +151,9 @@ export function conflictRx(): RxExtractResponse {
     output_tokens: null,
     attempts: 1,
     error: null,
+    material_mentions: [
+      { material: 'lithium_disilicate', text: 'emax', start: 4, end: 8 },
+    ],
   };
 }
 

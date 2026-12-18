@@ -30,6 +30,8 @@ import {
   type DecisionRouter,
 } from '../src/qc/decision-router.js';
 import { DraftWorker } from '../src/decisions/draft.worker.js';
+import { RxExtractionStatus } from '../src/generated/prisma/enums.js';
+import { conflictRx, STORYLINE_NOTES, storylineRx } from './rx-fixtures.js';
 
 /** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
 const noRouter: DecisionRouter = {
@@ -323,6 +325,69 @@ describe('CasesController (integration)', () => {
       'Rx confirmed by Lab technician',
       'Decided (waiting)',
     ]);
+  });
+
+  /** Stores an Rx extraction for the case with the engine response given. */
+  async function storeRx(
+    id: string,
+    response: object,
+    notes = STORYLINE_NOTES,
+  ): Promise<void> {
+    await prisma.case.update({ where: { id }, data: { rxNotes: notes } });
+    await prisma.rxExtraction.create({
+      data: {
+        caseId: id,
+        status: RxExtractionStatus.DONE,
+        mode: 'mock',
+        model: 'mock',
+        response,
+        latencyMs: 0,
+      },
+    });
+  }
+
+  it('GET /cases/:id returns the material mentions in the Rx notes', async () => {
+    const id = await runningCase();
+    await storeRx(id, storylineRx());
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect((res.body as CaseDetail).rx?.materialMentions).toEqual([
+      {
+        material: 'zirconia',
+        materialName: 'zirconia',
+        text: 'FCZ',
+        start: 4,
+        end: 7,
+      },
+    ]);
+  });
+
+  it('GET /cases/:id names each mentioned material as a dentist reads it', async () => {
+    const id = await runningCase();
+    await storeRx(id, conflictRx(), '#36 emax crown, A2');
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect((res.body as CaseDetail).rx?.materialMentions).toEqual([
+      {
+        material: 'lithium_disilicate',
+        materialName: 'lithium disilicate (e.max)',
+        text: 'emax',
+        start: 4,
+        end: 8,
+      },
+    ]);
+  });
+
+  it('GET /cases/:id has no material mentions for an extraction stored without them', async () => {
+    const id = await runningCase();
+    const { material_mentions: _, ...older } = storylineRx();
+    await storeRx(id, older);
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect((res.body as CaseDetail).rx?.materialMentions).toEqual([]);
   });
 
   it('GET /cases/:id has no heatmap, minimum or pin before QC', async () => {

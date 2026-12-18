@@ -500,6 +500,44 @@
         "title": "MaterialField",
         "type": "object"
       },
+      "MaterialMention": {
+        "description": "A term in the notes that names a material; notes[start:end] == text.",
+        "properties": {
+          "end": {
+            "description": "Offset after the last character, in Unicode code points",
+            "title": "End",
+            "type": "integer"
+          },
+          "material": {
+            "enum": [
+              "zirconia",
+              "lithium_disilicate",
+              "pfm",
+              "full_metal",
+              "other"
+            ],
+            "title": "Material",
+            "type": "string"
+          },
+          "start": {
+            "description": "Offset of the first character, in Unicode code points",
+            "title": "Start",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material",
+          "text",
+          "start",
+          "end"
+        ],
+        "title": "MaterialMention",
+        "type": "object"
+      },
       "MergeResult": {
         "properties": {
           "candidate_materials": {
@@ -770,6 +808,14 @@
               }
             ]
           },
+          "material_mentions": {
+            "description": "Every term in the notes that names a material, from the material vocabulary",
+            "items": {
+              "$ref": "#/components/schemas/MaterialMention"
+            },
+            "title": "Material Mentions",
+            "type": "array"
+          },
           "merge": {
             "$ref": "#/components/schemas/MergeResult"
           },
@@ -823,7 +869,8 @@
           "input_tokens",
           "output_tokens",
           "attempts",
-          "error"
+          "error",
+          "material_mentions"
         ],
         "title": "RxExtractResponse",
         "type": "object"

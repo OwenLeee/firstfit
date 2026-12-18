@@ -50,6 +50,8 @@ export function standInResponse(err: unknown): RxExtractResponse {
     output_tokens: null,
     attempts: 0,
     error: detail,
+    // Only the engine reads material terms in the notes.
+    material_mentions: [],
   };
 }
 

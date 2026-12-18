@@ -3,7 +3,7 @@
 import re
 from typing import Literal, get_args
 
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel, Field, create_model
 
 Material = Literal["zirconia", "lithium_disilicate", "pfm", "full_metal", "other"]
 MATERIALS: tuple[str, ...] = get_args(Material)
@@ -91,13 +91,28 @@ _REGEX = re.compile(
 )
 
 
-def find_material_mentions(notes: str) -> list[tuple[Material, str]]:
-    """Return (material, exact matched substring) in order of appearance."""
-    out: list[tuple[Material, str]] = []
+class MaterialMention(BaseModel):
+    """A term in the notes that names a material; notes[start:end] == text."""
+
+    material: Material
+    text: str
+    start: int = Field(description="Offset of the first character, in Unicode code points")
+    end: int = Field(description="Offset after the last character, in Unicode code points")
+
+
+def find_material_mention_spans(notes: str) -> list[MaterialMention]:
+    """Every material term in the notes with its offsets, in order of appearance."""
+    out: list[MaterialMention] = []
     for m in _REGEX.finditer(notes):
         idx = int(m.lastgroup[1:])  # type: ignore[index]
-        out.append((_TERMS[idx][0], m.group(0)))
+        material = _TERMS[idx][0]
+        out.append(MaterialMention(material=material, text=m.group(0), start=m.start(), end=m.end()))
     return out
+
+
+def find_material_mentions(notes: str) -> list[tuple[Material, str]]:
+    """Return (material, exact matched substring) in order of appearance."""
+    return [(m.material, m.text) for m in find_material_mention_spans(notes)]
 
 
 def normalize_material(text: str | None) -> Material | None:

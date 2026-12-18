@@ -286,6 +286,38 @@ export class RxMergeDto {
   issues: RxIssueDto[];
 }
 
+/** A term in the Rx notes that names a material. */
+export class RxMaterialMentionDto {
+  @ApiProperty({ enum: ENGINE_MATERIAL_NAMES, enumName: 'RxMaterialName' })
+  material: EngineMaterialName;
+
+  @ApiProperty({
+    type: String,
+    description:
+      'The material as a dentist reads it, e.g. "lithium disilicate (e.max)"',
+  })
+  materialName: string;
+
+  @ApiProperty({
+    type: String,
+    description: 'The term as written in the notes',
+  })
+  text: string;
+
+  @ApiProperty({
+    type: 'integer',
+    description:
+      'Offset of the first character in the notes, in Unicode code points',
+  })
+  start: number;
+
+  @ApiProperty({
+    type: 'integer',
+    description: 'Offset after the last character, in Unicode code points',
+  })
+  end: number;
+}
+
 export class CaseRxDto {
   @ApiProperty({ type: String, description: 'Free-text Rx notes as submitted' })
   notes: string;
@@ -315,6 +347,13 @@ export class CaseRxDto {
       "The engine's merge of structured and extracted fields: per-field value, source and evidence span, resolved and candidate materials, issues",
   })
   merge: RxMergeDto;
+
+  @ApiProperty({
+    type: [RxMaterialMentionDto],
+    description:
+      "Every term in the notes that names a material, in order, from the engine's material vocabulary",
+  })
+  materialMentions: RxMaterialMentionDto[];
 
   @ApiProperty({
     type: String,

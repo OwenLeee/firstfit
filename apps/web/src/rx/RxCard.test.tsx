@@ -34,6 +34,9 @@ function caseWith(
       model: 'mock',
       latencyMs: 0,
       confirmedBy: null,
+      materialMentions: [
+        { material: 'zirconia', materialName: 'zirconia', text: 'FCZ', start: 4, end: 7 },
+      ],
       merge: {
         material: { ...field, value: 'zirconia', source: 'llm' },
         shade: field,
@@ -70,5 +73,39 @@ describe('RxCard confirm action', () => {
     ['QC_RUNNING', 'NOT_APPLICABLE'],
   ] as const)('is not offered for %s with guarantee %s', (status, guarantee) => {
     expect(render(caseWith(status, guarantee))).not.toContain('Confirm material')
+  })
+})
+
+describe('RxCard notes', () => {
+  it('highlights every material mention, naming its material', () => {
+    const c = caseWith('PENDING_REVIEW', 'NOT_APPLICABLE')
+    c.rx = {
+      ...c.rx!,
+      notes: 'zirc pls, form says e.max',
+      materialMentions: [
+        { material: 'zirconia', materialName: 'zirconia', text: 'zirc', start: 0, end: 4 },
+        {
+          material: 'lithium_disilicate',
+          materialName: 'lithium disilicate (e.max)',
+          text: 'e.max',
+          start: 20,
+          end: 25,
+        },
+      ],
+    }
+    const html = render(c)
+    expect(html).toContain('<mark title="zirconia">zirc</mark>')
+    expect(html).toContain('<mark title="lithium disilicate (e.max)">e.max</mark>')
+  })
+
+  it('highlights the evidence span with no title when no material is named', () => {
+    const c = caseWith('PENDING_REVIEW', 'NOT_APPLICABLE')
+    c.rx = {
+      ...c.rx!,
+      notes: '#36 A2',
+      materialMentions: [],
+      merge: { ...c.rx!.merge, shade: { ...field, value: 'A2', source: 'llm', evidence_span: 'A2' } },
+    }
+    expect(render(c)).toContain('<mark>A2</mark>')
   })
 })

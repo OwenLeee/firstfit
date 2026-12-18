@@ -112,9 +112,11 @@ export function RxCard({ c }: { c: RxCase }) {
       </dl>
       <p className="rx-notes">
         {rx.notes
-          ? highlightSpans(rx.notes, spans).map((seg, i) =>
+          ? highlightSpans(rx.notes, spans, rx.materialMentions).map((seg, i) =>
               seg.highlighted ? (
-                <mark key={i}>{seg.text}</mark>
+                <mark key={i} title={seg.title}>
+                  {seg.text}
+                </mark>
               ) : (
                 <span key={i}>{seg.text}</span>
               ),

@@ -46,6 +46,15 @@ function conflictCase(
       model: 'mock',
       latencyMs: 0,
       confirmedBy: null,
+      materialMentions: [
+        {
+          material: 'lithium_disilicate',
+          materialName: 'lithium disilicate (e.max)',
+          text: 'emax',
+          start: 4,
+          end: 8,
+        },
+      ],
       merge: {
         material: none,
         shade: none,

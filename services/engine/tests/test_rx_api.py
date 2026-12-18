@@ -81,3 +81,21 @@ def test_live_without_credentials_yields_failed_extraction(monkeypatch):
     j = client.post("/v1/rx/extract", json=_body()).json()
     assert j["status"] == "failed" and j["error"] == "RuntimeError"
     assert any(i["field"] == "material" for i in j["merge"]["issues"])
+
+
+def test_extract_returns_material_mentions():
+    j = client.post("/v1/rx/extract", json=_body(notes="zirc on 36, form says e.max")).json()
+    assert j["material_mentions"] == [
+        {"material": "zirconia", "text": "zirc", "start": 0, "end": 4},
+        {"material": "lithium_disilicate", "text": "e.max", "start": 22, "end": 27},
+    ]
+
+
+def test_failed_extraction_still_returns_material_mentions(failing):
+    j = client.post("/v1/rx/extract", json=_body()).json()
+    assert j["status"] == "failed"
+    assert j["material_mentions"] == [{"material": "zirconia", "text": "FCZ", "start": 4, "end": 7}]
+
+
+def test_empty_notes_have_no_material_mentions():
+    assert client.post("/v1/rx/extract", json=_body(notes="")).json()["material_mentions"] == []
