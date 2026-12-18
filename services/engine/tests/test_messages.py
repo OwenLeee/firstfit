@@ -401,6 +401,8 @@ def test_draft_prompt_names_the_form_and_the_notes_and_promises_no_wait():
     assert 'never say "structured field"' in low
     assert "starts with the current scan" in low
     assert "never say the lab waits" in low
+    # A rescan does not start with the current scan, so the prompt must not say it always does.
+    assert "either way" not in low
 
 
 def test_guardrail_rejects_structured_field_wording():
