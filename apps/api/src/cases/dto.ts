@@ -509,7 +509,24 @@ export class RxConfirmResultDto {
   thresholdMm: number | null;
 }
 
+/** The lowest and highest threshold (mm) a material could still take. */
+export class ThresholdRangeDto {
+  @ApiProperty({ type: Number })
+  min: number;
+
+  @ApiProperty({ type: Number })
+  max: number;
+}
+
 export class CaseDetailDto extends CaseSummaryDto {
+  @ApiProperty({
+    type: ThresholdRangeDto,
+    nullable: true,
+    description:
+      "While the material is unresolved (the case has none and the Rx resolved none), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null once the material is known",
+  })
+  thresholdRangeMm: ThresholdRangeDto | null;
+
   @ApiProperty({ enum: Material, enumName: 'Material', nullable: true })
   material: Material | null;
 

@@ -5,11 +5,12 @@ import { Link, useParams } from 'react-router'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
+import { ClearanceLine } from '../cases/ClearanceLine'
 import { EventLog } from '../cases/EventLog'
 import { FindingsList } from '../cases/FindingsList'
 import { DecisionPanel } from '../decisions/DecisionPanel'
 import { DraftEditsProvider } from '../decisions/DraftEditsProvider'
-import { formatMm, formatStatus } from '../format'
+import { formatStatus } from '../format'
 import { RxCard } from '../rx/RxCard'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
@@ -54,10 +55,7 @@ function CaseDetailView({
           {c.doctorName}
           {c.materialName ? ` · ${c.materialName}` : ''}
         </p>
-        <p>
-          Min clearance <strong>{formatMm(c.minClearanceMm)}</strong> ·
-          threshold {formatMm(c.thresholdMm)}
-        </p>
+        <ClearanceLine c={c} />
         {c.qcError && (
           <div className="qc-error">
             <span className="error">QC failed: {c.qcError}</span>

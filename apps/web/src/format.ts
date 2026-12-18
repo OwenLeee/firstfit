@@ -1,8 +1,16 @@
 import type { CaseEvent, QcFinding } from './api'
 
+/** Millimetres as every mm value shows them: two decimals. */
+const mmValue = (mm: number) => mm.toFixed(2)
+
 /** Millimetres with two decimals, or an em dash when unknown. */
 export function formatMm(mm: number | null): string {
-  return mm === null ? '—' : `${mm.toFixed(2)} mm`
+  return mm === null ? '—' : `${mmValue(mm)} mm`
+}
+
+/** A range of millimetres, e.g. "1.00 to 1.50 mm". */
+export function formatMmRange(min: number, max: number): string {
+  return `${mmValue(min)} to ${mmValue(max)} mm`
 }
 
 /** Each finding type in plain words; the one place they are named. */

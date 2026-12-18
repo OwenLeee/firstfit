@@ -278,6 +278,10 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        ThresholdRangeDto: {
+            min: number;
+            max: number;
+        };
         /** @enum {string} */
         Material: "ZIRCONIA" | "LITHIUM_DISILICATE" | "PFM" | "FULL_METAL" | "OTHER";
         /** @enum {string} */
@@ -531,6 +535,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description While the material is unresolved (the case has none and the Rx resolved none), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null once the material is known */
+            thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
             material: components["schemas"]["Material"] | null;
             /** @description The material as a dentist reads it, e.g. "lithium disilicate (e.max)"; null when the case has none */
             materialName: string | null;

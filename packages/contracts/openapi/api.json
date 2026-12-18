@@ -768,6 +768,21 @@
           "updatedAt"
         ]
       },
+      "ThresholdRangeDto": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ]
+      },
       "Material": {
         "type": "string",
         "enum": [
@@ -1715,6 +1730,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "thresholdRangeMm": {
+            "nullable": true,
+            "description": "While the material is unresolved (the case has none and the Rx resolved none), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null once the material is known",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThresholdRangeDto"
+              }
+            ]
+          },
           "material": {
             "nullable": true,
             "allOf": [
@@ -1842,6 +1867,7 @@
           "approvalMode",
           "createdAt",
           "updatedAt",
+          "thresholdRangeMm",
           "material",
           "materialName",
           "materialSource",

@@ -548,6 +548,55 @@ describe('CasesController (integration)', () => {
     expect(findings.some((f) => f.text?.includes('_'))).toBe(false);
   });
 
+  /** A case with no material yet, as one waiting on the Rx is. */
+  async function unresolvedCase(rx: object | null): Promise<string> {
+    const id = await runningCase();
+    if (rx) await storeRx(id, rx);
+    await prisma.case.update({
+      where: { id },
+      data: { material: null, materialSource: null },
+    });
+    return id;
+  }
+
+  const rangeOf = async (id: string) =>
+    ((await http().get(`/cases/${id}`).expect(200)).body as CaseDetail)
+      .thresholdRangeMm;
+
+  it("GET /cases/:id gives the candidate materials' threshold range while the material is unresolved", async () => {
+    // conflictRx: zirconia (1.0 mm) or lithium disilicate (1.5 mm).
+    const id = await unresolvedCase(conflictRx());
+
+    expect(await rangeOf(id)).toEqual({ min: 1.0, max: 1.5 });
+  });
+
+  it("GET /cases/:id gives every lab threshold's range when no material is a candidate", async () => {
+    await prisma.labThreshold.update({
+      where: {
+        labId_material: {
+          labId: REFERENCE_IDS.lab,
+          material: Material.PFM,
+        },
+      },
+      data: { minOcclusalMm: 2.0 },
+    });
+    const rx = conflictRx();
+    rx.merge.candidate_materials = [];
+    const withRx = await unresolvedCase(rx);
+    const withoutRx = await unresolvedCase(null);
+
+    expect(await rangeOf(withRx)).toEqual({ min: 1.0, max: 2.0 });
+    expect(await rangeOf(withoutRx)).toEqual({ min: 1.0, max: 2.0 });
+  });
+
+  it('GET /cases/:id has no threshold range once the material is known', async () => {
+    const set = await runningCase();
+    const resolved = await unresolvedCase(storylineRx());
+
+    expect(await rangeOf(set)).toBeNull();
+    expect(await rangeOf(resolved)).toBeNull();
+  });
+
   it('GET /cases/:id names every material for the Rx card', async () => {
     const id = await runningCase();
     await storeRx(id, storylineRx());

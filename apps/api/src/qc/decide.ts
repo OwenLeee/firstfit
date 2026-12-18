@@ -52,15 +52,32 @@ export function decideOutcome(i: DecideInput): DecideOutcome {
       i.thresholds[i.resolvedMaterial] ?? i.fallbackThresholdMm,
     );
   }
-  const candidates =
-    i.candidateMaterials.length > 0
-      ? i.candidateMaterials
-      : (Object.keys(i.thresholds) as Material[]);
-  const known = candidates
-    .map((m) => i.thresholds[m])
-    .filter((t): t is number => t !== undefined);
-  const lowest = known.length > 0 ? Math.min(...known) : i.fallbackThresholdMm;
+  const lowest =
+    thresholdRange(i.candidateMaterials, i.thresholds)?.min ??
+    i.fallbackThresholdMm;
   if (i.minClearanceMm < lowest)
     return clearanceOutcome(i.minClearanceMm, lowest);
   return { kind: 'rx_review', thresholdMm: null, severity: null };
+}
+
+/**
+ * The thresholds an unresolved material could still take: the lowest and
+ * highest of the candidates' (every material's in `thresholds` when there are
+ * no candidates). Materials without a threshold are skipped; null when none
+ * has one.
+ */
+export function thresholdRange(
+  candidateMaterials: Material[],
+  thresholds: Partial<Record<Material, number>>,
+): { min: number; max: number } | null {
+  const candidates =
+    candidateMaterials.length > 0
+      ? candidateMaterials
+      : (Object.keys(thresholds) as Material[]);
+  const known = candidates
+    .map((m) => thresholds[m])
+    .filter((t): t is number => t !== undefined);
+  return known.length > 0
+    ? { min: Math.min(...known), max: Math.max(...known) }
+    : null;
 }

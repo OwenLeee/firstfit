@@ -1,5 +1,5 @@
 import { Material, Severity } from '../generated/prisma/enums.js';
-import { decideOutcome, type DecideInput } from './decide.js';
+import { decideOutcome, type DecideInput, thresholdRange } from './decide.js';
 
 const THRESHOLDS = {
   [Material.ZIRCONIA]: 1.0,
@@ -107,5 +107,35 @@ describe('decideOutcome', () => {
         [Material.PFM]: 1.2,
       } as typeof THRESHOLDS),
     ).toMatchObject({ kind: 'flagged', thresholdMm: 1.2 });
+  });
+});
+
+describe('thresholdRange', () => {
+  it("spans the candidate materials' thresholds", () => {
+    expect(
+      thresholdRange(
+        [Material.ZIRCONIA, Material.LITHIUM_DISILICATE],
+        THRESHOLDS,
+      ),
+    ).toEqual({ min: 1.0, max: 1.5 });
+    expect(
+      thresholdRange([Material.ZIRCONIA, Material.FULL_METAL], THRESHOLDS),
+    ).toEqual({ min: 1.0, max: 1.0 });
+  });
+
+  it('spans every lab threshold when there are no candidates', () => {
+    expect(thresholdRange([], { ...THRESHOLDS, [Material.PFM]: 2.0 })).toEqual({
+      min: 1.0,
+      max: 2.0,
+    });
+  });
+
+  it('skips a candidate without a threshold, and is null when none has one', () => {
+    expect(thresholdRange([Material.OTHER, Material.PFM], THRESHOLDS)).toEqual({
+      min: 1.5,
+      max: 1.5,
+    });
+    expect(thresholdRange([Material.OTHER], THRESHOLDS)).toBeNull();
+    expect(thresholdRange([], {})).toBeNull();
   });
 });

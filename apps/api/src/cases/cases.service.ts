@@ -27,6 +27,7 @@ import {
   mentionTooltip,
   toPrismaMaterial,
 } from '../rx/material.js';
+import { thresholdRange } from '../qc/decide.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
 import { verifyChain } from './case-hash.js';
@@ -97,6 +98,11 @@ function withIssueText(
   };
 }
 
+/** The engine's merge as the extraction stored it. */
+function mergeOf(rx: { response: unknown }): RxExtractResponse['merge'] {
+  return (rx.response as RxExtractResponse).merge;
+}
+
 function pointOf(location: unknown): Point3 | null {
   return (location as { point?: Point3 } | null)?.point ?? null;
 }
@@ -158,6 +164,10 @@ export class CasesService {
         })
       : null;
     return Object.assign(toSummary(c, run), {
+      thresholdRangeMm: await this.unresolvedThresholdRange(
+        c,
+        rx ? mergeOf(rx) : null,
+      ),
       material: c.material,
       materialName: c.material ? displayMaterial(c.material) : null,
       materialSource: c.materialSource,
@@ -170,11 +180,7 @@ export class CasesService {
             mode: rx.mode,
             model: rx.model,
             latencyMs: rx.latencyMs,
-            merge: withIssueText(
-              (rx.response as unknown as RxExtractResponse).merge,
-              c,
-              rx,
-            ),
+            merge: withIssueText(mergeOf(rx), c, rx),
             // Extractions stored before the engine returned mentions have none.
             materialMentions: (
               (rx.response as unknown as Partial<RxExtractResponse>)
@@ -257,6 +263,24 @@ export class CasesService {
       })),
       chain: verifyChain(c.events),
     });
+  }
+
+  /**
+   * While neither the case nor its Rx names a material, the range of the
+   * lab's thresholds it could still be measured against; null once one does.
+   */
+  private async unresolvedThresholdRange(
+    c: Pick<Case, 'labId' | 'material'>,
+    merge: RxExtractResponse['merge'] | null,
+  ): Promise<{ min: number; max: number } | null> {
+    if (c.material !== null || merge?.resolved_material) return null;
+    const rows = await this.prisma.labThreshold.findMany({
+      where: { labId: c.labId },
+    });
+    return thresholdRange(
+      (merge?.candidate_materials ?? []).map(toPrismaMaterial),
+      Object.fromEntries(rows.map((r) => [r.material, r.minOcclusalMm])),
+    );
   }
 
   /** Re-enqueues QC for a case whose job failed for good (qcError set). */
