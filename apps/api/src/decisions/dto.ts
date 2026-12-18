@@ -19,6 +19,22 @@ export class DecisionOptionDto {
   consequence: string;
 }
 
+/** An option as the technician sends it: the label is fixed by its key. */
+export class SendDecisionOptionDto {
+  @ApiProperty({ enum: OPTION_KEYS, enumName: 'DecisionOptionKey' })
+  key: (typeof OPTION_KEYS)[number];
+
+  @ApiProperty({
+    type: String,
+    required: false,
+    description: 'Ignored: each option keeps the fixed label for its key',
+  })
+  label?: string;
+
+  @ApiProperty({ type: String })
+  consequence: string;
+}
+
 /** A dentist message: what the technician reviews and the dentist reads. */
 export class DecisionDraftDto {
   @ApiProperty({ type: String })
@@ -133,8 +149,8 @@ export class SendDecisionRequestDto {
   @ApiProperty({ type: String })
   body: string;
 
-  @ApiProperty({ type: [DecisionOptionDto] })
-  options: DecisionOptionDto[];
+  @ApiProperty({ type: [SendDecisionOptionDto] })
+  options: SendDecisionOptionDto[];
 
   @ApiProperty({
     type: String,

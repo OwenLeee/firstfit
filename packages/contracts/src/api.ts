@@ -565,10 +565,16 @@ export interface components {
         UpdatePolicyDto: {
             enabled: boolean;
         };
+        SendDecisionOptionDto: {
+            key: components["schemas"]["DecisionOptionKey"];
+            /** @description Ignored: each option keeps the fixed label for its key */
+            label?: string;
+            consequence: string;
+        };
         SendDecisionRequestDto: {
             subject: string;
             body: string;
-            options: components["schemas"]["DecisionOptionDto"][];
+            options: components["schemas"]["SendDecisionOptionDto"][];
             /** @description Name of the reviewing technician */
             reviewedBy: string;
         };

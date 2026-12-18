@@ -11,6 +11,11 @@ import { runFiles } from '../cases/run-files.js';
 import { DEFAULT_THRESHOLD_MM } from '../config.js';
 import type { DecisionDraftDto } from '../decisions/dto.js';
 import { hashToken } from '../decisions/magic-link.js';
+import {
+  type OptionKey,
+  optionLabel,
+  withOptionLabels,
+} from '../decisions/option-labels.js';
 import type { Decision } from '../generated/prisma/client.js';
 import {
   CaseStatus,
@@ -30,24 +35,21 @@ export const LINK_EXPIRED = 'This link has expired. The lab will contact you.';
 /** Same body for unknown and rotated tokens: no hint whether a case exists. */
 const notValid = () =>
   new HttpException({ message: LINK_NOT_VALID }, HttpStatus.NOT_FOUND);
-const CHOICE_WORDING: Record<DecisionChoice, string> = {
-  [DecisionChoice.RESCAN]: 'Rescan',
-  [DecisionChoice.PROCEED]: 'Proceed',
-  [DecisionChoice.CALL_ME]: 'Call me',
+const CHOICE_OPTION: Record<DecisionChoice, OptionKey> = {
+  [DecisionChoice.RESCAN]: 'rescan',
+  [DecisionChoice.PROCEED]: 'proceed',
+  [DecisionChoice.CALL_ME]: 'call_me',
 };
 
 /**
  * 410 for an expired link. A dentist who already answered is told what was
- * recorded (in the option's wording as sent), not that the lab will call.
+ * recorded (in the option's label), not that the lab will call.
  */
 function expired(d: Decision): HttpException {
   let message = LINK_EXPIRED;
   const choice = d.choice;
   if (d.status === DecisionStatus.DECIDED && choice) {
-    const sent = d.finalMessage as Pick<DecisionDraftDto, 'options'> | null;
-    const label =
-      sent?.options?.find((o) => o.key === choice.toLowerCase())?.label ??
-      CHOICE_WORDING[choice];
+    const label = optionLabel(CHOICE_OPTION[choice]);
     message = `This link has expired. Your answer was recorded: ${label}.`;
   }
   return new HttpException({ message }, HttpStatus.GONE);
@@ -228,7 +230,7 @@ export class DentistService {
       toothFdi: c.toothFdi,
       doctorName: c.doctor.displayName,
       labName: c.lab.name,
-      message: d.finalMessage as unknown as DecisionDraftDto,
+      message: withOptionLabels(d.finalMessage as unknown as DecisionDraftDto),
       roi: c.roi as unknown as Roi,
       decision:
         d.choice && d.decidedBy && d.decidedAt

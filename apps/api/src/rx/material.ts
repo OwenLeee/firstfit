@@ -1,5 +1,5 @@
-import { createRequire } from 'node:module';
 import type { components } from '@firstfit/contracts/engine';
+import { constStrings } from '../engine-consts.js';
 import { Material } from '../generated/prisma/enums.js';
 
 /** The engine's lowercase material names. */
@@ -31,27 +31,6 @@ export function fromPrismaMaterial(m: Material): EngineMaterial {
 }
 
 type DisplayNames = components['schemas']['MaterialDisplayNames'];
-
-/** A schema in the engine's OpenAPI document whose properties are consts. */
-type ConstSchema = { properties?: Record<string, { const?: unknown }> };
-
-/** The engine's OpenAPI document in the contracts package. */
-const ENGINE_SPEC = createRequire(import.meta.url)(
-  '@firstfit/contracts/openapi/engine.json',
-) as { components: { schemas: Record<string, ConstSchema | undefined> } };
-
-/** Every property of a const schema with its fixed string value. */
-function constStrings(schema: string): Record<string, string> {
-  const props = ENGINE_SPEC.components.schemas[schema]?.properties ?? {};
-  const out: Record<string, string> = {};
-  for (const [key, prop] of Object.entries(props)) {
-    if (typeof prop.const !== 'string') {
-      throw new Error(`the engine contract has no fixed ${schema}.${key}`);
-    }
-    out[key] = prop.const;
-  }
-  return out;
-}
 
 /**
  * How each material is named to a dentist, read from the engine's OpenAPI

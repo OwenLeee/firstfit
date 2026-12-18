@@ -1800,6 +1800,29 @@
           "enabled"
         ]
       },
+      "SendDecisionOptionDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionOptionKey"
+              }
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "Ignored: each option keeps the fixed label for its key"
+          },
+          "consequence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "consequence"
+        ]
+      },
       "SendDecisionRequestDto": {
         "type": "object",
         "properties": {
@@ -1812,7 +1835,7 @@
           "options": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DecisionOptionDto"
+              "$ref": "#/components/schemas/SendDecisionOptionDto"
             }
           },
           "reviewedBy": {

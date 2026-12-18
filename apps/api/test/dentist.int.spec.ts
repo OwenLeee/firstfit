@@ -285,6 +285,40 @@ describe('Dentist decision page (integration)', () => {
     expect((await decide(token, 'RESCAN').expect(410)).body).toEqual(recorded);
   });
 
+  it('a message stored with other labels shows the fixed labels', async () => {
+    const { id, token } = await sentCase();
+    await prisma.decision.updateMany({
+      where: { caseId: id },
+      data: {
+        finalMessage: {
+          ...MESSAGE,
+          options: [
+            { key: 'rescan', label: 'Rescan', consequence: 'Date unchanged.' },
+            {
+              key: 'proceed',
+              label: 'Go ahead with this scan',
+              consequence: 'Not covered by the fit guarantee.',
+            },
+            {
+              key: 'call_me',
+              label: 'Ring me',
+              consequence: 'We call you today.',
+            },
+          ],
+        },
+      },
+    });
+
+    const res = await view(token).expect(200);
+    expect(res.body.message.options).toEqual(MESSAGE.options);
+
+    await decide(token, 'CALL_ME').expect(200);
+    await expire(id);
+    expect((await view(token).expect(410)).body).toEqual({
+      message: 'This link has expired. Your answer was recorded: Call me.',
+    });
+  });
+
   it('rescan moves the case to ON_HOLD', async () => {
     const { id, token } = await sentCase();
 

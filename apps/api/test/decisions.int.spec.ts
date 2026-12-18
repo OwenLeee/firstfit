@@ -283,6 +283,69 @@ describe('Decisions (integration)', () => {
     );
   });
 
+  it('send keeps each option label fixed by key, whatever label was sent', async () => {
+    const { id } = await reviewable();
+    const relabelled = [
+      { key: 'rescan', label: 'Rescan', consequence: 'Date unchanged.' },
+      {
+        key: 'proceed',
+        label: 'Go ahead with this scan',
+        consequence: 'Not covered by the fit guarantee.',
+      },
+      { key: 'call_me', consequence: 'We call you today.' },
+    ];
+
+    await post(id, 'send', { ...sendBody(), options: relabelled }).expect(200);
+
+    const pinned = [
+      { key: 'rescan', label: 'Rescan now', consequence: 'Date unchanged.' },
+      {
+        key: 'proceed',
+        label: 'Proceed as is',
+        consequence: 'Not covered by the fit guarantee.',
+      },
+      { key: 'call_me', label: 'Call me', consequence: 'We call you today.' },
+    ];
+    expect(engine.checkMessage.mock.calls[0]![0].message.options).toEqual(
+      pinned,
+    );
+    const c = await load(id);
+    expect((c.decisions[0].finalMessage as DecisionDraft).options).toEqual(
+      pinned,
+    );
+    const detail = await http().get(`/cases/${id}`).expect(200);
+    expect(detail.body.decision.finalMessage.options).toEqual(pinned);
+  });
+
+  it('a draft stored with other labels reads and sends with the fixed labels', async () => {
+    engine.draftMessage.mockResolvedValue({
+      ...draftResponse(),
+      draft: {
+        ...AI_DRAFT,
+        options: [
+          { key: 'rescan', label: 'Rescan', consequence: 'Date unchanged.' },
+          {
+            key: 'proceed',
+            label: 'Go ahead with this scan',
+            consequence: 'Not covered by the fit guarantee.',
+          },
+        ],
+      },
+    });
+    const { id } = await reviewable();
+
+    const detail = await http().get(`/cases/${id}`).expect(200);
+    expect(detail.body.decision.aiDraft.draft.options).toEqual(
+      AI_DRAFT.options,
+    );
+
+    // Sending the draft as shown is not an edit of the options.
+    await post(id, 'send', sendBody()).expect(200);
+    expect((await load(id)).events.at(-1)!.payload).toMatchObject({
+      edited_fields: [],
+    });
+  });
+
   it('send rejects a malformed body', async () => {
     const { id } = await reviewable();
     await post(id, 'send', sendBody({ options: [] })).expect(400);

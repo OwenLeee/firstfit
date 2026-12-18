@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DEFAULT_THRESHOLD_MM } from '../config.js';
 import type { AiDraftDto, DecisionDraftDto } from '../decisions/dto.js';
+import { withOptionLabels } from '../decisions/option-labels.js';
 import type {
   Case,
   Decision,
@@ -78,6 +79,13 @@ function withIssueText(merge: RxExtractResponse['merge']): RxMergeDto {
 
 function pointOf(location: unknown): Point3 | null {
   return (location as { point?: Point3 } | null)?.point ?? null;
+}
+
+/** The stored AI draft with each option's fixed label. */
+function aiDraftWithLabels(ai: AiDraftDto | null): AiDraftDto | null {
+  return ai?.draft
+    ? Object.assign({}, ai, { draft: withOptionLabels(ai.draft) })
+    : ai;
 }
 
 /** Read side of the lab case API, plus QC retry. */
@@ -189,9 +197,11 @@ export class CasesService {
                   approvedAt: policy.approvedAt.toISOString(),
                 }
               : null,
-            aiDraft: decision.aiDraft as AiDraftDto | null,
+            aiDraft: aiDraftWithLabels(decision.aiDraft as AiDraftDto | null),
             draftError: decision.draftError,
-            finalMessage: decision.finalMessage as DecisionDraftDto | null,
+            finalMessage: withOptionLabels(
+              decision.finalMessage as DecisionDraftDto | null,
+            ),
             reviewedBy: decision.reviewedBy,
             tokenExpiresAt: iso(decision.tokenExpiresAt),
             choice: decision.choice,

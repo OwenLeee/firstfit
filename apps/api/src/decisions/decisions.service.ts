@@ -35,16 +35,23 @@ import type {
   SendDecisionRequestDto,
 } from './dto.js';
 import { dentistUrl, issueToken } from './magic-link.js';
+import { isOptionKey, optionLabel, withOptionLabels } from './option-labels.js';
 import { markRedrafting } from './redraft.js';
 
-const OPTION_KEYS = new Set(['rescan', 'proceed', 'call_me']);
 type EditedField = 'subject' | 'body' | 'options';
 
 const isText = (v: unknown): v is string =>
   typeof v === 'string' && v.trim() !== '';
 
-/** The send request, checked by hand (the API has no global validation pipe). */
-function parseSend(raw: unknown): SendDecisionRequestDto {
+type SendRequest = Omit<SendDecisionRequestDto, 'options'> & {
+  options: DecisionDraft['options'];
+};
+
+/**
+ * The send request, checked by hand (the API has no global validation pipe).
+ * A submitted label is ignored: each option keeps the fixed label for its key.
+ */
+function parseSend(raw: unknown): SendRequest {
   const b = (raw ?? {}) as Partial<SendDecisionRequestDto>;
   if (!isText(b.subject) || !isText(b.body) || !isText(b.reviewedBy)) {
     throw new BadRequestException(
@@ -58,13 +65,12 @@ function parseSend(raw: unknown): SendDecisionRequestDto {
       (o) =>
         o !== null &&
         typeof o === 'object' &&
-        OPTION_KEYS.has(o.key) &&
-        isText(o.label) &&
+        isOptionKey(o.key) &&
         isText(o.consequence),
     )
   ) {
     throw new BadRequestException(
-      'options must be a non-empty list of { key, label, consequence }',
+      'options must be a non-empty list of { key, consequence }',
     );
   }
   return {
@@ -73,7 +79,7 @@ function parseSend(raw: unknown): SendDecisionRequestDto {
     reviewedBy: b.reviewedBy.trim(),
     options: b.options.map((o) => ({
       key: o.key,
-      label: o.label,
+      label: optionLabel(o.key),
       consequence: o.consequence,
     })),
   };
@@ -150,7 +156,9 @@ export class DecisionsService {
             'The case has no reviewed draft waiting to be sent',
           );
         }
-        const draft = (d.aiDraft as AiDraftJson)?.draft;
+        // Compared with the labels the technician was shown, not as stored.
+        const stored = (d.aiDraft as AiDraftJson)?.draft;
+        const draft = stored ? withOptionLabels(stored) : undefined;
         const edited: EditedField[] = [];
         if (draft?.subject !== message.subject) edited.push('subject');
         if (draft?.body !== message.body) edited.push('body');
