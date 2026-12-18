@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 /** Asks before an action replaces the technician's unsaved draft edits. */
 export function DiscardConfirm({
   question,
@@ -12,15 +14,22 @@ export function DiscardConfirm({
   onCancel: () => void
   disabled?: boolean
 }) {
+  const questionId = useId()
   return (
-    <span className="redraft-confirm" role="alertdialog">
-      <span>{question}</span>
-      <button type="button" onClick={onConfirm} disabled={disabled}>
-        {confirmLabel}
-      </button>
-      <button type="button" onClick={onCancel}>
-        Keep editing
-      </button>
-    </span>
+    <div
+      className="redraft-confirm"
+      role="alertdialog"
+      aria-labelledby={questionId}
+    >
+      <p id={questionId}>{question}</p>
+      <div className="redraft-confirm-actions">
+        <button type="button" onClick={onConfirm} disabled={disabled}>
+          {confirmLabel}
+        </button>
+        <button type="button" onClick={onCancel}>
+          Keep editing
+        </button>
+      </div>
+    </div>
   )
 }

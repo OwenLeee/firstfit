@@ -497,3 +497,22 @@ code {
   font-size: 13px;
   word-break: break-all;
 }
+
+/* The discard confirm gets its own row above the send row. */
+.redraft-confirm {
+  padding: 10px 12px;
+  border: 1px solid #e3c36b;
+  border-radius: 6px;
+  background: #fdf8e6;
+}
+
+.redraft-confirm p {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.redraft-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

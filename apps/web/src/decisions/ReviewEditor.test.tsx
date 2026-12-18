@@ -72,6 +72,29 @@ describe('ReviewEditor redraft', () => {
     )
   })
 
+  it('disables Send while the discard confirm shows, and re-enables after', () => {
+    setup()
+    edit()
+    const sendButton = () =>
+      screen.getByRole('button', { name: 'Send to dentist' }) as HTMLButtonElement
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    expect(sendButton().disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(sendButton().disabled).toBe(false)
+  })
+
+  it('names the discard confirm and keeps it off the send row', () => {
+    setup()
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    const dialog = screen.getByRole('alertdialog', {
+      name: 'Redraft and discard your edits?',
+    })
+    const sendButton = screen.getByRole('button', { name: 'Send to dentist' })
+    expect(dialog.contains(sendButton)).toBe(false)
+    expect(sendButton.closest('.actions')?.contains(dialog)).toBe(false)
+  })
+
   it('redrafts once after the technician confirms', () => {
     setup()
     edit()

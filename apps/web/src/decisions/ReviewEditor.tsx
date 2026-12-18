@@ -145,19 +145,20 @@ export function ReviewEditor({
         send.error && <p className="error">{send.error.message}</p>
       )}
       {redraft.error && <p className="error">{redraft.error.message}</p>}
+      {confirming && (
+        <DiscardConfirm
+          question="Redraft and discard your edits?"
+          confirmLabel="Discard and redraft"
+          onConfirm={() => {
+            setConfirming(false)
+            redraft.mutate()
+          }}
+          onCancel={() => setConfirming(false)}
+          disabled={redraft.isPending || send.isPending}
+        />
+      )}
       <div className="actions">
-        {confirming ? (
-          <DiscardConfirm
-            question="Redraft and discard your edits?"
-            confirmLabel="Discard and redraft"
-            onConfirm={() => {
-              setConfirming(false)
-              redraft.mutate()
-            }}
-            onCancel={() => setConfirming(false)}
-            disabled={redraft.isPending || send.isPending}
-          />
-        ) : (
+        {!confirming && (
           <button
             type="button"
             onClick={() => (edited ? setConfirming(true) : redraft.mutate())}
@@ -166,7 +167,10 @@ export function ReviewEditor({
             {redraft.isPending ? 'Redrafting…' : 'Redraft'}
           </button>
         )}
-        <button type="submit" disabled={!complete || send.isPending}>
+        <button
+          type="submit"
+          disabled={!complete || send.isPending || confirming}
+        >
           {send.isPending ? 'Sending…' : 'Send to dentist'}
         </button>
       </div>
