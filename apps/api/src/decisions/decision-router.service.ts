@@ -24,6 +24,7 @@ import {
   type RenderResponse,
   type RxExtractResponse,
 } from '../qc/engine.client.js';
+import { findingText } from '../rx/issue-text.js';
 import { type EngineMaterial, fromPrismaMaterial } from '../rx/material.js';
 import {
   type AutoPolicyInput,
@@ -97,7 +98,8 @@ function candidateMaterials(c: FindingCase): EngineMaterial[] {
 /**
  * A finding as the engine's message endpoints take it. A material conflict
  * carries the materials in dispute, so the drafter need not read them from
- * the detail text.
+ * the detail text. The detail is the plain issue text (the same words the lab
+ * reads), never the engine's raw wording.
  */
 export function findingContext(f: FindingRow, c: FindingCase): FindingContext {
   const detail = f.detail as { message?: string; field?: string } | null;
@@ -112,7 +114,7 @@ export function findingContext(f: FindingRow, c: FindingCase): FindingContext {
     measured_mm: f.measuredMm,
     threshold_mm: f.thresholdMm,
     material: c.material === null ? null : fromPrismaMaterial(c.material),
-    detail: detail?.message ?? null,
+    detail: findingText(f.type, detail) ?? detail?.message ?? null,
     ...(candidates.length > 0 && { candidate_materials: candidates }),
   };
 }
