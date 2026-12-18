@@ -463,12 +463,24 @@ describe('Dentist decision page (integration)', () => {
     expect(post.body.heatmapUrl).toBeNull();
   });
 
+  it('a resolved link stays resolved after the case moves on', async () => {
+    const { id, token } = await sentCase();
+    await decide(token, 'RESCAN').expect(200);
+    await rescanWith(id, 1.202);
+    await prisma.case.update({
+      where: { id },
+      data: { status: CaseStatus.READY_FOR_DESIGN },
+    });
+
+    expect((await view(token).expect(200)).body.state).toBe('resolved');
+  });
+
   it('a decided rescan link stays decided while the rescan is flagged', async () => {
     const { id, token } = await sentCase();
     await decide(token, 'RESCAN').expect(200);
     await rescanWith(id, 0.5);
 
-    expect((await load(id)).status).not.toBe(CaseStatus.QC_PASSED);
+    expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
     const res = await view(token).expect(200);
     expect(res.body).toMatchObject({ state: 'decided', minClearanceMm: 0.6 });
     expect(res.body.heatmapUrl).toEqual(expect.any(String));
