@@ -113,13 +113,37 @@ describe('buildTimeline', () => {
       'Rescan received',
       'QC done (rescan)',
       'Rx confirmed by Lab technician',
-      'Dentist notified (waiting)',
+      'Dentist notified (rescan) (waiting)',
     ]);
     expect(
       steps
-        .filter((s) => s.label === 'Dentist notified')
+        .filter((s) => s.label.startsWith('Dentist notified'))
         .map((s) => s.runNumber),
     ).toEqual([1, 2]);
+  });
+
+  it('names the dentist steps of each rescan after it', () => {
+    const steps = buildTimeline({ ...base, status: S.AWAITING_DECISION }, [
+      ...rescanToRxReview(),
+      confirmTo(9, S.QC_FLAGGED),
+      event(10, S.QC_FLAGGED, S.AWAITING_DECISION),
+      event(11, S.AWAITING_DECISION, S.ON_HOLD, 'Dr. M. Novak'),
+      event(12, S.ON_HOLD, S.QC_RUNNING, 'portal'),
+      event(13, S.QC_RUNNING, S.QC_FLAGGED),
+      event(14, S.QC_FLAGGED, S.AWAITING_DECISION),
+    ]);
+    expect(labelled(steps).slice(4)).toEqual([
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+      'Rx confirmed by Lab technician',
+      'Dentist notified (rescan)',
+      'Decided (rescan)',
+      'Rescan 2 received',
+      'QC done (rescan 2)',
+      'Dentist notified (rescan 2)',
+      'Decided (rescan 2) (waiting)',
+    ]);
   });
 
   it('a repeated notification in one run is shown once', () => {

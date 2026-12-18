@@ -399,11 +399,11 @@ describe('CasesController (integration)', () => {
       'Rescan received',
       'QC done (rescan)',
       'Rx confirmed by Lab technician',
-      'Dentist notified (waiting)',
+      'Dentist notified (rescan) (waiting)',
     ]);
     expect(
       steps
-        .filter((s) => s.label === 'Dentist notified')
+        .filter((s) => s.label.startsWith('Dentist notified'))
         .map((s) => s.runNumber),
     ).toEqual([1, 2]);
   });

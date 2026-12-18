@@ -22,12 +22,19 @@ function rescanReceived(run: number): string {
   return n === 1 ? 'Rescan received' : `Rescan ${n} received`;
 }
 
-/** "QC done" for run 1, "QC done (rescan)" for run 2, "QC done (rescan 2)" for run 3. */
-function qcDone(run: number): string {
-  if (run <= 1) return 'QC done';
+/**
+ * A step's label named after its run: "QC done" for run 1, "QC done (rescan)"
+ * for run 2, "QC done (rescan 2)" for run 3.
+ */
+function forRun(label: string, run: number): string {
+  if (run <= 1) return label;
   const n = run - 1;
-  return n === 1 ? 'QC done (rescan)' : `QC done (rescan ${n})`;
+  return n === 1 ? `${label} (rescan)` : `${label} (rescan ${n})`;
 }
+
+const qcDone = (run: number) => forRun('QC done', run);
+const notifiedLabel = (run: number) => forRun('Dentist notified', run);
+const decidedLabel = (run: number) => forRun('Decided', run);
 
 /**
  * The case's steps in time order, built from its event log: one QC result,
@@ -96,13 +103,18 @@ export function buildTimeline(
       notified = true;
       steps.push({
         key: `notified-${e.seq}`,
-        label: 'Dentist notified',
+        label: notifiedLabel(runNumber),
         at,
         runNumber,
       });
     } else if (e.fromStatus === CaseStatus.AWAITING_DECISION) {
       decided = true;
-      steps.push({ key: `decided-${e.seq}`, label: 'Decided', at, runNumber });
+      steps.push({
+        key: `decided-${e.seq}`,
+        label: decidedLabel(runNumber),
+        at,
+        runNumber,
+      });
     }
   }
 
@@ -120,10 +132,10 @@ export function buildTimeline(
       break;
     case CaseStatus.QC_FLAGGED:
     case CaseStatus.PENDING_REVIEW:
-      if (!notified) waiting('notified', 'Dentist notified');
+      if (!notified) waiting('notified', notifiedLabel(runNumber));
       break;
     case CaseStatus.AWAITING_DECISION:
-      if (!decided) waiting('decided', 'Decided');
+      if (!decided) waiting('decided', decidedLabel(runNumber));
       break;
     default:
       break;
