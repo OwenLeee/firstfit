@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { CasesApiModule } from '../src/cases/cases-api.module.js';
+import { CaseTransitionsService } from '../src/cases/case-transitions.service.js';
 import { verifyChain } from '../src/cases/case-hash.js';
 import { computeDecisionHash } from '../src/decisions/decision-hash.js';
 import { DecisionsModule } from '../src/decisions/decisions.module.js';
@@ -19,6 +20,7 @@ import {
   type DecisionRouter,
 } from '../src/qc/decision-router.js';
 import { EngineClient } from '../src/qc/engine.client.js';
+import { Sweeper } from '../src/qc/sweeper.js';
 import {
   resetCaseData,
   seedReferenceData,
@@ -360,6 +362,105 @@ describe('Decisions (integration)', () => {
   it('link rotation without a sent request is 409', async () => {
     const { id } = await reviewable();
     await post(id, 'link').expect(409);
+  });
+
+  /** A sent case whose link ends at `expiresAt`; returns ids and its token hash. */
+  async function sentLink(expiresAt: Date) {
+    const { id, decisionId } = await reviewable();
+    await post(id, 'send', sendBody()).expect(200);
+    const d = await prisma.decision.update({
+      where: { id: decisionId },
+      data: { tokenExpiresAt: expiresAt },
+    });
+    return { id, decisionId, oldHash: d.tokenHash! };
+  }
+  const expirySweeper = () =>
+    new Sweeper(
+      prisma,
+      {} as BossService,
+      router,
+      app.get(CaseTransitionsService),
+    );
+
+  it('link rotation past the expiry is 409 and changes nothing', async () => {
+    const { id, decisionId, oldHash } = await sentLink(
+      new Date(Date.now() - 1_000),
+    );
+
+    await post(id, 'link').expect(409);
+
+    const d = await prisma.decision.findUniqueOrThrow({
+      where: { id: decisionId },
+    });
+    expect(d.status).toBe(DecisionStatus.SENT);
+    expect(d.tokenHash).toBe(oldHash);
+  });
+
+  it('link rotation waits for an expiry that holds the case lock', async () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const { id, decisionId, oldHash } = await sentLink(expiresAt);
+    const transitions = app.get(CaseTransitionsService);
+    const transitionWith = transitions.transitionWith.bind(transitions);
+    let rotation: Promise<request.Response> | undefined;
+    // The sweep has read the decision under the lock and is about to expire
+    // it when the technician asks for a new link.
+    vi.spyOn(transitions, 'transitionWith').mockImplementationOnce(
+      (caseId, actor, plan, options) =>
+        transitionWith(
+          caseId,
+          actor,
+          async (tx, c) => {
+            const planned = await plan(tx, c);
+            rotation = post(id, 'link').then((r) => r);
+            await new Promise((r) => setTimeout(r, 300));
+            return planned;
+          },
+          options,
+        ),
+    );
+
+    await expect(
+      expirySweeper().expireDecisions(new Date(expiresAt.getTime() + 1_000)),
+    ).resolves.toBe(1);
+
+    expect((await rotation!).status).toBe(409);
+    const d = await prisma.decision.findUniqueOrThrow({
+      where: { id: decisionId },
+    });
+    expect(d.status).toBe(DecisionStatus.EXPIRED);
+    expect(d.tokenHash).toBe(oldHash);
+    expect((await load(id)).status).toBe(CaseStatus.FOLLOW_UP);
+  });
+
+  it('link rotation and expiry at once: one of them wins cleanly', async () => {
+    for (let i = 0; i < 5; i++) {
+      const expiresAt = new Date(Date.now() + 60_000);
+      const { id, decisionId, oldHash } = await sentLink(expiresAt);
+
+      const [res, expired] = await Promise.all([
+        post(id, 'link'),
+        expirySweeper().expireDecisions(new Date(expiresAt.getTime() + 1_000)),
+      ]);
+
+      const d = await prisma.decision.findUniqueOrThrow({
+        where: { id: decisionId },
+      });
+      const c = await load(id);
+      if (res.status === 200) {
+        expect(expired).toBe(0);
+        const token = (res.body.dentistUrl as string).split('/d/')[1];
+        expect(d.status).toBe(DecisionStatus.SENT);
+        expect(d.tokenHash).toBe(hashToken(token));
+        expect(c.status).toBe(CaseStatus.AWAITING_DECISION);
+      } else {
+        expect(res.status).toBe(409);
+        expect(expired).toBe(1);
+        expect(d.status).toBe(DecisionStatus.EXPIRED);
+        expect(d.tokenHash).toBe(oldHash);
+        expect(c.status).toBe(CaseStatus.FOLLOW_UP);
+      }
+      expect(verifyChain(c.events).valid).toBe(true);
+    }
   });
 
   it('auto-sent list shows policy number newest first', async () => {

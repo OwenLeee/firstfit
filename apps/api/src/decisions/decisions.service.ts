@@ -268,21 +268,30 @@ export class DecisionsService {
     await this.router.sendDraftJob(d.id);
   }
 
-  /** A fresh link for the decision that is out with the dentist; the old one stops working. */
+  /**
+   * A fresh link for the decision that is out with the dentist; the old one
+   * stops working. Done under the case lock, as the sweep's expiry is, so a
+   * link is never issued for a request the sweep is expiring. A link already
+   * past its expiry is not renewed: the sweep moves that case to follow-up.
+   */
   async rotateLink(caseId: string): Promise<DentistLinkDto> {
     await this.requireCase(caseId);
-    const d = await this.latestDecision(this.prisma, caseId);
-    if (!d || d.status !== DecisionStatus.SENT) {
-      throw new ConflictException('The case has no sent request to relink');
-    }
-    const { token, tokenHash, expiresAt } = issueToken(new Date());
-    const { count } = await this.prisma.decision.updateMany({
-      where: { id: d.id, status: DecisionStatus.SENT },
-      data: { tokenHash, tokenExpiresAt: expiresAt },
+    const now = new Date();
+    const { token, tokenHash, expiresAt } = issueToken(now);
+    await this.prisma.$transaction(async (tx) => {
+      await this.transitions.lockCase(tx, caseId);
+      const d = await this.latestDecision(tx, caseId);
+      if (!d || d.status !== DecisionStatus.SENT) {
+        throw new ConflictException('The case has no sent request to relink');
+      }
+      if (d.tokenExpiresAt === null || d.tokenExpiresAt < now) {
+        throw new ConflictException('The dentist link has already expired');
+      }
+      await tx.decision.update({
+        where: { id: d.id },
+        data: { tokenHash, tokenExpiresAt: expiresAt },
+      });
     });
-    if (count === 0) {
-      throw new ConflictException('The case has no sent request to relink');
-    }
     await this.transitions.publishCurrentStatus(caseId);
     return {
       dentistUrl: dentistUrl(token),

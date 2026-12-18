@@ -204,7 +204,9 @@ export class CaseTransitionsService {
 
   /**
    * Row-locks the case until the surrounding transaction ends, serialising all
-   * appends to its event log. Public for the concurrency test.
+   * appends to its event log. Public for the concurrency test and for writes
+   * that change no status but must not interleave with a transition (a new
+   * dentist link against the sweep's expiry).
    */
   async lockCase(tx: TxClient, caseId: string): Promise<void> {
     const rows = await tx.$queryRaw<
