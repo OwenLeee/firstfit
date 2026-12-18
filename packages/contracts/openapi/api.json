@@ -285,6 +285,144 @@
           "FAILED"
         ]
       },
+      "RxFieldSource": {
+        "type": "string",
+        "enum": [
+          "structured",
+          "llm",
+          "none"
+        ],
+        "description": "Where the value came from; none when it is unresolved"
+      },
+      "RxMergedFieldDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "description": "Where the value came from; none when it is unresolved",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxFieldSource"
+              }
+            ]
+          },
+          "evidence_span": {
+            "type": "string",
+            "nullable": true,
+            "description": "Exact substring of the notes the value was read from"
+          },
+          "confidence": {
+            "type": "number",
+            "nullable": true,
+            "description": "0 to 1"
+          }
+        },
+        "required": [
+          "value",
+          "source",
+          "evidence_span",
+          "confidence"
+        ]
+      },
+      "RxMaterialName": {
+        "type": "string",
+        "enum": [
+          "zirconia",
+          "lithium_disilicate",
+          "pfm",
+          "full_metal",
+          "other"
+        ]
+      },
+      "RxIssueType": {
+        "type": "string",
+        "enum": [
+          "rx_missing",
+          "rx_conflict",
+          "rx_low_confidence"
+        ]
+      },
+      "RxField": {
+        "type": "string",
+        "enum": [
+          "material",
+          "shade",
+          "fdi"
+        ]
+      },
+      "RxIssueDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxIssueType"
+              }
+            ]
+          },
+          "field": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxField"
+              }
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "field",
+          "detail"
+        ]
+      },
+      "RxMergeDto": {
+        "type": "object",
+        "properties": {
+          "material": {
+            "$ref": "#/components/schemas/RxMergedFieldDto"
+          },
+          "shade": {
+            "$ref": "#/components/schemas/RxMergedFieldDto"
+          },
+          "fdi": {
+            "$ref": "#/components/schemas/RxMergedFieldDto"
+          },
+          "resolved_material": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxMaterialName"
+              }
+            ]
+          },
+          "candidate_materials": {
+            "type": "array",
+            "description": "Materials still possible; empty means any",
+            "items": {
+              "$ref": "#/components/schemas/RxMaterialName"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RxIssueDto"
+            }
+          }
+        },
+        "required": [
+          "material",
+          "shade",
+          "fdi",
+          "resolved_material",
+          "candidate_materials",
+          "issues"
+        ]
+      },
       "CaseRxDto": {
         "type": "object",
         "properties": {
@@ -316,9 +454,12 @@
             "type": "integer"
           },
           "merge": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "The engine's merge of structured and extracted fields (RxExtractResponse.merge): per-field value, source and evidence span, resolved and candidate materials, issues"
+            "description": "The engine's merge of structured and extracted fields: per-field value, source and evidence span, resolved and candidate materials, issues",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RxMergeDto"
+              }
+            ]
           },
           "confirmedBy": {
             "type": "string",

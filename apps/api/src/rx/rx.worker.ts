@@ -6,6 +6,7 @@ import {
 import type { JobWithMetadata } from 'pg-boss';
 import { Prisma } from '../generated/prisma/client.js';
 import { CaseStatus, RxExtractionStatus } from '../generated/prisma/enums.js';
+import { config } from '../config.js';
 import { BossService } from '../jobs/boss.service.js';
 import { QUEUES, type RxJobData } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -40,7 +41,7 @@ function unavailableResponse(): RxExtractResponse {
   } as const;
   return {
     status: 'failed',
-    mode: process.env.AI_MODE === 'live' ? 'live' : 'mock',
+    mode: config.aiMode,
     model: null,
     llm_output: null,
     dropped_fields: [],

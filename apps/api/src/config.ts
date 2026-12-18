@@ -17,6 +17,10 @@ function required(name: string): string {
  */
 export const config = {
   DEFAULT_THRESHOLD_MM,
+  /** `mock` (default) or `live`, as the engine reads it. */
+  get aiMode(): 'mock' | 'live' {
+    return process.env.AI_MODE === 'live' ? 'live' : 'mock';
+  },
   get databaseUrl(): string {
     return required('DATABASE_URL');
   },

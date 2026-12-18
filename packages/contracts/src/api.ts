@@ -111,6 +111,40 @@ export interface components {
         };
         /** @enum {string} */
         RxExtractionStatus: "DONE" | "FAILED";
+        /**
+         * @description Where the value came from; none when it is unresolved
+         * @enum {string}
+         */
+        RxFieldSource: "structured" | "llm" | "none";
+        RxMergedFieldDto: {
+            value: string | null;
+            /** @description Where the value came from; none when it is unresolved */
+            source: components["schemas"]["RxFieldSource"];
+            /** @description Exact substring of the notes the value was read from */
+            evidence_span: string | null;
+            /** @description 0 to 1 */
+            confidence: number | null;
+        };
+        /** @enum {string} */
+        RxMaterialName: "zirconia" | "lithium_disilicate" | "pfm" | "full_metal" | "other";
+        /** @enum {string} */
+        RxIssueType: "rx_missing" | "rx_conflict" | "rx_low_confidence";
+        /** @enum {string} */
+        RxField: "material" | "shade" | "fdi";
+        RxIssueDto: {
+            type: components["schemas"]["RxIssueType"];
+            field: components["schemas"]["RxField"];
+            detail: string;
+        };
+        RxMergeDto: {
+            material: components["schemas"]["RxMergedFieldDto"];
+            shade: components["schemas"]["RxMergedFieldDto"];
+            fdi: components["schemas"]["RxMergedFieldDto"];
+            resolved_material: components["schemas"]["RxMaterialName"] | null;
+            /** @description Materials still possible; empty means any */
+            candidate_materials: components["schemas"]["RxMaterialName"][];
+            issues: components["schemas"]["RxIssueDto"][];
+        };
         CaseRxDto: {
             /** @description Free-text Rx notes as submitted */
             notes: string;
@@ -123,10 +157,8 @@ export interface components {
             mode: string;
             model: string | null;
             latencyMs: number;
-            /** @description The engine's merge of structured and extracted fields (RxExtractResponse.merge): per-field value, source and evidence span, resolved and candidate materials, issues */
-            merge: {
-                [key: string]: unknown;
-            };
+            /** @description The engine's merge of structured and extracted fields: per-field value, source and evidence span, resolved and candidate materials, issues */
+            merge: components["schemas"]["RxMergeDto"];
             /** @description Technician who confirmed the material, if one did */
             confirmedBy: string | null;
         };

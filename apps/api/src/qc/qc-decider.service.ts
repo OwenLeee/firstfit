@@ -168,12 +168,13 @@ export class QcDecider {
       }
       const merge = rx ? (rx.response as RxExtractResponse).merge : null;
       const resolved = resolveMaterial(c, merge);
+      const candidates = (merge?.candidate_materials ?? []).map(
+        toPrismaMaterial,
+      );
       const outcome = decideOutcome({
         minClearanceMm: run.minClearanceMm,
         resolvedMaterial: resolved.material,
-        candidateMaterials: (merge?.candidate_materials ?? []).map(
-          toPrismaMaterial,
-        ),
+        candidateMaterials: candidates,
         thresholds: await labThresholds(tx, c.labId),
         fallbackThresholdMm: DEFAULT_THRESHOLD_MM,
       });
@@ -198,7 +199,7 @@ export class QcDecider {
           threshold_mm: outcome.thresholdMm,
           material: resolved.material,
           material_source: resolved.source,
-          candidate_materials: merge?.candidate_materials ?? [],
+          candidate_materials: candidates,
           rx_issues: issues.map((i) => `${i.type}:${i.field}`),
           engine_elapsed_ms: run.engineElapsedMs,
           warnings: run.warnings,
@@ -207,7 +208,8 @@ export class QcDecider {
           if (outcome.kind === 'rx_review') {
             await t.case.update({
               where: { id: c.id },
-              data: { qcDoneAt: new Date(), qcError: null },
+              // A rescan's earlier run may have set one; none applies yet.
+              data: { qcDoneAt: new Date(), qcError: null, thresholdMm: null },
             });
           } else {
             await applyQcOutcome(t, c, run, outcome);

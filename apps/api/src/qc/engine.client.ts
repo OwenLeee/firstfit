@@ -2,6 +2,7 @@ import type { components, paths } from '@firstfit/contracts/engine';
 import { Injectable } from '@nestjs/common';
 import createClient, { type Client } from 'openapi-fetch';
 import { config } from '../config.js';
+import { engineError } from './engine-error.js';
 
 export type ClearanceRequest = components['schemas']['ClearanceRequest'];
 export type ClearanceResponse = components['schemas']['ClearanceResponse'];
@@ -29,9 +30,7 @@ export class EngineClient {
       signal: AbortSignal.timeout(ENGINE_TIMEOUT_MS),
     });
     if (!data) {
-      throw new Error(
-        `engine /v1/clearance failed: HTTP ${response.status} ${JSON.stringify(error)}`,
-      );
+      throw engineError('/v1/clearance', response.status, error);
     }
     // openapi-fetch's response typing widens tuples to arrays; restore the [x, y, z] shape.
     const [x, y, z] = data.min_point;
@@ -44,9 +43,7 @@ export class EngineClient {
       signal: AbortSignal.timeout(RX_TIMEOUT_MS),
     });
     if (!data) {
-      throw new Error(
-        `engine /v1/rx/extract failed: HTTP ${response.status} ${JSON.stringify(error)}`,
-      );
+      throw engineError('/v1/rx/extract', response.status, error);
     }
     return data;
   }

@@ -183,6 +183,82 @@ export class CaseTimelineDto {
   decidedAt: string | null;
 }
 
+const ENGINE_MATERIAL_NAMES = [
+  'zirconia',
+  'lithium_disilicate',
+  'pfm',
+  'full_metal',
+  'other',
+] as const;
+type EngineMaterialName = (typeof ENGINE_MATERIAL_NAMES)[number];
+
+/** One Rx field after merging the structured form with the notes. */
+export class RxMergedFieldDto {
+  @ApiProperty({ type: String, nullable: true })
+  value: string | null;
+
+  @ApiProperty({
+    enum: ['structured', 'llm', 'none'],
+    enumName: 'RxFieldSource',
+    description: 'Where the value came from; none when it is unresolved',
+  })
+  source: 'structured' | 'llm' | 'none';
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Exact substring of the notes the value was read from',
+  })
+  evidence_span: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, description: '0 to 1' })
+  confidence: number | null;
+}
+
+export class RxIssueDto {
+  @ApiProperty({
+    enum: ['rx_missing', 'rx_conflict', 'rx_low_confidence'],
+    enumName: 'RxIssueType',
+  })
+  type: 'rx_missing' | 'rx_conflict' | 'rx_low_confidence';
+
+  @ApiProperty({ enum: ['material', 'shade', 'fdi'], enumName: 'RxField' })
+  field: 'material' | 'shade' | 'fdi';
+
+  @ApiProperty({ type: String })
+  detail: string;
+}
+
+/** The engine's merge result, verbatim (engine material names, lowercase). */
+export class RxMergeDto {
+  @ApiProperty({ type: RxMergedFieldDto })
+  material: RxMergedFieldDto;
+
+  @ApiProperty({ type: RxMergedFieldDto })
+  shade: RxMergedFieldDto;
+
+  @ApiProperty({ type: RxMergedFieldDto })
+  fdi: RxMergedFieldDto;
+
+  @ApiProperty({
+    enum: ENGINE_MATERIAL_NAMES,
+    enumName: 'RxMaterialName',
+    nullable: true,
+  })
+  resolved_material: EngineMaterialName | null;
+
+  @ApiProperty({
+    enum: ENGINE_MATERIAL_NAMES,
+    enumName: 'RxMaterialName',
+    isArray: true,
+    description: 'Materials still possible; empty means any',
+  })
+  candidate_materials: EngineMaterialName[];
+
+  @ApiProperty({ type: [RxIssueDto] })
+  issues: RxIssueDto[];
+}
+
 export class CaseRxDto {
   @ApiProperty({ type: String, description: 'Free-text Rx notes as submitted' })
   notes: string;
@@ -207,12 +283,11 @@ export class CaseRxDto {
   latencyMs: number;
 
   @ApiProperty({
-    type: 'object',
-    additionalProperties: true,
+    type: RxMergeDto,
     description:
-      "The engine's merge of structured and extracted fields (RxExtractResponse.merge): per-field value, source and evidence span, resolved and candidate materials, issues",
+      "The engine's merge of structured and extracted fields: per-field value, source and evidence span, resolved and candidate materials, issues",
   })
-  merge: Record<string, unknown>;
+  merge: RxMergeDto;
 
   @ApiProperty({
     type: String,

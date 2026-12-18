@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { verifyChain } from '../src/cases/case-hash.js';
 import {
   CaseStatus,
@@ -42,10 +43,20 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     await prisma.$disconnect();
   });
 
+  let logError: ReturnType<typeof vi.spyOn>;
+
   beforeEach(async () => {
     await resetCaseData(prisma);
     await seedReferenceData(prisma);
     h = harness(prisma);
+    // Expected errors and warnings (router down, engine unreachable) are
+    // asserted where they matter, not printed.
+    logError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   const load = (id: string) =>
@@ -212,6 +223,9 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     ).resolves.toBe('recorded');
 
     expect(h.route).toHaveBeenCalledWith(id);
+    expect(logError).toHaveBeenCalledWith(
+      expect.stringContaining(`routing flagged case ${id} failed`),
+    );
     const c = await load(id);
     expect(c.status).toBe(CaseStatus.QC_FLAGGED);
     expect(c.qcError).toBeNull();
@@ -324,6 +338,13 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     expect(
       findings.filter((f) => f.type === QcFindingType.CLEARANCE),
     ).toHaveLength(1);
+    const [result] = await resultEvents(prisma, id);
+    expect(result.payload).toMatchObject({
+      material: null,
+      material_source: null,
+      candidate_materials: [Material.ZIRCONIA, Material.LITHIUM_DISILICATE],
+      rx_issues: ['rx_conflict:material'],
+    });
   });
 
   it('conflict between thresholds goes to RX_REVIEW', async () => {
@@ -343,6 +364,24 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     expect(findings.map((f) => f.type)).toEqual([QcFindingType.RX_CONFLICT]);
     expect(await resultEvents(prisma, id)).toHaveLength(1);
     expect(h.route).not.toHaveBeenCalled();
+  });
+
+  it('a rescan that goes to RX_REVIEW clears the earlier threshold', async () => {
+    const first = await conflictCase();
+    h.rxExtract.mockResolvedValue(conflictRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    await h.rxWorker.handle(first.id);
+    await h.qcWorker.handle(first.id, first.qcRunId);
+    expect((await load(first.id)).thresholdMm).toBe(1.0);
+    await putOnHold(h, first.id);
+
+    const second = await h.queue.start(first.id);
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+    await h.qcWorker.handle(first.id, second.qcRunId);
+
+    const c = await load(first.id);
+    expect(c.status).toBe(CaseStatus.RX_REVIEW);
+    expect(c.thresholdMm).toBeNull();
   });
 
   it('rescan reuses the extraction', async () => {
