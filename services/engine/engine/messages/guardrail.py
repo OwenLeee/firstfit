@@ -13,6 +13,7 @@ FORBIDDEN_PHRASES = [
     "inadequate",
     "should have",
     "careless",
+    "fit guarantee",
 ]
 
 _FORBIDDEN = [(p, re.compile(rf"\b{re.escape(p)}\b", re.IGNORECASE)) for p in FORBIDDEN_PHRASES]

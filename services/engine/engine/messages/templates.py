@@ -1,5 +1,7 @@
 """Approved message templates and the deterministic fallback draft."""
 
+from collections.abc import Iterable
+
 from engine.messages.guardrail import cite
 from engine.rx.vocab import display_material
 from engine.messages.schema import (
@@ -18,15 +20,22 @@ _BODY = (
     "You can also proceed as is."
 )
 
+def proceed_consequence(tooth_fdis: Iterable[int]) -> str:
+    """What proceeding means: the occlusal clearance guarantee, nothing wider."""
+    teeth = sorted(set(tooth_fdis))
+    if not teeth:
+        where = "this tooth"
+    elif len(teeth) == 1:
+        where = f"tooth {teeth[0]}"
+    else:
+        where = "teeth " + ", ".join(str(t) for t in teeth)
+    return f"We start the design now. The occlusal clearance guarantee won't apply to {where}."
+
+
 _RESCAN = DecisionOption(
     key="rescan",
     label=OPTION_LABELS["rescan"],
     consequence="Delivery date unchanged if the rescan arrives within 24 hours.",
-)
-_PROCEED = DecisionOption(
-    key="proceed",
-    label=OPTION_LABELS["proceed"],
-    consequence="We start the design now. This area is not covered by the fit guarantee.",
 )
 _CALL_ME = DecisionOption(
     key="call_me", label=OPTION_LABELS["call_me"], consequence="A technician calls you to discuss."
@@ -46,6 +55,14 @@ def material_name(material: str | None) -> str:
     return display_material(material)
 
 
+def _proceed(tooth_fdis: Iterable[int]) -> DecisionOption:
+    return DecisionOption(
+        key="proceed",
+        label=OPTION_LABELS["proceed"],
+        consequence=proceed_consequence(tooth_fdis),
+    )
+
+
 def render_template(
     template_id: str, version: int, language: str, values: TemplateValues, finding_id: str
 ) -> DecisionDraft:
@@ -60,7 +77,7 @@ def render_template(
     return DecisionDraft(
         subject=_SUBJECT.format(**fields),
         body=_BODY.format(**fields),
-        options=[_RESCAN, _PROCEED, _CALL_ME],
+        options=[_RESCAN, _proceed([values.tooth_fdi]), _CALL_ME],
         cited_findings=[finding_id],
     )
 
@@ -86,6 +103,6 @@ def fallback_draft(findings: list[FindingContext]) -> DecisionDraft:
     return DecisionDraft(
         subject=f"Tooth {tooth_list}: your choice on how to continue",
         body=" ".join(sentences),
-        options=[_RESCAN, _PROCEED, _CALL_ME],
+        options=[_RESCAN, _proceed(teeth), _CALL_ME],
         cited_findings=[f.id for f in findings],
     )

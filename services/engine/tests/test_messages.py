@@ -30,7 +30,7 @@ def _finding(measured=0.6004, fid="f1"):
     )
 
 
-def _draft(body="The scan shows 0.60 mm of clearance.", proceed="Not covered by the fit guarantee.",
+def _draft(body="The scan shows 0.60 mm of clearance.", proceed="The clearance guarantee won't apply to tooth 36.",
            keys=("rescan", "proceed", "call_me"), subject="Tooth 36"):
     cons = {"rescan": "Same date.", "proceed": proceed, "call_me": "We call."}
     return DecisionDraft(
@@ -335,3 +335,51 @@ def test_guardrail_sees_the_pinned_labels():
     resp = draft_message(DraftRequest(findings=[_finding()], language="en"), d)
     assert resp.source == "llm" and resp.attempts == 1 and resp.guardrail.passed
     assert _labels(resp.draft) == PINNED
+
+
+def test_template_proceed_consequence_limits_the_guarantee_to_clearance():
+    values = TemplateValues(tooth_fdi=36, measured_mm=0.6004, threshold_mm=1.0, material="zirconia")
+    msg = render_template("clearance-below-threshold", 1, "en", values, "f1")
+    proceed = next(o for o in msg.options if o.key == "proceed")
+    assert proceed.consequence == (
+        "We start the design now. The occlusal clearance guarantee won't apply to tooth 36."
+    )
+
+
+def test_fallback_and_mock_drafter_share_the_proceed_wording():
+    f = _finding()
+    fb = next(o for o in fallback_draft([f]).options if o.key == "proceed")
+    mock = MockDrafter().draft([f], "en", None).draft
+    mp = next(o for o in mock.options if o.key == "proceed")
+    assert mp.consequence == fb.consequence
+    assert "tooth 36" in mp.consequence and "guarantee" in mp.consequence
+
+
+def test_mock_proceed_names_every_tooth():
+    g = FindingContext(
+        id="f2", type="clearance", tooth_fdi=46, measured_mm=0.5, threshold_mm=1.0,
+        material="zirconia",
+    )
+    mock = MockDrafter().draft([_finding(), g], "en", None).draft
+    mp = next(o for o in mock.options if o.key == "proceed")
+    assert "36" in mp.consequence and "46" in mp.consequence
+
+
+def test_draft_prompt_limits_the_guarantee_to_occlusal_clearance():
+    from engine.messages.drafter import DRAFT_SYSTEM_PROMPT
+
+    low = DRAFT_SYSTEM_PROMPT.lower()
+    assert "occlusal clearance guarantee won't apply to that tooth" in low
+    assert "never describe the guarantee as covering the whole fit" in low
+    assert "fit guarantee" not in low
+
+
+def test_guardrail_rejects_fit_guarantee_wording():
+    r = check_message(_draft(proceed="Not covered by the fit guarantee."), [_finding()])
+    assert not r.passed and r.violations == ["forbidden_phrase:fit guarantee"]
+    r = check_message(_draft(body="Our Fit Guarantee ends. 0.60 mm"), [_finding()])
+    assert "forbidden_phrase:fit guarantee" in r.violations
+
+
+def test_guardrail_still_needs_guarantee_on_proceed_with_new_wording():
+    assert check_message(_draft(), [_finding()]).passed

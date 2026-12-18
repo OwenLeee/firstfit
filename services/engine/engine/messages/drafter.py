@@ -21,7 +21,7 @@ from engine.messages.schema import (
     FindingContext,
     pin_option_labels,
 )
-from engine.messages.templates import fallback_draft
+from engine.messages.templates import fallback_draft, proceed_consequence
 from engine.rx.vocab import MATERIAL_DISPLAY_NAMES, display_material, find_material_mentions
 
 DRAFT_SYSTEM_PROMPT = (
@@ -29,7 +29,8 @@ DRAFT_SYSTEM_PROMPT = (
     "has checked before starting work.\n"
     "- Offer two clear options, rescan and proceed, plus a \"call me\" option.\n"
     "- Quote every measured value exactly as 0.00 mm (two decimals), for example 0.60 mm.\n"
-    "- Say plainly what proceeding means for the fit guarantee.\n"
+    "- Say plainly that proceeding means the lab's occlusal clearance guarantee won't apply to "
+    "that tooth. Never describe the guarantee as covering the whole fit.\n"
     "- Stay neutral. Never assign blame and never criticise the dentist's work.\n"
     "- Write in English, in a few short sentences.\n"
     "- cited_findings lists the ids of the findings the message covers."
@@ -187,8 +188,7 @@ class MockDrafter:
                 DecisionOption(
                     key="proceed",
                     label=OPTION_LABELS["proceed"],
-                    consequence="We start the design now. This area is not covered by the fit "
-                    "guarantee.",
+                    consequence=proceed_consequence(f.tooth_fdi for f in findings),
                 ),
                 DecisionOption(
                     key="call_me",
