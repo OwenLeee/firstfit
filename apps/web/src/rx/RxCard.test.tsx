@@ -49,6 +49,7 @@ function caseWith(
       // As the API asks: in Rx review the material too.
       confirmFields: status === 'RX_REVIEW' ? ['material', 'shade'] : ['shade'],
       teeth: [36, 46],
+      shadeMaxLength: 16,
       materialNames: MATERIAL_NAMES,
       materialMentions: [
         {

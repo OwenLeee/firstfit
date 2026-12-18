@@ -63,6 +63,8 @@ function conflictCase(
       confirmedFields: null,
       confirmFields: ['material'],
       teeth: TEETH,
+      // Served by the API; deliberately not the API's own cap.
+      shadeMaxLength: 12,
       materialNames: MATERIAL_NAMES,
       materialMentions: [
         {
@@ -585,7 +587,7 @@ describe('RxCard confirm of every open field', () => {
 
   it('caps the shade at the length the API takes', () => {
     renderCard(pendingCase(['shade']))
-    expect(shadeInput()).toHaveProperty('maxLength', 16)
+    expect(shadeInput()).toHaveProperty('maxLength', 12)
   })
 
   it('needs every open field before it confirms, then sends them together', async () => {

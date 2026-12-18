@@ -40,9 +40,6 @@ const MATERIALS: { value: Material; mergeName: RxMaterialName }[] = [
 /** Who set a field when a technician confirmed it. */
 const TECHNICIAN = 'Technician'
 
-/** The API's cap on a confirmed shade (ConfirmRxDto.shade maxLength). */
-const SHADE_MAX_LENGTH = 16
-
 function chipFor(
   field: MergedField,
   technicianChosen: boolean,
@@ -327,7 +324,7 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
             id={ids.shade}
             type="text"
             value={shade}
-            maxLength={SHADE_MAX_LENGTH}
+            maxLength={rx.shadeMaxLength}
             onChange={(e) => setShade(e.target.value)}
           />
         </span>
