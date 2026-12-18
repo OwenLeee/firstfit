@@ -96,5 +96,27 @@ describe('GuaranteeBadge', () => {
       fireEvent.focus(badge)
       expect(screen.getByRole('tooltip').textContent).toContain('clearance guarantee')
     })
+
+    it('renders its tooltip outside any scrolling container, fixed to the viewport', () => {
+      const { container } = render(
+        <div className="table-scroll" style={{ overflowX: 'auto' }}>
+          <GuaranteeBadge status="ELIGIBLE" toothFdi={36} />
+        </div>,
+      )
+      const badge = screen.getByText('FirstFit Guaranteed')
+      fireEvent.focus(badge)
+      const tip = screen.getByRole('tooltip')
+      expect(container.contains(tip)).toBe(false)
+      expect(tip.parentElement).toBe(document.body)
+      expect(tip.style.position).toBe('fixed')
+      expect(badge.getAttribute('aria-describedby')).toBe(tip.id)
+    })
+    it('closes a floating tooltip when the page scrolls', () => {
+      const badge = open('ELIGIBLE', 'FirstFit Guaranteed')
+      fireEvent.focus(badge)
+      expect(screen.getByRole('tooltip')).toBeTruthy()
+      fireEvent.scroll(window)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    })
   })
 })

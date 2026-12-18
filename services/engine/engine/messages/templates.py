@@ -20,6 +20,7 @@ _BODY = (
     "You can also proceed as is."
 )
 
+
 def proceed_consequence(tooth_fdis: Iterable[int]) -> str:
     """What proceeding means: the occlusal clearance guarantee, nothing wider."""
     teeth = sorted(set(tooth_fdis))

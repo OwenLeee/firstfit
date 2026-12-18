@@ -20,6 +20,7 @@ export function GuaranteeBadge({
       <Tooltip
         className="badge ok"
         wrap
+        floating
         tooltip={`The lab covers a remake caused by insufficient occlusal clearance on tooth ${toothFdi}.`}
       >
         FirstFit Guaranteed
@@ -30,6 +31,7 @@ export function GuaranteeBadge({
       <Tooltip
         className="badge pending"
         wrap
+        floating
         tooltip="The occlusal clearance guarantee starts once a technician confirms the Rx."
       >
         {compact
@@ -42,6 +44,7 @@ export function GuaranteeBadge({
       <Tooltip
         className="badge bad"
         wrap
+        floating
         tooltip={`The occlusal clearance guarantee doesn't apply to tooth ${toothFdi}.`}
       >
         Not covered: clearance at tooth {toothFdi}

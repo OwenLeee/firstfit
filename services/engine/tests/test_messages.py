@@ -383,3 +383,11 @@ def test_guardrail_rejects_fit_guarantee_wording():
 
 def test_guardrail_still_needs_guarantee_on_proceed_with_new_wording():
     assert check_message(_draft(), [_finding()]).passed
+
+
+def test_guardrail_rejects_fit_guarantee_variants():
+    for word in ("fit guarantees", "fit guaranteed", "Fit Guarantee"):
+        r = check_message(_draft(proceed=f"Not covered by the {word}."), [_finding()])
+        assert r.violations == ["forbidden_phrase:fit guarantee"], word
+    ok = check_message(_draft(proceed="The FirstFit guarantee won't apply."), [_finding()])
+    assert ok.passed
