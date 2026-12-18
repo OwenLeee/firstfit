@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useCases, useScenarios, useSimulateIntake, useSimulateRescan } from '../api'
-import { formatStatus } from '../format'
+import { formatDateTime, formatStatus, shortId } from '../format'
 
 /** Stands in for the dentist's scanner portal. */
 export function PortalPage() {
@@ -51,7 +51,8 @@ export function PortalPage() {
       <ul className="hold-list">
         {onHold.map((c) => (
           <li key={c.id}>
-            Tooth {c.toothFdi} · {c.doctorName} ·{' '}
+            {shortId(c.id)} · Tooth {c.toothFdi} · {c.doctorName} · created{' '}
+            {formatDateTime(c.createdAt)} ·{' '}
             <span className={`status status-${c.status}`}>
               {formatStatus(c.status)}
             </span>{' '}

@@ -8,7 +8,7 @@ import {
   useTogglePolicy,
 } from '../api'
 import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
-import { formatMm, formatStatus } from '../format'
+import { formatDateTime, formatMm, formatStatus, shortId } from '../format'
 
 type Tab = 'all' | 'review' | 'auto'
 
@@ -89,7 +89,7 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
             <td>
               {/* Stretched over the whole row by CSS, so the row is one link. */}
               <Link to={`/lab/cases/${c.id}`} className="row-link">
-                {c.id.slice(0, 8)}
+                {shortId(c.id)}
               </Link>
             </td>
             <td>
@@ -117,8 +117,8 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
               {formatMm(c.minClearanceMm)}
             </td>
             <td>{formatMm(c.thresholdMm)}</td>
-            <td className="muted">{new Date(c.createdAt).toLocaleString()}</td>
-            <td className="muted">{new Date(c.updatedAt).toLocaleString()}</td>
+            <td className="muted">{formatDateTime(c.createdAt)}</td>
+            <td className="muted">{formatDateTime(c.updatedAt)}</td>
           </tr>
         ))}
       </tbody>
@@ -151,12 +151,12 @@ function AutoSentTab() {
             {autoSent.data.map((a) => (
               <tr key={a.caseId}>
                 <td>
-                  <Link to={`/lab/cases/${a.caseId}`}>{a.caseId.slice(0, 8)}</Link>
+                  <Link to={`/lab/cases/${a.caseId}`}>{shortId(a.caseId)}</Link>
                 </td>
                 <td>{a.doctorName}</td>
                 <td>{a.toothFdi}</td>
                 <td>{a.policyNumber === null ? '—' : `#${a.policyNumber}`}</td>
-                <td className="muted">{new Date(a.sentAt).toLocaleString()}</td>
+                <td className="muted">{formatDateTime(a.sentAt)}</td>
                 <td>
                   {a.choice ? formatStatus(a.choice) : formatStatus(a.status)}
                 </td>

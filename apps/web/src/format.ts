@@ -53,3 +53,13 @@ export function formatElapsed(ms: number): string {
   if (minutes > 0) return `${minutes} min ${seconds} s`
   return `${seconds} s`
 }
+
+/** The first eight characters of a case id, enough to tell cases apart. */
+export function shortId(id: string): string {
+  return id.slice(0, 8)
+}
+
+/** A timestamp in the viewer's locale, as the case list shows it. */
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString()
+}
