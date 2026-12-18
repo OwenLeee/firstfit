@@ -1958,6 +1958,10 @@
           "doctorName": {
             "type": "string"
           },
+          "labName": {
+            "type": "string",
+            "description": "Name of the lab asking"
+          },
           "message": {
             "description": "The message as sent",
             "allOf": [
@@ -2022,6 +2026,7 @@
           "caseRef",
           "toothFdi",
           "doctorName",
+          "labName",
           "message",
           "heatmapUrl",
           "opposingUrl",

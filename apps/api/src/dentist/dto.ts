@@ -28,6 +28,9 @@ export class DentistViewDto {
   @ApiProperty({ type: String })
   doctorName: string;
 
+  @ApiProperty({ type: String, description: 'Name of the lab asking' })
+  labName: string;
+
   @ApiProperty({ type: DecisionDraftDto, description: 'The message as sent' })
   message: DecisionDraftDto;
 

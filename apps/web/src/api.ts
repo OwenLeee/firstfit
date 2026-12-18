@@ -229,3 +229,69 @@ export function useTogglePolicy() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['policies'] }),
   })
 }
+
+export type DentistView = components['schemas']['DentistViewDto']
+export type DentistChoice = components['schemas']['DecisionChoice']
+export type DentistDecidedBy = components['schemas']['DecidedBy']
+
+/** What the dentist page shows: the request, or a plain message for a dead link. */
+export type DentistLoad =
+  | { kind: 'view'; view: DentistView }
+  | { kind: 'message'; message: string }
+
+const LINK_NOT_VALID = 'This link is not valid.'
+
+function linkMessage(error: unknown, fallback: string): string {
+  const m = (error as { message?: unknown } | undefined)?.message
+  return typeof m === 'string' && m ? m : fallback
+}
+
+export function useDentistView(token: string) {
+  return useQuery({
+    queryKey: ['dentist', token],
+    queryFn: async (): Promise<DentistLoad> => {
+      const { data, error, response } = await api.GET('/d/{token}', {
+        params: { path: { token } },
+      })
+      if (data) return { kind: 'view', view: data }
+      if (response.status === 404) {
+        return { kind: 'message', message: linkMessage(error, LINK_NOT_VALID) }
+      }
+      if (response.status === 410) {
+        return {
+          kind: 'message',
+          message: linkMessage(error, 'This link has expired.'),
+        }
+      }
+      throw failed('Loading the request', response)
+    },
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+}
+
+export function useDentistDecision(token: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: {
+      choice: DentistChoice
+      decidedBy: DentistDecidedBy
+    }): Promise<DentistLoad> => {
+      const { data, error, response } = await api.POST('/d/{token}/decision', {
+        params: { path: { token } },
+        body,
+      })
+      if (data) return { kind: 'view', view: data }
+      // Already decided: the body is the page with the recorded choice.
+      if (response.status === 409) {
+        return { kind: 'view', view: error as DentistView }
+      }
+      if (response.status === 404 || response.status === 410) {
+        return { kind: 'message', message: linkMessage(error, LINK_NOT_VALID) }
+      }
+      throw failed('Sending your choice', response)
+    },
+    onSuccess: (load) => queryClient.setQueryData(['dentist', token], load),
+  })
+}

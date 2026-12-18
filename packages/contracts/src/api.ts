@@ -598,6 +598,8 @@ export interface components {
             /** @description FDI tooth number */
             toothFdi: number;
             doctorName: string;
+            /** @description Name of the lab asking */
+            labName: string;
             /** @description The message as sent */
             message: components["schemas"]["DecisionDraftDto"];
             /** @description Presigned GET URL of the heatmap the request is about */

@@ -6,6 +6,14 @@ import { PortalPage } from './pages/PortalPage'
 export const router = createBrowserRouter([
   { path: '/', element: <Navigate to="/lab/cases" replace /> },
   {
+    // Outside LabLayout: the dentist's page must not open the live stream.
+    path: '/d/:token',
+    lazy: async () => ({
+      Component: (await import('./pages/DentistPage')).DentistPage,
+    }),
+    hydrateFallbackElement: <p className="page muted">Loading…</p>,
+  },
+  {
     // Only these routes open the live event stream; /d/:token must not.
     element: <LabLayout />,
     children: [

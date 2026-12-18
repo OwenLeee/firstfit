@@ -339,3 +339,90 @@ code {
 .policies li {
   margin: 8px 0;
 }
+
+/* Dentist decision page: phone first. */
+.dentist {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.dentist h1 {
+  font-size: 20px;
+  margin: 4px 0 12px;
+}
+
+.dentist-lab {
+  margin: 0;
+  font-size: 14px;
+}
+
+.dentist-body {
+  white-space: pre-line;
+}
+
+.dentist-viewer {
+  aspect-ratio: 4 / 3;
+  border: 1px solid #e3e5ea;
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 16px 0;
+}
+
+.dentist-viewer .viewer {
+  height: 100%;
+}
+
+.dentist-who {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.dentist-who legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.dentist-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dentist-option {
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: inherit;
+  border: 1px solid #c9ccd4;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.dentist-option span {
+  color: #6b7180;
+  font-size: 14px;
+}
+
+.dentist-option:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.dentist-card,
+.dentist-message {
+  border: 1px solid #e3e5ea;
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: #f4f5f7;
+}

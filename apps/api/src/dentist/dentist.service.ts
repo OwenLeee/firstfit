@@ -200,6 +200,7 @@ export class DentistService {
         roi: true,
         thresholdMm: true,
         doctor: { select: { displayName: true } },
+        lab: { select: { name: true } },
       },
     });
     const run = await db.qcRun.findUniqueOrThrow({
@@ -222,6 +223,7 @@ export class DentistService {
       caseRef: d.caseId.slice(0, 8),
       toothFdi: c.toothFdi,
       doctorName: c.doctor.displayName,
+      labName: c.lab.name,
       message: d.finalMessage as unknown as DecisionDraftDto,
       heatmapUrl: meshes.heatmapUrl,
       opposingUrl: meshes.opposingUrl,
