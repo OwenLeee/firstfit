@@ -18,7 +18,7 @@ import {
 } from '../qc/engine.client.js';
 import { isPermanentEngineError } from '../qc/engine-error.js';
 import { QcDecider } from '../qc/qc-decider.service.js';
-import { unavailableResponse } from './stand-in.js';
+import { standInResponse } from './stand-in.js';
 
 /** `failed`: the engine refused the request, so the job ends without a retry. */
 export type RxHandleResult = 'skipped' | 'recorded' | 'failed';
@@ -115,7 +115,7 @@ export class RxWorker implements OnApplicationBootstrap {
     // A case that already has a result (or is gone) needs no stand-in. A
     // rescan or resend asks the engine again in place of one (QcQueue).
     if (c?.status !== CaseStatus.QC_RUNNING) return;
-    await this.store(caseId, unavailableResponse());
+    await this.store(caseId, standInResponse(err));
     await this.decider.decide(caseId);
   }
 

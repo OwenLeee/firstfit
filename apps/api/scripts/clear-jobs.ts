@@ -5,15 +5,23 @@
  * exist would otherwise run once the API starts.
  *
  * Environment: DATABASE_URL (read from the root .env unless already set).
+ * Like the seed, it refuses a database that is not on localhost or 127.0.0.1
+ * unless FORCE_SEED=1 is set.
  */
 import { existsSync } from 'node:fs';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { clearQueuedJobs } from '../src/reference/reference-data.js';
+import { requireLocalDatabase } from './local-database.js';
 
 const rootEnv = new URL('../../../.env', import.meta.url);
 // loadEnvFile keeps variables that are already set, so exported overrides win.
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
+requireLocalDatabase({
+  action: 'clear jobs',
+  target: 'clear the jobs on this database',
+  why: 'This deletes every job still waiting to run.',
+});
 const prisma = new PrismaService();
 try {
   await clearQueuedJobs(prisma);

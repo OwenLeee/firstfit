@@ -527,6 +527,12 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
       const c = await load(id);
       expect(c.status).toBe(CaseStatus.RX_REVIEW);
       expect(c.rxExtraction?.status).toBe(RxExtractionStatus.FAILED);
+      expect(c.rxExtraction?.response).toMatchObject({
+        error: 'prescription notes could not be read automatically',
+      });
+      expect((await findingsOf(qcRunId))[0].detail).toMatchObject({
+        message: 'prescription notes could not be read automatically',
+      });
       expect(await resultEvents(prisma, id)).toHaveLength(1);
     });
 

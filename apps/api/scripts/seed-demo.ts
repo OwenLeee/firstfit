@@ -22,6 +22,7 @@ import {
   seedReferenceData,
 } from '../src/reference/reference-data.js';
 import { StorageService } from '../src/storage/storage.service.js';
+import { requireLocalDatabase } from './local-database.js';
 
 const repoRoot = new URL('../../../', import.meta.url);
 const rootEnv = new URL('.env', repoRoot);
@@ -75,26 +76,6 @@ async function startScenario(apiUrl: string, scenario: string): Promise<void> {
   console.log(`started scenario ${scenario}`);
 }
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
-
-/** Stops unless DATABASE_URL points at this machine or FORCE_SEED=1 is set. */
-function requireLocalDatabase(): void {
-  if (process.env.FORCE_SEED === '1') return;
-  const raw = process.env.DATABASE_URL;
-  let host: string | null = null;
-  try {
-    host = raw ? new URL(raw).hostname : null;
-  } catch {
-    host = null;
-  }
-  if (host === null || !LOCAL_HOSTS.has(host)) {
-    throw new Error(
-      `Refusing to seed: DATABASE_URL host is ${host ?? 'missing or unreadable'}, not localhost or 127.0.0.1. ` +
-        'Seeding deletes all case data. Set FORCE_SEED=1 to seed this database anyway.',
-    );
-  }
-}
-
 /** Stops before any data is touched when the API does not answer. */
 async function requireApi(apiUrl: string): Promise<void> {
   let res: Response;
@@ -117,7 +98,11 @@ async function main(): Promise<void> {
     /\/+$/,
     '',
   );
-  requireLocalDatabase();
+  requireLocalDatabase({
+    action: 'seed',
+    target: 'seed this database',
+    why: 'Seeding deletes all case data.',
+  });
   await requireApi(apiUrl);
   const prisma = new PrismaService();
   try {

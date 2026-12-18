@@ -21,6 +21,7 @@ import {
   DECISION_ROUTER,
   type DecisionRouter,
 } from '../src/qc/decision-router.js';
+import { engineError } from '../src/qc/engine-error.js';
 import { EngineClient } from '../src/qc/engine.client.js';
 import {
   REFERENCE_IDS,
@@ -414,6 +415,43 @@ describe('Decision routing (integration)', () => {
     expect(d.status).toBe(DecisionStatus.DRAFT_READY);
     expect(d.aiDraft).toBeNull();
     expect(d.draftError).toBe('draft service unavailable');
+  });
+
+  it('a draft engine 4xx leaves an editable empty draft without a retry', async () => {
+    const id = await flaggedConflict();
+    const decisionId = await routedToReview(id, 'rx_issue');
+    engine.draftMessage.mockRejectedValue(
+      engineError('/v1/messages/draft', 422, undefined),
+    );
+
+    await expect(
+      drafts.processJob({ data: { decisionId }, retryCount: 0, retryLimit: 2 }),
+    ).resolves.toBe('failed');
+
+    expect(engine.draftMessage).toHaveBeenCalledTimes(1);
+    const d = await prisma.decision.findUniqueOrThrow({
+      where: { id: decisionId },
+    });
+    expect(d.status).toBe(DecisionStatus.DRAFT_READY);
+    expect(d.aiDraft).toBeNull();
+    expect(d.draftError).toBe('draft service unavailable');
+  });
+
+  it('a draft engine 503 is retried and leaves the decision drafting', async () => {
+    const id = await flaggedConflict();
+    const decisionId = await routedToReview(id, 'rx_issue');
+    engine.draftMessage.mockRejectedValue(
+      engineError('/v1/messages/draft', 503, undefined),
+    );
+
+    await expect(
+      drafts.processJob({ data: { decisionId }, retryCount: 0, retryLimit: 2 }),
+    ).rejects.toThrow('HTTP 503');
+
+    expect(
+      (await prisma.decision.findUniqueOrThrow({ where: { id: decisionId } }))
+        .status,
+    ).toBe(DecisionStatus.DRAFTING);
   });
 
   it('lists policies and validates the kill switch', async () => {

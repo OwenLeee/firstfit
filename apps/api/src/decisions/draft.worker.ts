@@ -11,6 +11,7 @@ import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import { BossService } from '../jobs/boss.service.js';
 import { type DraftJobData, QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isPermanentEngineError } from '../qc/engine-error.js';
 import { EngineClient } from '../qc/engine.client.js';
 import {
   FINDING_CASE_SELECT,
@@ -18,7 +19,8 @@ import {
   openFindings,
 } from './decision-router.service.js';
 
-export type DraftHandleResult = 'skipped' | 'drafted';
+/** `failed`: the engine refused the request, so the job ends without a retry. */
+export type DraftHandleResult = 'skipped' | 'drafted' | 'failed';
 
 /** The parts of a pg-boss job (fetched with includeMetadata) the worker reads. */
 export type DraftJob = Pick<
@@ -58,15 +60,19 @@ export class DraftWorker implements OnApplicationBootstrap {
    * pg-boss handler body. A thrown attempt is retried up to retryLimit times.
    * On the last one the decision is left DRAFT_READY without a draft, so the
    * technician writes the message instead of waiting on one that never comes;
-   * the error is then rethrown so the job itself still ends `failed`.
+   * the error is then rethrown so the job itself still ends `failed`. An
+   * engine 4xx would fail the same way again, so it takes that path on the
+   * first attempt and the job ends `completed` with `failed`, not retried.
    */
   async processJob(job: DraftJob): Promise<DraftHandleResult> {
     try {
       return await this.handle(job.data.decisionId);
     } catch (err) {
-      if (job.retryCount >= job.retryLimit) {
+      const permanent = isPermanentEngineError(err);
+      if (permanent || job.retryCount >= job.retryLimit) {
         await this.onFinalFailure(job.data.decisionId, err);
       }
+      if (permanent) return 'failed';
       throw err;
     }
   }

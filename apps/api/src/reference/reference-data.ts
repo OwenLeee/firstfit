@@ -88,6 +88,7 @@ export async function clearQueuedJobs(prisma: PrismaService): Promise<void> {
   );
   if (table === null) return;
   const names = [...Object.values(QUEUES), ...LEGACY_QUEUES];
+  // pg-boss's cached queue counts catch up on its next monitor pass.
   await prisma.$executeRawUnsafe(
     `DELETE FROM ${BOSS_SCHEMA}.job WHERE name = ANY($1::text[]) AND state IN ('created', 'retry', 'active')`,
     names,
