@@ -1,14 +1,36 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
-import { CaseStatus } from '../generated/prisma/enums.js';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
+import { CaseStatus, DecisionStatus } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { DECISION_ROUTER, type DecisionRouter } from './decision-router.js';
 
 /** A QC run still unfinished this long after it started is treated as stuck. */
 export const QC_STUCK_AFTER_MS = 5 * 60_000;
 export const QC_STUCK_ERROR = 'QC did not finish; retry';
 
-export type SweepResult = { stuckQc: number };
+/**
+ * A case still QC_FLAGGED this long after its last change was never routed
+ * (the process died between the flag and the router).
+ */
+export const ROUTE_STALE_AFTER_MS = 30_000;
+/**
+ * A decision still DRAFTING this long after it was created lost its draft job
+ * (the process died before sending it). The job's own retries finish well
+ * within this.
+ */
+export const DRAFT_STALE_AFTER_MS = 5 * 60_000;
+
+export type SweepResult = {
+  stuckQc: number;
+  rerouted: number;
+  redrafted: number;
+};
 
 /**
  * Periodic safety net (the `ops.sweep` job, every minute) for work a crashed
@@ -16,9 +38,14 @@ export type SweepResult = { stuckQc: number };
  */
 @Injectable()
 export class Sweeper implements OnApplicationBootstrap {
+  private readonly logger = new Logger(Sweeper.name);
+
+  // Injected explicitly: with a token on one parameter, a build without
+  // decorator metadata (tsx) would leave the others undefined.
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly boss: BossService,
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(BossService) private readonly boss: BossService,
+    @Inject(DECISION_ROUTER) private readonly router: DecisionRouter,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -28,14 +55,59 @@ export class Sweeper implements OnApplicationBootstrap {
   }
 
   async sweep(now = new Date()): Promise<SweepResult> {
-    return { stuckQc: await this.markStuckQc(now) };
+    const stuckQc = await this.markStuckQc(now);
+    // Before re-routing, so a decision the re-route creates is not re-sent.
+    const redrafted = await this.resendStaleDrafts(now);
+    const rerouted = await this.rerouteFlagged(now);
+    return { stuckQc, rerouted, redrafted };
+  }
+
+  /**
+   * Routes QC_FLAGGED cases left unrouted. The router re-checks the status
+   * under the case lock, so a case routed meanwhile is skipped, not doubled.
+   */
+  private async rerouteFlagged(now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - ROUTE_STALE_AFTER_MS);
+    const flagged = await this.prisma.case.findMany({
+      where: { status: CaseStatus.QC_FLAGGED, updatedAt: { lt: cutoff } },
+      select: { id: true },
+    });
+    let rerouted = 0;
+    for (const { id } of flagged) {
+      try {
+        if ((await this.router.route(id)) !== 'skipped') rerouted++;
+      } catch (err) {
+        this.logger.error(`re-routing case ${id} failed: ${String(err)}`);
+      }
+    }
+    return rerouted;
+  }
+
+  /**
+   * Re-sends the draft job of decisions still DRAFTING. The draft worker skips
+   * a decision that is no longer DRAFTING, so a duplicate job is harmless.
+   */
+  private async resendStaleDrafts(now: Date): Promise<number> {
+    const cutoff = new Date(now.getTime() - DRAFT_STALE_AFTER_MS);
+    const drafting = await this.prisma.decision.findMany({
+      where: { status: DecisionStatus.DRAFTING, createdAt: { lt: cutoff } },
+      select: { id: true },
+    });
+    for (const { id } of drafting) {
+      await this.boss.send(
+        QUEUES.messageDraft,
+        { decisionId: id },
+        { singletonKey: id },
+      );
+    }
+    return drafting.length;
   }
 
   /**
    * Gives a QC_RUNNING case whose latest run started too long ago a qcError,
    * so it shows a retry (QcQueue.resend) instead of spinning forever.
    */
-  private async markStuckQc(now: Date): Promise<number> {
+  async markStuckQc(now: Date): Promise<number> {
     const cutoff = new Date(now.getTime() - QC_STUCK_AFTER_MS);
     const running = await this.prisma.case.findMany({
       where: { status: CaseStatus.QC_RUNNING, qcError: null },

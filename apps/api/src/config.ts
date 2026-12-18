@@ -21,6 +21,13 @@ export const config = {
   get aiMode(): 'mock' | 'live' {
     return process.env.AI_MODE === 'live' ? 'live' : 'mock';
   },
+  /** Where the web app is served; dentist links point here. */
+  get publicWebUrl(): string {
+    return (process.env.PUBLIC_WEB_URL || 'http://localhost:5173').replace(
+      /\/+$/,
+      '',
+    );
+  },
   get databaseUrl(): string {
     return required('DATABASE_URL');
   },

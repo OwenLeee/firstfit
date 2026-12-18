@@ -24,6 +24,11 @@ import { QcDecider } from '../src/qc/qc-decider.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
 import { Sweeper } from '../src/qc/sweeper.js';
+import {
+  DECISION_ROUTER,
+  NoopDecisionRouter,
+} from '../src/qc/decision-router.js';
+import { DraftWorker } from '../src/decisions/draft.worker.js';
 
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 
@@ -48,7 +53,8 @@ function engineResponse(minMm: number): ClearanceResponse {
 
 // The HTTP layer runs on the real CasesApiModule (Prisma, storage presigning,
 // pg-boss queue) against the test database. The QC worker and sweeper are
-// replaced, so no job is consumed and no engine is called while the app is up.
+// replaced and flagged cases are not routed, so no job is consumed and no
+// engine is called while the app is up.
 describe('CasesController (integration)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -64,6 +70,10 @@ describe('CasesController (integration)', () => {
       .overrideProvider(QcWorker)
       .useValue({})
       .overrideProvider(Sweeper)
+      .useValue({})
+      .overrideProvider(DECISION_ROUTER)
+      .useValue(new NoopDecisionRouter())
+      .overrideProvider(DraftWorker)
       .useValue({})
       .compile();
     app = moduleRef.createNestApplication({ logger: false });

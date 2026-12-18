@@ -4,7 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { PgBoss } from 'pg-boss';
+import { PgBoss, type SendOptions } from 'pg-boss';
 import { config } from '../config.js';
 import { QUEUES, type QueueName } from './queues.js';
 
@@ -39,7 +39,11 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
     await this.boss.stop();
   }
 
-  send(name: QueueName, data: object): Promise<string | null> {
-    return this.boss.send(name, data);
+  send(
+    name: QueueName,
+    data: object,
+    options?: SendOptions,
+  ): Promise<string | null> {
+    return this.boss.send(name, data, options);
   }
 }

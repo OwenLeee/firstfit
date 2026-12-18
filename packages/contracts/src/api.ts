@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PoliciesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PoliciesController_update"];
+        trace?: never;
+    };
     "/cases/{id}/rx/confirm": {
         parameters: {
             query?: never;
@@ -310,6 +342,25 @@ export interface components {
             events: components["schemas"]["CaseEventDto"][];
             chain: components["schemas"]["ChainStatusDto"];
         };
+        PolicyDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description Number shown to the lab */
+            number: number;
+            name: string;
+            findingType: components["schemas"]["QcFindingType"];
+            material: components["schemas"]["Material"];
+            /** @description Highest finding severity the policy sends on its own */
+            maxSeverity: components["schemas"]["Severity"];
+            /** @description Off: matching cases go to technician review */
+            enabled: boolean;
+            templateId: string;
+            templateVersion: number;
+            language: string;
+            approvedBy: string;
+            /** Format: date-time */
+            approvedAt: string;
+        };
         RxConfirmResultDto: {
             status: components["schemas"]["CaseStatus"];
             material: components["schemas"]["Material"];
@@ -409,6 +460,60 @@ export interface operations {
             };
             /** @description The case has no QC error to retry */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PoliciesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDto"][];
+                };
+            };
+        };
+    };
+    PoliciesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDto"];
+                };
+            };
+            /** @description enabled is not a boolean */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No policy with this id */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

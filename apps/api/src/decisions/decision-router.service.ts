@@ -1,0 +1,318 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  CaseTransitionsService,
+  type PlannedTransition,
+} from '../cases/case-transitions.service.js';
+import type { Prisma, QcFinding } from '../generated/prisma/client.js';
+import {
+  ApprovalMode,
+  CaseStatus,
+  DecisionStatus,
+  FieldSource,
+  type Material,
+  QcFindingType,
+} from '../generated/prisma/enums.js';
+import { BossService } from '../jobs/boss.service.js';
+import { QUEUES } from '../jobs/queues.js';
+import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
+import type { DecisionRouter, RouteResult } from '../qc/decision-router.js';
+import {
+  EngineClient,
+  type FindingContext,
+  type RenderResponse,
+} from '../qc/engine.client.js';
+import { fromPrismaMaterial } from '../rx/material.js';
+import {
+  type AutoPolicyInput,
+  matchAutoPolicy,
+  type PolicyLite,
+  type ReviewReason,
+  reviewReason,
+} from './auto-policy.js';
+import { computeDecisionHash } from './decision-hash.js';
+import { issueToken } from './magic-link.js';
+
+/** The fields of a QC finding that routing and drafting read. */
+type FindingRow = Pick<
+  QcFinding,
+  'id' | 'type' | 'severity' | 'measuredMm' | 'thresholdMm' | 'detail'
+>;
+
+/**
+ * The run's findings the dentist still has to hear about. A material Rx
+ * finding is settled once a technician confirmed the material.
+ */
+export function openFindings<T extends Pick<FindingRow, 'type' | 'detail'>>(
+  findings: T[],
+  materialSource: FieldSource | null,
+): T[] {
+  if (materialSource !== FieldSource.TECHNICIAN) return findings;
+  return findings.filter(
+    (f) =>
+      f.type === QcFindingType.CLEARANCE ||
+      (f.detail as { field?: string } | null)?.field !== 'material',
+  );
+}
+
+const CONTEXT_TYPE: Record<QcFindingType, FindingContext['type']> = {
+  CLEARANCE: 'clearance',
+  RX_MISSING: 'rx_missing',
+  RX_CONFLICT: 'rx_conflict',
+  RX_LOW_CONFIDENCE: 'rx_low_confidence',
+};
+
+/** A finding as the engine's message endpoints take it. */
+export function findingContext(
+  f: FindingRow,
+  c: { toothFdi: number; material: Material | null },
+): FindingContext {
+  const detail = f.detail as { message?: string } | null;
+  return {
+    id: f.id,
+    type: CONTEXT_TYPE[f.type],
+    tooth_fdi: c.toothFdi,
+    measured_mm: f.measuredMm,
+    threshold_mm: f.thresholdMm,
+    material: c.material === null ? null : fromPrismaMaterial(c.material),
+    detail: detail?.message ?? null,
+  };
+}
+
+const latestRunOf = (tx: TxClient, caseId: string) =>
+  tx.qcRun.findFirst({
+    where: { caseId },
+    orderBy: { attempt: 'desc' },
+    select: { id: true },
+  });
+
+/**
+ * Sends a flagged case on: straight to the dentist when a pre-approved policy
+ * covers it and its template passes the guardrail, otherwise to technician
+ * review with a draft written in the background.
+ */
+@Injectable()
+export class DecisionRouterService implements DecisionRouter {
+  private readonly logger = new Logger(DecisionRouterService.name);
+
+  // Injected explicitly: scripts run under tsx, without decorator metadata.
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(CaseTransitionsService)
+    private readonly transitions: CaseTransitionsService,
+    @Inject(EngineClient) private readonly engine: EngineClient,
+    @Inject(BossService) private readonly boss: BossService,
+  ) {}
+
+  /**
+   * Idempotent: `skipped` unless the case is QC_FLAGGED, checked again under
+   * the case lock, so concurrent calls record one decision and one transition.
+   * The template is rendered over HTTP before the transaction; the policy is
+   * read again under the lock, so one switched off meanwhile still routes to
+   * review.
+   */
+  async route(caseId: string): Promise<RouteResult> {
+    const c = await this.prisma.case.findUnique({
+      where: { id: caseId },
+      include: { doctor: true },
+    });
+    if (c?.status !== CaseStatus.QC_FLAGGED) return 'skipped';
+    const run = await latestRunOf(this.prisma, caseId);
+    if (!run) throw new Error(`flagged case ${caseId} has no QC run`);
+    const findings = openFindings(
+      await this.prisma.qcFinding.findMany({
+        where: { qcRunId: run.id },
+        orderBy: { createdAt: 'asc' },
+      }),
+      c.materialSource,
+    );
+    const policies: PolicyLite[] = await this.prisma.autoSendPolicy.findMany({
+      where: { labId: c.labId },
+      orderBy: { number: 'asc' },
+    });
+    const input: AutoPolicyInput = {
+      findings,
+      material: c.material,
+      materialSource: c.materialSource,
+      doctor: {
+        language: c.doctor.language,
+        prefersCall: c.doctor.prefersCall,
+      },
+      policies,
+    };
+    const findingIds = findings.map((f) => f.id);
+    const base = {
+      caseId,
+      qcRunId: run.id,
+      findingIds,
+      language: c.doctor.language,
+    };
+
+    const policy = matchAutoPolicy(input);
+    let reason: ReviewReason = reviewReason(input);
+    let rendered: RenderResponse | null = null;
+    if (policy) {
+      rendered = await this.render(caseId, policy, findings[0], c);
+      if (!rendered?.guardrail.passed) {
+        rendered = null;
+        reason = 'template_failed_guardrail';
+      }
+    }
+
+    const decisionId = randomUUID();
+    let routed = 'skipped' as RouteResult;
+    await this.transitions.transitionWith(caseId, 'system', async (tx, cur) => {
+      if (cur.status !== CaseStatus.QC_FLAGGED) return null;
+      // A later run (after a rescan) is routed by its own call.
+      if ((await latestRunOf(tx, caseId))?.id !== run.id) return null;
+      if (policy && rendered) {
+        const current = await tx.autoSendPolicy.findUnique({
+          where: { id: policy.id },
+          select: { enabled: true },
+        });
+        if (current?.enabled) {
+          routed = 'auto';
+          return autoSend(decisionId, base, policy, rendered);
+        }
+        reason = 'policy_disabled';
+      }
+      routed = 'review';
+      return toReview(decisionId, base, reason);
+    });
+
+    if (routed === 'review') {
+      await this.sendDraftJob(decisionId);
+    }
+    return routed;
+  }
+
+  /** The policy's template for the finding; null if it cannot be rendered. */
+  private async render(
+    caseId: string,
+    policy: PolicyLite,
+    finding: FindingRow,
+    c: { toothFdi: number; material: Material | null },
+  ): Promise<RenderResponse | null> {
+    if (
+      c.material === null ||
+      finding.measuredMm === null ||
+      finding.thresholdMm === null
+    ) {
+      return null;
+    }
+    try {
+      return await this.engine.renderMessage({
+        template_id: policy.templateId,
+        version: policy.templateVersion,
+        // The engine's templates are English only; the policy matched the
+        // doctor's language, so any other fails here and goes to review.
+        language: policy.language as 'en',
+        finding_id: finding.id,
+        values: {
+          tooth_fdi: c.toothFdi,
+          measured_mm: finding.measuredMm,
+          threshold_mm: finding.thresholdMm,
+          material: fromPrismaMaterial(c.material),
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `rendering policy #${policy.number} for case ${caseId} failed: ${String(err)}`,
+      );
+      return null;
+    }
+  }
+
+  /** Queues the draft for a review decision; one job per decision. */
+  sendDraftJob(decisionId: string): Promise<string | null> {
+    return this.boss.send(
+      QUEUES.messageDraft,
+      { decisionId },
+      { singletonKey: decisionId },
+    );
+  }
+}
+
+type DecisionBase = {
+  caseId: string;
+  qcRunId: string;
+  findingIds: string[];
+  language: string;
+};
+
+/** QC_FLAGGED -> AWAITING_DECISION with the rendered template, sent now. */
+function autoSend(
+  id: string,
+  base: DecisionBase,
+  policy: PolicyLite,
+  rendered: RenderResponse,
+): PlannedTransition {
+  const sentAt = new Date();
+  // The raw token is not kept: the lab reissues the link when it needs one.
+  const { tokenHash, expiresAt } = issueToken(sentAt);
+  const finalMessage = rendered.message;
+  const hash = computeDecisionHash({
+    ...base,
+    approvalMode: ApprovalMode.AUTO_POLICY,
+    policyId: policy.id,
+    templateId: policy.templateId,
+    templateVersion: policy.templateVersion,
+    finalMessage,
+    sentAt: sentAt.toISOString(),
+  });
+  return {
+    to: CaseStatus.AWAITING_DECISION,
+    payload: {
+      decision_id: id,
+      decision_hash: hash,
+      approval_mode: 'auto_policy',
+      policy_id: policy.id,
+      policy_number: policy.number,
+      template_id: policy.templateId,
+      template_version: policy.templateVersion,
+    },
+    apply: async (tx) => {
+      await tx.decision.create({
+        data: {
+          id,
+          ...base,
+          status: DecisionStatus.SENT,
+          approvalMode: ApprovalMode.AUTO_POLICY,
+          policyId: policy.id,
+          templateId: policy.templateId,
+          templateVersion: policy.templateVersion,
+          finalMessage: finalMessage as unknown as Prisma.InputJsonObject,
+          tokenHash,
+          tokenExpiresAt: expiresAt,
+          hash,
+        },
+      });
+      await tx.case.update({
+        where: { id: base.caseId },
+        data: { notifiedAt: sentAt },
+      });
+    },
+  };
+}
+
+/** QC_FLAGGED -> PENDING_REVIEW with an empty decision the draft job fills. */
+function toReview(
+  id: string,
+  base: DecisionBase,
+  reason: ReviewReason,
+): PlannedTransition {
+  return {
+    to: CaseStatus.PENDING_REVIEW,
+    payload: { decision_id: id, reason },
+    apply: async (tx) => {
+      await tx.decision.create({
+        data: {
+          id,
+          ...base,
+          status: DecisionStatus.DRAFTING,
+          approvalMode: ApprovalMode.TECHNICIAN,
+        },
+      });
+    },
+  };
+}

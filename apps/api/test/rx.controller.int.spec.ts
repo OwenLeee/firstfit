@@ -12,6 +12,7 @@ import {
 } from '../src/generated/prisma/enums.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { DECISION_ROUTER } from '../src/qc/decision-router.js';
+import { DraftWorker } from '../src/decisions/draft.worker.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
 import { Sweeper } from '../src/qc/sweeper.js';
 import {
@@ -47,6 +48,8 @@ describe('RxController (integration)', () => {
       .useValue({})
       .overrideProvider(DECISION_ROUTER)
       .useValue({ route })
+      .overrideProvider(DraftWorker)
+      .useValue({})
       .compile();
     app = moduleRef.createNestApplication({ logger: false });
     await app.init();

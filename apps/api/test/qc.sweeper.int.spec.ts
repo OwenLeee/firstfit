@@ -19,7 +19,15 @@ import { NoopDecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
 import { QcWorker } from '../src/qc/qc.worker.js';
-import { QC_STUCK_AFTER_MS, Sweeper } from '../src/qc/sweeper.js';
+import {
+  DRAFT_STALE_AFTER_MS,
+  QC_STUCK_AFTER_MS,
+  ROUTE_STALE_AFTER_MS,
+  Sweeper,
+} from '../src/qc/sweeper.js';
+import { DecisionRouterService } from '../src/decisions/decision-router.service.js';
+import { QUEUES } from '../src/jobs/queues.js';
+import { DecisionStatus } from '../src/generated/prisma/enums.js';
 
 describe('Sweeper (integration)', () => {
   let prisma: PrismaService;
@@ -27,13 +35,23 @@ describe('Sweeper (integration)', () => {
   let queue: QcQueue;
   let sweeper: Sweeper;
   let worker: QcWorker;
+  let router: DecisionRouterService;
+  const send = vi.fn();
 
   beforeAll(() => {
     prisma = new PrismaService();
     transitions = new CaseTransitionsService(prisma);
-    const boss = { send: vi.fn() } as unknown as BossService;
+    const boss = { send } as unknown as BossService;
     queue = new QcQueue(prisma, transitions, boss);
-    sweeper = new Sweeper(prisma, boss);
+    // The real router; its engine is never reached (the flagged cases here
+    // have no findings, so no policy matches and the case goes to review).
+    router = new DecisionRouterService(
+      prisma,
+      transitions,
+      {} as EngineClient,
+      boss,
+    );
+    sweeper = new Sweeper(prisma, boss, router);
     const response: components['schemas']['ClearanceResponse'] = {
       input_hash: 'a'.repeat(64),
       min_clearance_mm: 1.2,
@@ -62,6 +80,7 @@ describe('Sweeper (integration)', () => {
   beforeEach(async () => {
     await resetCaseData(prisma);
     await seedReferenceData(prisma);
+    send.mockReset().mockResolvedValue('job-id');
   });
 
   async function runningCase(): Promise<string> {
@@ -109,19 +128,19 @@ describe('Sweeper (integration)', () => {
     const id = await runningCase();
     const later = new Date(Date.now() + QC_STUCK_AFTER_MS + 1_000);
 
-    await expect(sweeper.sweep(later)).resolves.toEqual({ stuckQc: 1 });
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({ stuckQc: 1 });
 
     const c = await load(id);
     expect(c.status).toBe(CaseStatus.QC_RUNNING);
     expect(c.qcError).toBe('QC did not finish; retry');
     // Already marked: a second sweep leaves it alone.
-    await expect(sweeper.sweep(later)).resolves.toEqual({ stuckQc: 0 });
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({ stuckQc: 0 });
   });
 
   it('leaves a fresh run alone', async () => {
     const id = await runningCase();
 
-    await expect(sweeper.sweep()).resolves.toEqual({ stuckQc: 0 });
+    await expect(sweeper.sweep()).resolves.toMatchObject({ stuckQc: 0 });
 
     expect((await load(id)).qcError).toBeNull();
   });
@@ -163,8 +182,8 @@ describe('Sweeper (integration)', () => {
     });
 
     await expect(
-      new Sweeper(staleRead, {} as BossService).sweep(later),
-    ).resolves.toEqual({ stuckQc: 0 });
+      new Sweeper(staleRead, {} as BossService, router).markStuckQc(later),
+    ).resolves.toBe(0);
 
     expect((await load(id)).qcError).toBeNull();
   });
@@ -189,5 +208,103 @@ describe('Sweeper (integration)', () => {
     await expect(queue.resend(c.id)).rejects.toBeInstanceOf(ConflictException);
 
     expect((await load(c.id)).qcError).toBe('boom');
+  });
+  /** A case the QC result left in QC_FLAGGED, as if routing never ran. */
+  async function flaggedCase(): Promise<string> {
+    const c = await transitions.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
+      toothFdi: 36,
+      roi: { center: [0, 0, 0], radius_mm: 4 },
+      actor: 'tech',
+    });
+    await transitions.transition(c.id, CaseStatus.QC_RUNNING, 'system', {});
+    await prisma.qcRun.create({
+      data: {
+        caseId: c.id,
+        attempt: 1,
+        prepFileId: c.id,
+        opposingFileId: c.id,
+      },
+    });
+    await transitions.transition(c.id, CaseStatus.QC_FLAGGED, 'system', {});
+    return c.id;
+  }
+  const draftSends = () =>
+    send.mock.calls.filter(([queue]) => queue === QUEUES.messageDraft);
+
+  it('re-routes a QC_FLAGGED case left behind', async () => {
+    const id = await flaggedCase();
+    const later = new Date(Date.now() + ROUTE_STALE_AFTER_MS + 1_000);
+
+    await expect(sweeper.sweep(later)).resolves.toEqual({
+      stuckQc: 0,
+      rerouted: 1,
+      redrafted: 0,
+    });
+
+    const c = await prisma.case.findUniqueOrThrow({
+      where: { id },
+      include: { decisions: true },
+    });
+    expect(c.status).toBe(CaseStatus.PENDING_REVIEW);
+    expect(c.decisions).toHaveLength(1);
+    expect(draftSends()).toEqual([
+      [
+        QUEUES.messageDraft,
+        { decisionId: c.decisions[0].id },
+        { singletonKey: c.decisions[0].id },
+      ],
+    ]);
+    // Routed: the next sweep has nothing to do.
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({
+      rerouted: 0,
+    });
+  });
+
+  it('leaves a fresh QC_FLAGGED case alone', async () => {
+    const id = await flaggedCase();
+
+    await expect(sweeper.sweep()).resolves.toEqual({
+      stuckQc: 0,
+      rerouted: 0,
+      redrafted: 0,
+    });
+
+    expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
+  });
+
+  it('re-sends the draft job for a stale DRAFTING decision', async () => {
+    const id = await flaggedCase();
+    await router.route(id);
+    const d = await prisma.decision.findFirstOrThrow({ where: { caseId: id } });
+    expect(d.status).toBe(DecisionStatus.DRAFTING);
+    send.mockClear();
+
+    // Still drafting but recent: the job may be on its way.
+    await expect(sweeper.sweep()).resolves.toMatchObject({ redrafted: 0 });
+    expect(draftSends()).toHaveLength(0);
+
+    const later = new Date(Date.now() + DRAFT_STALE_AFTER_MS + 1_000);
+    await expect(sweeper.sweep(later)).resolves.toEqual({
+      stuckQc: 0,
+      rerouted: 0,
+      redrafted: 1,
+    });
+    expect(draftSends()).toEqual([
+      [QUEUES.messageDraft, { decisionId: d.id }, { singletonKey: d.id }],
+    ]);
+
+    // Drafted: nothing left to re-send.
+    await prisma.decision.update({
+      where: { id: d.id },
+      data: { status: DecisionStatus.DRAFT_READY },
+    });
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({
+      redrafted: 0,
+    });
   });
 });

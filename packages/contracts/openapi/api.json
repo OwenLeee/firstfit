@@ -89,6 +89,67 @@
         ]
       }
     },
+    "/policies": {
+      "get": {
+        "operationId": "PoliciesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolicyDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "policies"
+        ]
+      }
+    },
+    "/policies/{id}": {
+      "patch": {
+        "operationId": "PoliciesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "enabled is not a boolean"
+          },
+          "404": {
+            "description": "No policy with this id"
+          }
+        },
+        "tags": [
+          "policies"
+        ]
+      }
+    },
     "/cases/{id}/rx/confirm": {
       "post": {
         "operationId": "RxController_confirm",
@@ -932,6 +993,78 @@
           "minPoint",
           "events",
           "chain"
+        ]
+      },
+      "PolicyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "description": "Number shown to the lab"
+          },
+          "name": {
+            "type": "string"
+          },
+          "findingType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QcFindingType"
+              }
+            ]
+          },
+          "material": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Material"
+              }
+            ]
+          },
+          "maxSeverity": {
+            "description": "Highest finding severity the policy sends on its own",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Off: matching cases go to technician review"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "templateVersion": {
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "findingType",
+          "material",
+          "maxSeverity",
+          "enabled",
+          "templateId",
+          "templateVersion",
+          "language",
+          "approvedBy",
+          "approvedAt"
         ]
       },
       "RxConfirmResultDto": {
