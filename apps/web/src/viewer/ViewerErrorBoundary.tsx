@@ -44,7 +44,7 @@ export class ViewerErrorBoundary extends Component<Props, State> {
     return (
       <div className="viewer viewer-error" role="alert">
         <p>The 3D view could not load.</p>
-        <button type="button" onClick={this.reload}>
+        <button type="button" className="btn" onClick={this.reload}>
           Reload view
         </button>
       </div>

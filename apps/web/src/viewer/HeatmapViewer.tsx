@@ -8,7 +8,7 @@ import {
 } from 'three'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type Point3, type Roi, occlusalPose } from './camera'
-import { applyHeatmapColors } from './heatmap-colors'
+import { applyHeatmapColors, CLEARANCE_ATTRIBUTE, OUTSIDE_ROI_MM } from './heatmap-colors'
 import { OpposingBoundary } from './OpposingBoundary'
 
 export type { Point3 }
@@ -30,6 +30,53 @@ export interface HeatmapViewerProps {
 }
 
 const FOV_DEG = 35
+
+/**
+ * Adds two marks to the vertex colours that do not rely on colour: a hatch
+ * over every surface below the required minimum, and a dark contour where the
+ * clearance crosses it. The threshold is a uniform, so the slider moves both
+ * without rebuilding the material.
+ */
+/** Sets a shader uniform in place; the GPU reads it on the next frame. */
+function setUniform(uniform: { value: number }, value: number) {
+  uniform.value = value
+}
+
+function withBelowMarks(material: MeshStandardMaterial, threshold: { value: number }) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFfThreshold = threshold
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nattribute float ${CLEARANCE_ATTRIBUTE};\nvarying float vFfClearance;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\nvFfClearance = ${CLEARANCE_ATTRIBUTE};`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float uFfThreshold;\nvarying float vFfClearance;',
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        {
+          float w = fwidth(vFfClearance);
+          // Skip faces that straddle the ROI edge, where the value jumps to the sentinel.
+          if (vFfClearance < ${OUTSIDE_ROI_MM.toFixed(1)} - 1.0 && w < 0.5) {
+            float below = uFfThreshold - vFfClearance;
+            if (below > 0.0 && mod(gl_FragCoord.x + gl_FragCoord.y, 9.0) < 2.6) {
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.004, 0.001), 0.6);
+            }
+            if (abs(below) < w * 0.9) diffuseColor.rgb = vec3(0.003);
+          }
+        }`,
+      )
+  }
+  material.customProgramCacheKey = () => 'ff-below-marks'
+}
 
 /**
  * 3D clearance heatmap. The GLB and STL are rendered as-is in their shared
@@ -59,8 +106,8 @@ export function HeatmapViewer(props: HeatmapViewerProps) {
       <Canvas
         camera={{ fov: FOV_DEG, near: 0.5, far: 5000, up: [0, 1, 0] }}
         dpr={[1, 2]}
+        gl={{ alpha: true }}
       >
-        <color attach="background" args={['#f4f5f7']} />
         <hemisphereLight args={['#ffffff', '#8a8f99', 1.6]} />
         <directionalLight position={[20, -40, 60]} intensity={1.6} />
         {/* An <Html> fallback here would unmount its own React root mid-render. */}
@@ -103,6 +150,11 @@ function Scene({
   // those decoders (drei would otherwise fetch the Draco decoder from a CDN).
   const { scene } = useGLTF(heatmapUrl, false, false)
 
+
+  // One uniform shared by every material of the scan. Kept in state, not in
+  // the memo below, so the materials and the effect always share the same one.
+  const [threshold] = useState(() => ({ value: thresholdMm }))
+
   const { geometries, materials } = useMemo(() => {
     const geometries: BufferGeometry[] = []
     const materials: MeshStandardMaterial[] = []
@@ -116,11 +168,12 @@ function Scene({
         roughness: 0.65,
         metalness: 0,
       })
+      withBelowMarks(material, threshold)
       obj.material = material
       materials.push(material)
     })
     return { geometries, materials }
-  }, [scene])
+  }, [scene, threshold])
 
   useEffect(
     () => () => {
@@ -135,8 +188,9 @@ function Scene({
 
   // Recolour in place on every threshold change; the meshes are not refetched.
   useLayoutEffect(() => {
+    setUniform(threshold, thresholdMm)
     for (const g of geometries) applyHeatmapColors(g, thresholdMm)
-  }, [geometries, thresholdMm])
+  }, [geometries, threshold, thresholdMm])
 
   return (
     <>
@@ -179,15 +233,25 @@ function Opposing({ url }: { url: string }) {
   )
 }
 
+/** The minimum point: a dark pin and balloon 1, the same mark as the report. */
 function Pin({ point, label }: { point: Point3; label: string }) {
   return (
     <group position={point}>
       <mesh>
-        <sphereGeometry args={[0.25, 24, 16]} />
-        <meshStandardMaterial color="#1d4ed8" />
+        <sphereGeometry args={[0.22, 24, 16]} />
+        <meshStandardMaterial color="#0a0a0a" />
+      </mesh>
+      <mesh>
+        <torusGeometry args={[0.55, 0.07, 8, 40]} />
+        <meshBasicMaterial color="#0a0a0a" />
       </mesh>
       <Html position={[0, 0, 0.6]} center className="pin-label">
-        {label}
+        <span className="pin-tag">
+          <span className="balloon" aria-hidden="true">
+            1
+          </span>
+          {label && <span className="pin-value">{label}</span>}
+        </span>
       </Html>
     </group>
   )
