@@ -32,6 +32,8 @@ function qcDone(run: number): string {
 /**
  * The case's steps in time order, built from its event log: one QC result,
  * notification and decision per run, and each Rx confirm where it happened.
+ * "Dentist notified" appears only for a run whose decision was sent or is
+ * pending (QC_FLAGGED, PENDING_REVIEW), at most once per run.
  * Steps the current run has not reached yet follow with `at: null`.
  */
 export function buildTimeline(
@@ -89,6 +91,8 @@ export function buildTimeline(
         runNumber,
       });
     } else if (e.toStatus === CaseStatus.AWAITING_DECISION) {
+      // One notification per run's decision, however often it is logged.
+      if (notified) continue;
       notified = true;
       steps.push({
         key: `notified-${e.seq}`,
@@ -103,7 +107,9 @@ export function buildTimeline(
   }
 
   // The next step the case can reach; none once it is past notifying or
-  // deciding, or when it waits on something outside this list.
+  // deciding, or when it waits on something outside this list. RX_REVIEW
+  // waits on a technician's confirm, not on the dentist: whether a decision
+  // follows depends on that confirm.
   const runNumber = Math.max(run, 1);
   const waiting = (key: string, label: string) =>
     steps.push({ key: `${key}-${runNumber}`, label, at: null, runNumber });
@@ -114,7 +120,6 @@ export function buildTimeline(
       break;
     case CaseStatus.QC_FLAGGED:
     case CaseStatus.PENDING_REVIEW:
-    case CaseStatus.RX_REVIEW:
       if (!notified) waiting('notified', 'Dentist notified');
       break;
     case CaseStatus.AWAITING_DECISION:

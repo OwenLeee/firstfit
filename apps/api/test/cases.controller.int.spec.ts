@@ -327,6 +327,87 @@ describe('CasesController (integration)', () => {
     ]);
   });
 
+  /**
+   * Run 1 flagged at 0.62 mm, sent and put on hold; the rescan measures 1.2 mm
+   * and waits in RX_REVIEW on the material.
+   */
+  async function rescanInRxReview(): Promise<string> {
+    const id = await runningCase();
+    await runQc(id, 0.62);
+    await transitions.transition(
+      id,
+      CaseStatus.AWAITING_DECISION,
+      'system',
+      {},
+    );
+    await transitions.transition(id, CaseStatus.ON_HOLD, 'dentist', {
+      choice: 'RESCAN',
+    });
+    await queue.start(id);
+    await prisma.qcRun.updateMany({
+      where: { caseId: id, attempt: 2 },
+      data: { minClearanceMm: 1.2 },
+    });
+    await transitions.transition(id, CaseStatus.RX_REVIEW, 'system', {});
+    return id;
+  }
+
+  const timelineOf = async (id: string) =>
+    ((await http().get(`/cases/${id}`).expect(200)).body as CaseDetail)
+      .timeline;
+  const labelled = (steps: CaseDetail['timeline']) =>
+    steps.map((s) => `${s.label}${s.at ? '' : ' (waiting)'}`);
+  const RUN_1 = ['Scan submitted', 'Ingested', 'QC done', 'Dentist notified'];
+
+  it('timeline of a rescan in RX_REVIEW waits on nothing from the dentist', async () => {
+    const id = await rescanInRxReview();
+
+    expect(labelled(await timelineOf(id))).toEqual([
+      ...RUN_1,
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+    ]);
+  });
+
+  it('timeline of a rescan confirmed to QC_PASSED notifies the dentist once', async () => {
+    const id = await rescanInRxReview();
+    await decider.confirmMaterial(id, Material.ZIRCONIA, 'Lab technician');
+
+    expect(labelled(await timelineOf(id))).toEqual([
+      ...RUN_1,
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+      'Rx confirmed by Lab technician',
+    ]);
+  });
+
+  it('timeline of a rescan confirmed to a new draft has one dentist step per decision', async () => {
+    const id = await rescanInRxReview();
+    await decider.confirmMaterial(
+      id,
+      Material.LITHIUM_DISILICATE,
+      'Lab technician',
+    );
+    await transitions.transition(id, CaseStatus.PENDING_REVIEW, 'system', {});
+
+    const steps = await timelineOf(id);
+    expect(labelled(steps)).toEqual([
+      ...RUN_1,
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+      'Rx confirmed by Lab technician',
+      'Dentist notified (waiting)',
+    ]);
+    expect(
+      steps
+        .filter((s) => s.label === 'Dentist notified')
+        .map((s) => s.runNumber),
+    ).toEqual([1, 2]);
+  });
+
   /** Stores an Rx extraction for the case with the engine response given. */
   async function storeRx(
     id: string,

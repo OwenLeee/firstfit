@@ -45,4 +45,99 @@ describe('buildTimeline', () => {
     const shipped = buildTimeline({ ...base, status: S.SHIPPED }, []);
     expect(shipped.every((s) => s.at !== null)).toBe(true);
   });
+
+  /** Run 1 flagged, sent and put on hold; the rescan goes to RX_REVIEW. */
+  const rescanToRxReview = () => [
+    event(1, null, S.RECEIVED, 'portal'),
+    event(2, S.RECEIVED, S.QC_RUNNING),
+    event(3, S.QC_RUNNING, S.QC_FLAGGED),
+    event(4, S.QC_FLAGGED, S.PENDING_REVIEW),
+    event(5, S.PENDING_REVIEW, S.AWAITING_DECISION, 'Lab technician'),
+    event(6, S.AWAITING_DECISION, S.ON_HOLD, 'Dr. M. Novak'),
+    event(7, S.ON_HOLD, S.QC_RUNNING, 'portal'),
+    event(8, S.QC_RUNNING, S.RX_REVIEW),
+  ];
+  const confirmTo = (seq: number, to: CaseStatus) =>
+    event(seq, S.RX_REVIEW, to, 'Lab technician', {
+      material: 'ZIRCONIA',
+      confirmed_by: 'Lab technician',
+    });
+  const labelled = (steps: ReturnType<typeof buildTimeline>) =>
+    steps.map((s) => `${s.label}${s.at ? '' : ' (waiting)'}`);
+
+  it('waits on nothing from the dentist while a rescan is in RX_REVIEW', () => {
+    const steps = buildTimeline(
+      { ...base, status: S.RX_REVIEW },
+      rescanToRxReview(),
+    );
+    expect(labelled(steps)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Dentist notified',
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+    ]);
+  });
+
+  it('a rescan confirmed to QC_PASSED notifies the dentist once, for run 1', () => {
+    const steps = buildTimeline({ ...base, status: S.QC_PASSED }, [
+      ...rescanToRxReview(),
+      confirmTo(9, S.QC_PASSED),
+    ]);
+    expect(labelled(steps)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Dentist notified',
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+      'Rx confirmed by Lab technician',
+    ]);
+  });
+
+  it('a rescan confirmed to a new draft has one dentist step per decision', () => {
+    const steps = buildTimeline({ ...base, status: S.PENDING_REVIEW }, [
+      ...rescanToRxReview(),
+      confirmTo(9, S.QC_FLAGGED),
+      event(10, S.QC_FLAGGED, S.PENDING_REVIEW),
+    ]);
+    expect(labelled(steps)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Dentist notified',
+      'Decided',
+      'Rescan received',
+      'QC done (rescan)',
+      'Rx confirmed by Lab technician',
+      'Dentist notified (waiting)',
+    ]);
+    expect(
+      steps
+        .filter((s) => s.label === 'Dentist notified')
+        .map((s) => s.runNumber),
+    ).toEqual([1, 2]);
+  });
+
+  it('a repeated notification in one run is shown once', () => {
+    const steps = buildTimeline({ ...base, status: S.AWAITING_DECISION }, [
+      event(1, null, S.RECEIVED),
+      event(2, S.RECEIVED, S.QC_RUNNING),
+      event(3, S.QC_RUNNING, S.QC_FLAGGED),
+      event(4, S.QC_FLAGGED, S.AWAITING_DECISION),
+      event(5, S.AWAITING_DECISION, S.AWAITING_DECISION, 'system', {
+        resent: true,
+      }),
+    ]);
+    expect(labelled(steps)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Dentist notified',
+      'Decided (waiting)',
+    ]);
+  });
 });
