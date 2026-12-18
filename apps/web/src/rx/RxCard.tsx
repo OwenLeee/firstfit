@@ -8,6 +8,12 @@ import {
 import { formatStatus } from '../format'
 import { highlightSpans } from './highlight'
 
+/** The parts of a case the Rx card reads. */
+export type RxCase = Pick<
+  CaseDetail,
+  'id' | 'status' | 'guaranteeStatus' | 'material' | 'materialSource' | 'rx'
+>
+
 type Rx = NonNullable<CaseDetail['rx']>
 type MergedField = Rx['merge']['material']
 
@@ -31,7 +37,7 @@ function chipFor(
   return null
 }
 
-export function RxCard({ c }: { c: CaseDetail }) {
+export function RxCard({ c }: { c: RxCase }) {
   const rx = c.rx
   if (!rx) {
     return (
@@ -96,19 +102,25 @@ export function RxCard({ c }: { c: CaseDetail }) {
           ))}
         </ul>
       )}
-      {c.status === 'RX_REVIEW' && <ConfirmMaterial c={c} />}
+      {(c.status === 'RX_REVIEW' ||
+        (c.status === 'QC_PASSED' && c.guaranteeStatus === 'PENDING_RX')) && (
+        <ConfirmMaterial c={c} />
+      )}
     </section>
   )
 }
 
-function ConfirmMaterial({ c }: { c: CaseDetail }) {
+function ConfirmMaterial({ c }: { c: RxCase }) {
   const confirm = useConfirmMaterial(c.id)
   const candidates = c.rx?.merge.candidate_materials ?? []
   const options =
     candidates.length > 0
       ? MATERIALS.filter((m) => candidates.includes(m.mergeName))
       : MATERIALS
-  const [material, setMaterial] = useState<Material | ''>('')
+  // A passed case was measured against its material; start from that one.
+  const [material, setMaterial] = useState<Material | ''>(
+    c.status === 'QC_PASSED' && c.material ? c.material : '',
+  )
   return (
     <div className="confirm-material">
       <label>

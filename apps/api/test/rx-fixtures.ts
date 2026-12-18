@@ -102,6 +102,16 @@ export function storylineRx(): RxExtractResponse {
   };
 }
 
+/** The storyline Rx with the shade in neither the form nor the notes. */
+export function noShadeRx(): RxExtractResponse {
+  const rx = storylineRx();
+  rx.merge.shade = none;
+  rx.merge.issues = [
+    { type: 'rx_missing', field: 'shade', detail: 'shade not found' },
+  ];
+  return rx;
+}
+
 export const CONFLICT_DETAIL =
   "structured material 'zirconia' differs from notes 'lithium_disilicate'";
 

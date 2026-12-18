@@ -50,11 +50,15 @@ export class RxController {
   @ApiBody({ type: ConfirmMaterialDto })
   @ApiOkResponse({
     type: RxConfirmResultDto,
-    description: 'Material confirmed and the QC result recorded',
+    description:
+      'Material confirmed and the QC result recorded; for a passed case whose guarantee was PENDING_RX, the guarantee is now ELIGIBLE',
   })
   @ApiBadRequestResponse({ description: 'Unknown material or no confirmedBy' })
   @ApiNotFoundResponse({ description: 'No case with this id' })
-  @ApiConflictResponse({ description: 'The case is not in RX_REVIEW' })
+  @ApiConflictResponse({
+    description:
+      'The case is neither in RX_REVIEW nor QC_PASSED with guarantee PENDING_RX, or its measured clearance would not pass with this material',
+  })
   confirm(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: ConfirmMaterialDto,

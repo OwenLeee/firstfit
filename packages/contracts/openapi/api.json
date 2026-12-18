@@ -340,7 +340,7 @@
         },
         "responses": {
           "200": {
-            "description": "Material confirmed and the QC result recorded",
+            "description": "Material confirmed and the QC result recorded; for a passed case whose guarantee was PENDING_RX, the guarantee is now ELIGIBLE",
             "content": {
               "application/json": {
                 "schema": {
@@ -356,7 +356,7 @@
             "description": "No case with this id"
           },
           "409": {
-            "description": "The case is not in RX_REVIEW"
+            "description": "The case is neither in RX_REVIEW nor QC_PASSED with guarantee PENDING_RX, or its measured clearance would not pass with this material"
           }
         },
         "tags": [
@@ -621,7 +621,8 @@
         "enum": [
           "NOT_APPLICABLE",
           "ELIGIBLE",
-          "EXCLUDED"
+          "EXCLUDED",
+          "PENDING_RX"
         ]
       },
       "ApprovalMode": {
@@ -1381,7 +1382,8 @@
           },
           "payload": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "description": "Event details. `kind: \"rx_confirmed\"` marks a technician confirming the Rx of a passed case (QC_PASSED -> QC_PASSED, no status change), with `material` and `guarantee`"
           },
           "prevHash": {
             "type": "string",

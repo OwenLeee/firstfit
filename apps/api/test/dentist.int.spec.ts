@@ -18,6 +18,7 @@ import {
   QcFindingType,
 } from '../src/generated/prisma/enums.js';
 import { IntakeWorker } from '../src/intake/intake.worker.js';
+import { SCENARIOS } from '../src/intake/scenarios.js';
 import { BossService } from '../src/jobs/boss.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
@@ -35,6 +36,7 @@ import {
   type Harness,
   ROI,
   startedCase,
+  STORYLINE_NOTES,
   storylineRx,
 } from './rx-fixtures.js';
 
@@ -439,12 +441,75 @@ describe('Dentist decision page (integration)', () => {
     });
   });
 
+  // The demo storyline end to end: the fcz-auto scenario is flagged and
+  // auto-sent, the dentist asks for a rescan, the rescan passes, and the case
+  // ends FirstFit Guaranteed (its Rx leaves nothing for a technician).
+  it('the fcz-auto scenario ends ELIGIBLE after a passing rescan', async () => {
+    // storylineRx is the engine's mock response for these notes.
+    expect(SCENARIOS['fcz-auto'].rxNotes).toBe(STORYLINE_NOTES);
+    const created = await http()
+      .post('/intake/simulate')
+      .send({ scenario: 'fcz-auto' })
+      .expect(202);
+    const first = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: created.body.submissionId },
+    });
+    await prisma.intakeSubmission.update({
+      where: { id: first.id },
+      data: {
+        rawPayload: {
+          ...(first.rawPayload as Record<string, unknown>),
+          meshPrefix: await uploadMeshes('first'),
+        },
+      },
+    });
+    await expect(app.get(IntakeWorker).handle(first.id)).resolves.toBe(
+      'processed',
+    );
+    const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: first.id },
+    });
+    const id = caseId!;
+    const run1 = await prisma.qcRun.findFirstOrThrow({
+      where: { caseId: id, attempt: 1 },
+    });
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    h.rxExtract.mockResolvedValue(storylineRx());
+    await h.qcWorker.handle(id, run1.id);
+    await h.rxWorker.handle(id);
+    expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
+    await expect(router.route(id)).resolves.toBe('auto');
+    await decide(await relink(id), 'RESCAN').expect(200);
+
+    const rescan = await http()
+      .post('/intake/simulate/rescan')
+      .send({ caseId: id })
+      .expect(202);
+    await prisma.intakeSubmission.update({
+      where: { id: rescan.body.submissionId },
+      data: { rawPayload: { meshPrefix: await uploadMeshes() } },
+    });
+    await expect(
+      app.get(IntakeWorker).handle(rescan.body.submissionId),
+    ).resolves.toBe('processed');
+    const run2 = await prisma.qcRun.findFirstOrThrow({
+      where: { caseId: id, attempt: 2 },
+    });
+    h.clearance.mockResolvedValue(clearanceResponse(1.202));
+    await expect(h.qcWorker.handle(id, run2.id)).resolves.toBe('recorded');
+
+    const c = await load(id);
+    expect(c.status).toBe(CaseStatus.QC_PASSED);
+    expect(c.guaranteeStatus).toBe(GuaranteeStatus.ELIGIBLE);
+    expect(verifyChain(c.events).valid).toBe(true);
+  });
+
   /** A small mesh set under a unique test prefix. */
-  async function uploadMeshes(): Promise<string> {
+  async function uploadMeshes(tag = 'rescan'): Promise<string> {
     const prefix = `test-dentist/${randomUUID()}/`;
     for (const [name, body] of [
-      ['prep.stl', 'prep rescan'],
-      ['opposing.stl', 'opposing rescan'],
+      ['prep.stl', `prep ${tag}`],
+      ['opposing.stl', `opposing ${tag}`],
       ['case.json', JSON.stringify({ roi: ROI, toothFdi: 36 })],
     ]) {
       keys.push(prefix + name);

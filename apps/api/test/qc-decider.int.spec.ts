@@ -20,6 +20,7 @@ import {
   CONFLICT_DETAIL,
   conflictRx,
   harness,
+  noShadeRx,
   type Harness,
   putOnHold,
   resultEvents,
@@ -307,6 +308,46 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
       status: CaseStatus.QC_PASSED,
       material: Material.ZIRCONIA,
       materialSource: FieldSource.STRUCTURED,
+      guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+    });
+  });
+
+  it('a pass with open Rx issues holds the guarantee as PENDING_RX', async () => {
+    const { id, qcRunId } = await startedCase(prisma, h);
+    h.rxExtract.mockResolvedValue(noShadeRx());
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+
+    await h.rxWorker.handle(id);
+    await h.qcWorker.handle(id, qcRunId);
+
+    expect(await load(id)).toMatchObject({
+      status: CaseStatus.QC_PASSED,
+      material: Material.ZIRCONIA,
+      guaranteeStatus: GuaranteeStatus.PENDING_RX,
+    });
+    expect((await findingsOf(qcRunId)).map((f) => f.type)).toEqual([
+      QcFindingType.RX_MISSING,
+    ]);
+  });
+
+  it('a pass whose Rx a technician already confirmed is ELIGIBLE', async () => {
+    const first = await startedCase(prisma, h);
+    h.rxExtract.mockResolvedValue(noShadeRx());
+    h.clearance.mockResolvedValue(clearanceResponse(0.6));
+    await h.rxWorker.handle(first.id);
+    await h.qcWorker.handle(first.id, first.qcRunId);
+    await prisma.rxExtraction.update({
+      where: { caseId: first.id },
+      data: { confirmedBy: 'J. Park', confirmedAt: new Date() },
+    });
+    await putOnHold(h, first.id);
+
+    const second = await h.queue.start(first.id);
+    h.clearance.mockResolvedValue(clearanceResponse(1.2));
+    await h.qcWorker.handle(first.id, second.qcRunId);
+
+    expect(await load(first.id)).toMatchObject({
+      status: CaseStatus.QC_PASSED,
       guaranteeStatus: GuaranteeStatus.ELIGIBLE,
     });
   });

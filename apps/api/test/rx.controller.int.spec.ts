@@ -3,6 +3,9 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { verifyChain } from '../src/cases/case-hash.js';
+import { LiveEvents } from '../src/events/live-events.service.js';
+import { BossService } from '../src/jobs/boss.service.js';
 import {
   CaseStatus,
   FieldSource,
@@ -24,6 +27,7 @@ import {
   clearanceResponse,
   conflictRx,
   harness,
+  noShadeRx,
   type Harness,
   resultEvents,
   startedCase,
@@ -186,6 +190,147 @@ describe('RxController (integration)', () => {
     await confirm(id, Material.LITHIUM_DISILICATE).expect(409);
 
     expect((await load(id)).material).toBe(Material.ZIRCONIA);
+  });
+
+  describe('on a passed case whose guarantee waits on the Rx', () => {
+    /** Zirconia read from the notes, no shade anywhere, passed at 1.2 mm. */
+    async function pendingRx() {
+      const c = await startedCase(prisma, h);
+      h.rxExtract.mockResolvedValue(noShadeRx());
+      h.clearance.mockResolvedValue(clearanceResponse(1.2));
+      await h.rxWorker.handle(c.id);
+      await h.qcWorker.handle(c.id, c.qcRunId);
+      const before = await load(c.id);
+      expect(before).toMatchObject({
+        status: CaseStatus.QC_PASSED,
+        guaranteeStatus: GuaranteeStatus.PENDING_RX,
+      });
+      return before;
+    }
+    const eventsOf = (caseId: string) =>
+      prisma.caseEvent.findMany({ where: { caseId }, orderBy: { seq: 'asc' } });
+
+    it('settles the Rx and makes the case ELIGIBLE without a status change', async () => {
+      const before = await pendingRx();
+      const sent = vi.spyOn(app.get(BossService), 'send');
+      const eventCount = (await eventsOf(before.id)).length;
+
+      const res = await confirm(before.id, Material.ZIRCONIA).expect(200);
+
+      expect(res.body).toEqual({
+        status: CaseStatus.QC_PASSED,
+        material: Material.ZIRCONIA,
+        thresholdMm: 1.0,
+      });
+      const c = await load(before.id);
+      expect(c).toMatchObject({
+        status: CaseStatus.QC_PASSED,
+        guaranteeStatus: GuaranteeStatus.ELIGIBLE,
+        material: Material.ZIRCONIA,
+        materialSource: FieldSource.TECHNICIAN,
+        thresholdMm: 1.0,
+        qcDoneAt: before.qcDoneAt,
+        notifiedAt: before.notifiedAt,
+        decidedAt: before.decidedAt,
+        scanSubmittedAt: before.scanSubmittedAt,
+        ingestedAt: before.ingestedAt,
+      });
+      expect(c.rxExtraction?.confirmedBy).toBe('J. Park');
+      expect(c.rxExtraction?.confirmedAt).not.toBeNull();
+      const log = await eventsOf(before.id);
+      expect(log).toHaveLength(eventCount + 1);
+      expect(log.at(-1)).toMatchObject({
+        fromStatus: CaseStatus.QC_PASSED,
+        toStatus: CaseStatus.QC_PASSED,
+        actor: 'J. Park',
+        payload: {
+          kind: 'rx_confirmed',
+          material: Material.ZIRCONIA,
+          guarantee: GuaranteeStatus.ELIGIBLE,
+        },
+      });
+      expect(Object.keys(log.at(-1)!.payload as object).sort()).toEqual([
+        'guarantee',
+        'kind',
+        'material',
+      ]);
+      expect(verifyChain(log)).toEqual({ valid: true, brokenAtSeq: null });
+      expect(sent).not.toHaveBeenCalled();
+      expect(route).not.toHaveBeenCalled();
+    });
+
+    it('publishes the live update after the confirm has committed', async () => {
+      const before = await pendingRx();
+      const seen: Promise<unknown>[] = [];
+      const sub = app
+        .get(LiveEvents)
+        .stream()
+        .subscribe((e) => {
+          if (e.type === 'ping') return;
+          // Read on another connection the moment the update goes out.
+          seen.push(
+            prisma.case
+              .findUniqueOrThrow({ where: { id: before.id } })
+              .then((c) => ({ data: e.data, guarantee: c.guaranteeStatus })),
+          );
+        });
+      try {
+        await confirm(before.id, Material.ZIRCONIA).expect(200);
+      } finally {
+        sub.unsubscribe();
+      }
+
+      expect(await Promise.all(seen)).toEqual([
+        {
+          data: { caseId: before.id, status: CaseStatus.QC_PASSED },
+          guarantee: GuaranteeStatus.ELIGIBLE,
+        },
+      ]);
+    });
+
+    it('a second confirm on the now ELIGIBLE case is 409 and appends nothing', async () => {
+      const before = await pendingRx();
+      await confirm(before.id, Material.ZIRCONIA).expect(200);
+      const log = await eventsOf(before.id);
+
+      await confirm(before.id, Material.FULL_METAL).expect(409);
+
+      expect(await eventsOf(before.id)).toEqual(log);
+      expect((await load(before.id)).material).toBe(Material.ZIRCONIA);
+    });
+
+    it('a passed case that was already ELIGIBLE is 409', async () => {
+      const c = await startedCase(prisma, h);
+      h.rxExtract.mockResolvedValue(noShadeRx());
+      h.clearance.mockResolvedValue(clearanceResponse(1.2));
+      await h.rxWorker.handle(c.id);
+      await h.qcWorker.handle(c.id, c.qcRunId);
+      await prisma.case.update({
+        where: { id: c.id },
+        data: { guaranteeStatus: GuaranteeStatus.ELIGIBLE },
+      });
+      const log = await eventsOf(c.id);
+
+      await confirm(c.id, Material.ZIRCONIA).expect(409);
+
+      expect(await eventsOf(c.id)).toEqual(log);
+      expect((await load(c.id)).rxExtraction?.confirmedBy).toBeNull();
+    });
+
+    it('a material the measured clearance would not pass is 409', async () => {
+      const before = await pendingRx();
+      const log = await eventsOf(before.id);
+
+      await confirm(before.id, Material.LITHIUM_DISILICATE).expect(409);
+
+      expect(await eventsOf(before.id)).toEqual(log);
+      expect(await load(before.id)).toMatchObject({
+        guaranteeStatus: GuaranteeStatus.PENDING_RX,
+        material: Material.ZIRCONIA,
+        thresholdMm: 1.0,
+        rxExtraction: { confirmedBy: null },
+      });
+    });
   });
 
   it('confirm validates its body and the case id', async () => {

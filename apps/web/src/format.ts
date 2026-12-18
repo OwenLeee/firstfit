@@ -1,4 +1,4 @@
-import type { QcFinding } from './api'
+import type { CaseEvent, QcFinding } from './api'
 
 /** Millimetres with two decimals, or an em dash when unknown. */
 export function formatMm(mm: number | null): string {
@@ -24,6 +24,23 @@ export function formatFinding(
 export function formatStatus(status: string): string {
   const s = status.replaceAll('_', ' ').toLowerCase().replace(/\bqc\b/g, 'QC')
   return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/** A technician confirming the Rx of a passed case; it changes no status. */
+export function isRxConfirmed(e: Pick<CaseEvent, 'payload'>): boolean {
+  return e.payload.kind === 'rx_confirmed'
+}
+
+/**
+ * One line for an event: "QC running → QC passed", or for an Rx confirm,
+ * which leaves the status as it was, "Rx confirmed by <actor>".
+ */
+export function formatEvent(
+  e: Pick<CaseEvent, 'fromStatus' | 'toStatus' | 'actor' | 'payload'>,
+): string {
+  if (isRxConfirmed(e)) return `Rx confirmed by ${e.actor}`
+  const from = e.fromStatus ? formatStatus(e.fromStatus) : '—'
+  return `${from} → ${formatStatus(e.toStatus)}`
 }
 
 /** 160000 -> "2 min 40 s", 45000 -> "45 s", 3780000 -> "1 h 03 min". */

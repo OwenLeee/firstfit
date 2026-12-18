@@ -152,7 +152,12 @@ export class CaseEventDto {
   @ApiProperty({ type: String })
   actor: string;
 
-  @ApiProperty({ type: 'object', additionalProperties: true })
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx of a passed case (QC_PASSED -> QC_PASSED, no status change), with `material` and `guarantee`',
+  })
   payload: Record<string, unknown>;
 
   @ApiProperty({

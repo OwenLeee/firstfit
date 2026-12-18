@@ -251,7 +251,7 @@ export interface components {
         /** @enum {string} */
         CaseStatus: "RECEIVED" | "QC_RUNNING" | "RX_REVIEW" | "QC_PASSED" | "QC_FLAGGED" | "PENDING_REVIEW" | "AWAITING_DECISION" | "ON_HOLD" | "FOLLOW_UP" | "READY_FOR_DESIGN" | "SHIPPED" | "REMAKE_REVIEW" | "REMAKE_IN_PROGRESS";
         /** @enum {string} */
-        GuaranteeStatus: "NOT_APPLICABLE" | "ELIGIBLE" | "EXCLUDED";
+        GuaranteeStatus: "NOT_APPLICABLE" | "ELIGIBLE" | "EXCLUDED" | "PENDING_RX";
         /**
          * @description How the latest decision request was approved; null if none
          * @enum {string}
@@ -443,6 +443,7 @@ export interface components {
             fromStatus: components["schemas"]["CaseStatus"] | null;
             toStatus: components["schemas"]["CaseStatus"];
             actor: string;
+            /** @description Event details. `kind: "rx_confirmed"` marks a technician confirming the Rx of a passed case (QC_PASSED -> QC_PASSED, no status change), with `material` and `guarantee` */
             payload: {
                 [key: string]: unknown;
             };
@@ -937,7 +938,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Material confirmed and the QC result recorded */
+            /** @description Material confirmed and the QC result recorded; for a passed case whose guarantee was PENDING_RX, the guarantee is now ELIGIBLE */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -960,7 +961,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The case is not in RX_REVIEW */
+            /** @description The case is neither in RX_REVIEW nor QC_PASSED with guarantee PENDING_RX, or its measured clearance would not pass with this material */
             409: {
                 headers: {
                     [name: string]: unknown;

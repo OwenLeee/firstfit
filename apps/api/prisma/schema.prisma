@@ -62,6 +62,8 @@ enum GuaranteeStatus {
   NOT_APPLICABLE
   ELIGIBLE
   EXCLUDED
+  /// Passed QC, but the Rx has issues a technician has not confirmed yet.
+  PENDING_RX
 }
 
 enum ApprovalMode {

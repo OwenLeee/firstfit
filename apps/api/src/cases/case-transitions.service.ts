@@ -7,7 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import type { Case, CaseEvent, Prisma } from '../generated/prisma/client.js';
-import { CaseStatus } from '../generated/prisma/enums.js';
+import { CaseStatus, GuaranteeStatus } from '../generated/prisma/enums.js';
 import { LiveEvents } from '../events/live-events.service.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import { computeEventHash, GENESIS_HASH } from './case-hash.js';
@@ -24,6 +24,17 @@ export type PlannedTransition = {
   to: CaseStatus;
   payload: Record<string, unknown>;
   apply?: (tx: TxClient) => Promise<void>;
+};
+
+/** Options for transitionWith. */
+export type TransitionOptions = {
+  /**
+   * Lets the plan record QC_PASSED -> QC_PASSED, and only while the case's
+   * guarantee is PENDING_RX: a technician confirming the Rx of a case that has
+   * already passed. The status is left as it is. Every other same-status move
+   * is still rejected.
+   */
+  allowRxConfirmOnPassed?: boolean;
 };
 
 /** Thrown when a transition is not allowed from the case's current status (HTTP 409). */
@@ -146,6 +157,7 @@ export class CaseTransitionsService {
     caseId: string,
     actor: string,
     plan: (tx: TxClient, current: Case) => Promise<PlannedTransition | null>,
+    options: TransitionOptions = {},
   ): Promise<CaseEvent | null> {
     const done = await this.prisma.$transaction(async (tx) => {
       await this.lockCase(tx, caseId);
@@ -155,7 +167,12 @@ export class CaseTransitionsService {
       const planned = await plan(tx, current);
       if (!planned) return null;
       const from = current.status;
-      if (!canTransition(from, planned.to)) {
+      const rxConfirmOnPassed =
+        options.allowRxConfirmOnPassed === true &&
+        from === CaseStatus.QC_PASSED &&
+        planned.to === CaseStatus.QC_PASSED &&
+        current.guaranteeStatus === GuaranteeStatus.PENDING_RX;
+      if (!rxConfirmOnPassed && !canTransition(from, planned.to)) {
         throw new IllegalTransitionError(from, planned.to);
       }
       const event = await this.appendEvent(
@@ -166,10 +183,12 @@ export class CaseTransitionsService {
         actor,
         planned.payload,
       );
-      await tx.case.update({
-        where: { id: caseId },
-        data: { status: planned.to },
-      });
+      if (!rxConfirmOnPassed) {
+        await tx.case.update({
+          where: { id: caseId },
+          data: { status: planned.to },
+        });
+      }
       await planned.apply?.(tx);
       return { event, to: planned.to };
     });

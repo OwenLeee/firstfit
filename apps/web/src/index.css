@@ -184,6 +184,11 @@ code {
   color: #9b1c1c;
 }
 
+.badge.pending {
+  background: #fdf1d6;
+  color: #7a4b00;
+}
+
 .severity-HIGH {
   color: #9b1c1c;
   font-weight: 600;

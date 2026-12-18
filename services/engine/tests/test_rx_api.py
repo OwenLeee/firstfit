@@ -34,6 +34,14 @@ def test_extract_storyline_200():
     assert j["merge"]["issues"] == []
 
 
+def test_extract_storyline_with_scenario_form_has_no_issues():
+    form = {"fdi": 36, "restoration_type": "crown", "material": None, "shade": None}
+    j = client.post("/v1/rx/extract", json=_body(form)).json()
+    assert j["merge"]["resolved_material"] == "zirconia"
+    assert j["merge"]["shade"]["value"] == "A2"
+    assert j["merge"]["issues"] == []
+
+
 def test_notes_too_long_422():
     assert client.post("/v1/rx/extract", json=_body(notes="x" * 4001)).status_code == 422
 

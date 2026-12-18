@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatElapsed, formatFinding } from './format'
+import { formatElapsed, formatEvent, formatFinding } from './format'
 
 describe('formatElapsed', () => {
   it('formats minutes and seconds', () => {
@@ -45,5 +45,32 @@ describe('formatFinding', () => {
     expect(formatFinding({ ...finding, type: 'RX_LOW_CONFIDENCE' })).toBe(
       'rx low confidence',
     )
+  })
+})
+
+describe('formatEvent', () => {
+  const event = {
+    fromStatus: 'QC_PASSED' as const,
+    toStatus: 'QC_PASSED' as const,
+    actor: 'Lab technician',
+    payload: { kind: 'rx_confirmed', material: 'ZIRCONIA', guarantee: 'ELIGIBLE' },
+  }
+  it('labels an Rx confirm by who did it, not as a status change', () => {
+    expect(formatEvent(event)).toBe('Rx confirmed by Lab technician')
+  })
+  it('labels a status change by its two statuses', () => {
+    expect(
+      formatEvent({
+        ...event,
+        fromStatus: 'QC_RUNNING',
+        toStatus: 'QC_PASSED',
+        payload: {},
+      }),
+    ).toBe('QC running → QC passed')
+  })
+  it('labels the first event with a dash for its origin', () => {
+    expect(
+      formatEvent({ ...event, fromStatus: null, toStatus: 'RECEIVED', payload: {} }),
+    ).toBe('— → Received')
   })
 })

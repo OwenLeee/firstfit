@@ -3,6 +3,7 @@ import {
   CaseFileKind,
   CaseStatus,
   FieldSource,
+  GuaranteeStatus,
   Material,
 } from '../src/generated/prisma/enums.js';
 import { verifyChain, GENESIS_HASH } from '../src/cases/case-hash.js';
@@ -271,6 +272,92 @@ describe('CaseTransitionsService (integration)', () => {
       qcError: 'y',
     });
     expect(verifyChain(await events(c.id)).valid).toBe(true);
+  });
+
+  describe('an Rx confirm on a passed case', () => {
+    /** A QC_PASSED case with the given guarantee, written directly. */
+    async function passedCase(guaranteeStatus: GuaranteeStatus) {
+      const c = await newCase();
+      await prisma.case.update({
+        where: { id: c.id },
+        data: { status: CaseStatus.QC_PASSED, guaranteeStatus },
+      });
+      return c;
+    }
+    const sameStatus = async () => ({
+      to: CaseStatus.QC_PASSED,
+      payload: { kind: 'rx_confirmed' },
+    });
+
+    it('records QC_PASSED -> QC_PASSED while the guarantee is PENDING_RX', async () => {
+      const c = await passedCase(GuaranteeStatus.PENDING_RX);
+
+      const ev = await service.transitionWith(c.id, 'J. Park', sameStatus, {
+        allowRxConfirmOnPassed: true,
+      });
+
+      expect(ev).toMatchObject({
+        seq: 2,
+        fromStatus: CaseStatus.QC_PASSED,
+        toStatus: CaseStatus.QC_PASSED,
+        actor: 'J. Park',
+        payload: { kind: 'rx_confirmed' },
+      });
+      expect(
+        (await prisma.case.findUniqueOrThrow({ where: { id: c.id } })).status,
+      ).toBe(CaseStatus.QC_PASSED);
+      expect(verifyChain(await events(c.id))).toEqual({
+        valid: true,
+        brokenAtSeq: null,
+      });
+    });
+
+    it('rejects the same move without the option', async () => {
+      const c = await passedCase(GuaranteeStatus.PENDING_RX);
+
+      await expect(
+        service.transitionWith(c.id, 'J. Park', sameStatus),
+      ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+      expect(await events(c.id)).toHaveLength(1);
+    });
+
+    it.each([GuaranteeStatus.ELIGIBLE, GuaranteeStatus.NOT_APPLICABLE])(
+      'rejects it when the guarantee is %s',
+      async (guarantee) => {
+        const c = await passedCase(guarantee);
+
+        await expect(
+          service.transitionWith(c.id, 'J. Park', sameStatus, {
+            allowRxConfirmOnPassed: true,
+          }),
+        ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+        expect(await events(c.id)).toHaveLength(1);
+      },
+    );
+
+    it('still rejects every other same-status move', async () => {
+      const c = await newCase();
+      await prisma.case.update({
+        where: { id: c.id },
+        data: { guaranteeStatus: GuaranteeStatus.PENDING_RX },
+      });
+
+      await expect(
+        service.transitionWith(
+          c.id,
+          'tech',
+          async () => ({ to: CaseStatus.RECEIVED, payload: {} }),
+          { allowRxConfirmOnPassed: true },
+        ),
+      ).rejects.toBeInstanceOf(IllegalTransitionError);
+      await expect(
+        service.transition(c.id, CaseStatus.RECEIVED, 'tech', {}),
+      ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+      expect(await events(c.id)).toHaveLength(1);
+    });
   });
 
   // Regression: the decider must take the case lock once. Calling transition()

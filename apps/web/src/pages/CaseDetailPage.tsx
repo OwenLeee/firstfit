@@ -5,14 +5,13 @@ import { Link, useParams } from 'react-router'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
+import { EventLog } from '../cases/EventLog'
 import { DecisionPanel } from '../decisions/DecisionPanel'
 import { formatFinding, formatMm, formatStatus } from '../format'
 import { RxCard } from '../rx/RxCard'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
 import { useStableFileUrl } from '../viewer/stable-url'
-
-const HASH_CHARS = 8
 
 export function CaseDetailPage() {
   const { id = '' } = useParams()
@@ -74,7 +73,7 @@ function CaseDetailView({
         )}
       </header>
 
-      <CaseTimeline timeline={c.timeline} />
+      <CaseTimeline timeline={c.timeline} events={c.events} />
       <RxCard c={c} />
       <DecisionPanel c={c} />
 
@@ -98,53 +97,7 @@ function CaseDetailView({
         )}
       </section>
 
-      <section>
-        <h2>
-          Event log{' '}
-          {c.chain.valid ? (
-            <span className="badge ok">Chain verified ✓</span>
-          ) : (
-            <span className="badge bad">
-              Chain verified ✗ (broken at #{c.chain.brokenAtSeq})
-            </span>
-          )}
-        </h2>
-        <table className="events">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Transition</th>
-              <th>Actor</th>
-              <th>Time</th>
-              <th>Prev hash</th>
-              <th>Hash</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.events.map((e) => (
-              <tr key={e.seq}>
-                <td>{e.seq}</td>
-                <td>
-                  {e.fromStatus ? formatStatus(e.fromStatus) : '—'} →{' '}
-                  {formatStatus(e.toStatus)}
-                </td>
-                <td>{e.actor}</td>
-                <td className="muted">
-                  {new Date(e.createdAt).toLocaleString()}
-                </td>
-                <td>
-                  <code title={e.prevHash}>
-                    {e.prevHash.slice(0, HASH_CHARS)}
-                  </code>
-                </td>
-                <td>
-                  <code title={e.hash}>{e.hash.slice(0, HASH_CHARS)}</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <EventLog events={c.events} chain={c.chain} />
     </>
   )
 }

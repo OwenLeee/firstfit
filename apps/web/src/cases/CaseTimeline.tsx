@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CaseDetail } from '../api'
-import { formatElapsed } from '../format'
+import { formatElapsed, formatEvent, isRxConfirmed } from '../format'
 
 /** Re-renders every second while `active`, returning the current time. */
 function useNow(active: boolean): number {
@@ -13,7 +13,13 @@ function useNow(active: boolean): number {
   return now
 }
 
-export function CaseTimeline({ timeline }: { timeline: CaseDetail['timeline'] }) {
+export function CaseTimeline({
+  timeline,
+  events,
+}: {
+  timeline: CaseDetail['timeline']
+  events: CaseDetail['events']
+}) {
   const scanAt = new Date(timeline.scanSubmittedAt).getTime()
   const waiting = timeline.notifiedAt === null
   const now = useNow(waiting)
@@ -25,6 +31,11 @@ export function CaseTimeline({ timeline }: { timeline: CaseDetail['timeline'] })
     { label: 'Dentist notified', at: timeline.notifiedAt },
     { label: 'Decided', at: timeline.decidedAt },
   ]
+  // An Rx confirm on a passed case changes no status; it shows as its own step.
+  const rxConfirms = events
+    .filter(isRxConfirmed)
+    .map((e) => ({ label: formatEvent(e), at: e.createdAt }))
+  steps.splice(3, 0, ...rxConfirms)
 
   return (
     <section>
