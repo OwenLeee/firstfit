@@ -311,6 +311,30 @@ describe('Rx confirm of every open field (integration)', () => {
       expect(verifyChain(after.events).valid).toBe(true);
     });
 
+    it('after a partial confirm, a status that takes no confirm is the reason while questions stay open', async () => {
+      const rx = lowToothRx();
+      rx.merge.issues.push({
+        type: 'rx_missing',
+        field: 'shade',
+        detail: 'shade not found',
+      });
+      const before = await pendingRx(rx);
+      await confirm(before.id, { toothFdi: 36 }).expect(200);
+      // The case moved on with the shade still in question.
+      await prisma.case.update({
+        where: { id: before.id },
+        data: { status: CaseStatus.READY_FOR_DESIGN },
+      });
+      const moved = await load(before.id);
+
+      const res = await confirm(before.id, { shade: 'A2' }).expect(409);
+
+      expect(res.body.message).toBe(
+        "This case is ready for design, so its prescription can't be confirmed now.",
+      );
+      expect(await load(before.id)).toEqual(moved);
+    });
+
     it('a confirm giving no field is 400 and changes nothing', async () => {
       const rx = lowToothRx();
       rx.merge.issues.push({

@@ -365,15 +365,17 @@ export class QcDecider {
         const waiting = WAITING.has(c.status);
         const alreadyConfirmed = rx?.confirmedBy != null;
         if (c.status !== CaseStatus.RX_REVIEW && !pendingRx && !waiting) {
-          // The Rx's state explains a refusal better than the status: the
-          // status is the reason only while a question is open (or the Rx is
-          // not read yet).
+          // With nothing open the Rx's state explains a refusal better than
+          // the status; while a question is open (or the Rx is not read
+          // yet) the status is the reason.
+          const nothingOpen = open.length === 0;
           throw new ConflictException(
-            alreadyConfirmed ||
-              (c.status === CaseStatus.QC_PASSED &&
-                c.materialSource === FieldSource.TECHNICIAN)
+            nothingOpen &&
+              (alreadyConfirmed ||
+                (c.status === CaseStatus.QC_PASSED &&
+                  c.materialSource === FieldSource.TECHNICIAN))
               ? ALREADY_CONFIRMED
-              : rx !== null && open.length === 0
+              : nothingOpen && rx !== null
                 ? NOTHING_TO_CONFIRM
                 : notConfirmableIn(c.status),
           );
