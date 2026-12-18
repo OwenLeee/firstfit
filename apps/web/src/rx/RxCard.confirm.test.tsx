@@ -114,30 +114,70 @@ function choose(label: string) {
   fireEvent.change(screen.getByRole('combobox'), { target: { value: label } })
 }
 
-/** The event a technician's confirm in the given status writes. */
-function confirmEvent(status: CaseDetail['status']): CaseDetail['events'][0] {
-  return {
-    seq: 7,
-    fromStatus: status,
-    toStatus: status,
-    actor: 'J. Park',
-    payload: { kind: 'rx_confirmed', material: 'LITHIUM_DISILICATE' },
+type Status = CaseDetail['status']
+type CaseEvent = CaseDetail['events'][0]
+
+/** A case log from status changes and confirms, in order. */
+function log(...steps: ([Status, Status] | ['confirm', Status])[]): CaseEvent[] {
+  return steps.map(([a, b], i) => ({
+    seq: i + 1,
+    fromStatus: a === 'confirm' ? b : a,
+    toStatus: b,
+    actor: a === 'confirm' ? 'J. Park' : 'system',
+    // Outside RX_REVIEW a confirm is a same-status rx_confirmed event.
+    payload:
+      a === 'confirm'
+        ? { kind: 'rx_confirmed', material: 'LITHIUM_DISILICATE' }
+        : {},
     prevHash: '0'.repeat(64),
     hash: '1'.repeat(64),
-    createdAt: '2026-12-17T10:00:00.000Z',
+    createdAt: `2026-12-17T10:${String(i).padStart(2, '0')}:00.000Z`,
+  }))
+}
+
+/** A confirm in RX_REVIEW is the QC transition itself, naming the technician. */
+function rxReviewConfirm(seq: number, to: Status): CaseEvent {
+  return {
+    seq,
+    fromStatus: 'RX_REVIEW',
+    toStatus: to,
+    actor: 'J. Park',
+    payload: {
+      material: 'LITHIUM_DISILICATE',
+      confirmed_by: 'J. Park',
+      threshold_mm: 1,
+      min_clearance_mm: 0.6,
+    },
+    prevHash: '0'.repeat(64),
+    hash: '1'.repeat(64),
+    createdAt: '2026-12-17T09:00:00.000Z',
   }
 }
 
+/** Histories of a case confirmed by a technician, by where it is now. */
+const CONFIRMED_IN: Record<string, () => CaseEvent[]> = {
+  AWAITING_DECISION: () =>
+    log(['PENDING_REVIEW', 'AWAITING_DECISION'], ['confirm', 'AWAITING_DECISION']),
+  ON_HOLD: () =>
+    log(
+      ['PENDING_REVIEW', 'AWAITING_DECISION'],
+      ['AWAITING_DECISION', 'ON_HOLD'],
+      ['confirm', 'ON_HOLD'],
+    ),
+  PENDING_REVIEW: () =>
+    log(['QC_FLAGGED', 'PENDING_REVIEW'], ['confirm', 'PENDING_REVIEW']),
+}
+
 /**
- * The same case once a technician confirmed the material, in `confirmedIn`
- * (by default the status it is in now).
+ * The same case once a technician confirmed the material; by default the
+ * confirm was the last thing that happened in the status it is in now.
  */
 function confirmedCase(
-  status: CaseDetail['status'],
-  confirmedIn: CaseDetail['status'] = status,
+  status: Status,
+  events: CaseEvent[] = CONFIRMED_IN[status]?.() ?? [],
 ): RxCase {
   const c = conflictCase(status, { confirmedBy: 'J. Park' })
-  c.events = [confirmEvent(confirmedIn)]
+  c.events = events
   c.material = 'LITHIUM_DISILICATE'
   c.materialName = 'lithium disilicate (e.max)'
   c.materialSource = 'TECHNICIAN'
@@ -289,13 +329,43 @@ describe('RxCard material confirm while the case waits', () => {
     },
   )
 
-  it.each(['PENDING_REVIEW', 'RX_REVIEW'] as const)(
-    'has no such note when the confirm in %s came before the message was sent',
-    (confirmedIn) => {
-      renderCard(confirmedCase('AWAITING_DECISION', confirmedIn))
-      expect(screen.queryByText(RECORD_ONLY)).toBeNull()
-    },
-  )
+  it.each([
+    [
+      'a confirm in PENDING_REVIEW, then the send',
+      () =>
+        log(
+          ['QC_FLAGGED', 'PENDING_REVIEW'],
+          ['confirm', 'PENDING_REVIEW'],
+          ['PENDING_REVIEW', 'AWAITING_DECISION'],
+        ),
+    ],
+    [
+      'a confirm in RX_REVIEW, then a flagged run and the send',
+      () => [
+        rxReviewConfirm(1, 'QC_FLAGGED'),
+        ...log(
+          ['QC_FLAGGED', 'PENDING_REVIEW'],
+          ['PENDING_REVIEW', 'AWAITING_DECISION'],
+        ).map((e) => ({ ...e, seq: e.seq + 1 })),
+      ],
+    ],
+    [
+      'a confirm while waiting, then a rescan and a new message sent',
+      () =>
+        log(
+          ['PENDING_REVIEW', 'AWAITING_DECISION'],
+          ['confirm', 'AWAITING_DECISION'],
+          ['AWAITING_DECISION', 'ON_HOLD'],
+          ['ON_HOLD', 'QC_RUNNING'],
+          ['QC_RUNNING', 'QC_FLAGGED'],
+          ['QC_FLAGGED', 'PENDING_REVIEW'],
+          ['PENDING_REVIEW', 'AWAITING_DECISION'],
+        ),
+    ],
+  ])('has no such note after %s (the sent message has the material)', (_, events) => {
+    renderCard(confirmedCase('AWAITING_DECISION', events()))
+    expect(screen.queryByText(RECORD_ONLY)).toBeNull()
+  })
 
   it('has no such note after a confirm in PENDING_REVIEW', () => {
     renderCard(confirmedCase('PENDING_REVIEW'))

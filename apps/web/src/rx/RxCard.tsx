@@ -61,11 +61,17 @@ const RECORD_ONLY: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
 
 /**
  * Whether the latest material confirm was made while the message was
- * already with the dentist, so it was recorded without changing it.
+ * already with the dentist and no message has been sent since, so the
+ * message the dentist has does not include it.
  */
 function confirmedAfterSend(c: RxCase): boolean {
-  const confirm = [...c.events].reverse().find(isRxConfirmed)
-  return confirm !== undefined && RECORD_ONLY.includes(confirm.toStatus)
+  const latest = [...c.events].reverse()
+  const confirm = latest.find(isRxConfirmed)
+  if (!confirm || !RECORD_ONLY.includes(confirm.toStatus)) return false
+  const send = latest.find(
+    (e) => e.toStatus === 'AWAITING_DECISION' && e.fromStatus !== e.toStatus,
+  )
+  return send === undefined || confirm.seq > send.seq
 }
 
 function RecordOnlyNote() {
