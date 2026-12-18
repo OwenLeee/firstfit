@@ -13,6 +13,7 @@ function useNow(active: boolean): number {
   return now
 }
 
+/** Each step of the case with its time from the scan, right-aligned. */
 export function CaseTimeline({
   timeline,
 }: {
@@ -21,26 +22,20 @@ export function CaseTimeline({
   const scanAt = new Date(timeline[0]?.at ?? Date.now()).getTime()
   const waiting = timeline.some((s) => s.at === null)
   const now = useNow(waiting)
-
   return (
-    <section>
-      <h2>
-        Timeline
-        {waiting && (
-          <span className="muted timeline-live">
-            {' '}
-            · since scan {formatElapsed(now - scanAt)}
-          </span>
-        )}
-      </h2>
-      <ol className="timeline">
+    <section aria-labelledby="timeline-h">
+      <div className="sec-h">
+        <h2 id="timeline-h">Timeline</h2>
+        <span className="meta timeline-live">
+          {waiting ? `since scan ${formatElapsed(now - scanAt)}` : 'Elapsed from scan'}
+        </span>
+      </div>
+      <ol className="log">
         {timeline.map((s) => (
           <li key={s.key} className={s.at ? 'done' : 'pending'}>
             <strong>{s.label}</strong>
-            <span className="muted">
-              {s.at
-                ? ` · ${formatElapsed(new Date(s.at).getTime() - scanAt)}`
-                : ' · waiting'}
+            <span className="t num">
+              {s.at ? formatElapsed(new Date(s.at).getTime() - scanAt) : 'waiting'}
             </span>
           </li>
         ))}

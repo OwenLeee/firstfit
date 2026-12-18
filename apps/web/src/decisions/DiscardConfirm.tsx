@@ -23,10 +23,10 @@ export function DiscardConfirm({
     >
       <p id={questionId}>{question}</p>
       <div className="redraft-confirm-actions">
-        <button type="button" onClick={onConfirm} disabled={disabled}>
+        <button type="button" className="btn btn--primary" onClick={onConfirm} disabled={disabled}>
           {confirmLabel}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" className="btn" onClick={onCancel}>
           Keep editing
         </button>
       </div>

@@ -45,16 +45,18 @@ describe('CaseTimeline', () => {
     const positions = labels.map((l) => html.indexOf(`<strong>${l}</strong>`))
     expect(positions.every((p) => p >= 0)).toBe(true)
     expect(positions).toEqual([...positions].sort((a, b) => a - b))
-    expect(html).toContain('QC done</strong><span class="muted"> · 1 min 0 s')
+    expect(html).toContain('QC done</strong><span class="t num">1 min 0 s</span>')
     expect(html).toContain(
-      'QC done (rescan)</strong><span class="muted"> · 31 min 0 s',
+      'QC done (rescan)</strong><span class="t num">31 min 0 s</span>',
     )
   })
 
   it('shows the step the case waits for, and ticks only then', () => {
     const html = renderToStaticMarkup(<CaseTimeline timeline={awaiting} />)
-    expect(html.match(/ · waiting/g)).toHaveLength(1)
-    expect(html).toContain('class="pending"><strong>Decided</strong>')
+    expect(html.match(/>waiting</g)).toHaveLength(1)
+    expect(html).toContain(
+      'class="pending"><strong>Decided</strong><span class="t num">waiting</span>',
+    )
     expect(html).toContain('since scan')
   })
 

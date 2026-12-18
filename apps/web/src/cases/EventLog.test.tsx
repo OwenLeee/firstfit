@@ -34,4 +34,18 @@ describe('EventLog', () => {
     expect(html).not.toContain('QC passed → QC passed')
     expect(html).toContain('QC running → QC passed')
   })
+
+  it('says the chain verified, or where it broke, with a shape', () => {
+    const ok = renderToStaticMarkup(
+      <EventLog events={[base, rxConfirmed]} chain={{ valid: true, brokenAtSeq: null }} />,
+    )
+    expect(ok).toContain('Chain verified')
+    expect(ok).toContain('2 events, each hashed with the one before')
+    expect(ok).toMatch(/class="chain ok"><svg class="glyph"/)
+    const bad = renderToStaticMarkup(
+      <EventLog events={[base, rxConfirmed]} chain={{ valid: false, brokenAtSeq: 2 }} />,
+    )
+    expect(bad).toContain('Chain broken at event #2')
+    expect(bad).not.toContain('Chain verified')
+  })
 })

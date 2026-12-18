@@ -16,19 +16,25 @@ describe('GuaranteeBadge', () => {
     expect(html).not.toContain('FirstFit Guaranteed')
   })
   it('names the tooth when EXCLUDED', () => {
-    expect(text('EXCLUDED')).toContain('Not covered: clearance at tooth 36')
+    expect(text('EXCLUDED')).toContain('Excluded: clearance at tooth 36')
   })
   it('shows nothing when NOT_APPLICABLE', () => {
     expect(text('NOT_APPLICABLE')).toBe('')
   })
+  it('pairs every state with a shape, not colour alone', () => {
+    for (const status of ['ELIGIBLE', 'PENDING_RX', 'EXCLUDED'] as const) {
+      expect(text(status)).toMatch(/<svg class="glyph"[^>]*aria-hidden="true"/)
+    }
+  })
+
   it('uses short wording and a dash in a table cell', () => {
     const cell = (status: Parameters<typeof GuaranteeBadge>[0]['status']) =>
       renderToStaticMarkup(
         <GuaranteeBadge status={status} toothFdi={36} compact />,
       )
-    expect(cell('PENDING_RX')).toContain('>Pending Rx confirmation<')
+    expect(cell('PENDING_RX')).toContain('>Pending Rx<')
     // The table has the tooth in its own column; the tooltip names it.
-    expect(cell('EXCLUDED')).toContain('>Not covered<')
+    expect(cell('EXCLUDED')).toContain('>Excluded<')
     expect(cell('NOT_APPLICABLE')).toContain('—')
   })
 
@@ -86,7 +92,7 @@ describe('GuaranteeBadge', () => {
       )
     })
     it('explains the excluded clearance guarantee', () => {
-      const badge = open('EXCLUDED', 'Not covered: clearance at tooth 36')
+      const badge = open('EXCLUDED', 'Excluded: clearance at tooth 36')
       fireEvent.focus(badge)
       expect(screen.getByRole('tooltip').textContent).toBe(
         "The occlusal clearance guarantee doesn't apply to tooth 36.",
@@ -94,7 +100,7 @@ describe('GuaranteeBadge', () => {
     })
     it('keeps the short pending label and its tooltip in a table cell', () => {
       render(<GuaranteeBadge status="PENDING_RX" toothFdi={36} compact />)
-      const badge = screen.getByText('Pending Rx confirmation')
+      const badge = screen.getByText('Pending Rx')
       fireEvent.focus(badge)
       expect(screen.getByRole('tooltip').textContent).toContain('clearance guarantee')
     })

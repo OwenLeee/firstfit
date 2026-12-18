@@ -1,9 +1,11 @@
 import type { CaseSummary } from '../api'
 import { Tooltip } from '../Tooltip'
+import { Glyph } from '../ui/Glyph'
 
 /**
  * The guarantee covers a remake caused by insufficient occlusal clearance on
- * the tooth, and nothing wider. Each badge says so in a tooltip.
+ * the tooth, and nothing wider. Each badge says so in a tooltip, and pairs
+ * its word with a shape: a seal, a dashed clock, a struck circle.
  */
 export function GuaranteeBadge({
   status,
@@ -26,6 +28,7 @@ export function GuaranteeBadge({
         floating
         tooltip={`The lab covers a remake caused by insufficient occlusal clearance on tooth ${toothFdi}.`}
       >
+        <Glyph name="seal" />
         FirstFit Guaranteed
       </Tooltip>
     )
@@ -37,9 +40,8 @@ export function GuaranteeBadge({
         floating
         tooltip="The occlusal clearance guarantee starts once a technician confirms the Rx."
       >
-        {compact
-          ? 'Pending Rx confirmation'
-          : 'Clearance guarantee pending Rx confirmation'}
+        <Glyph name="pending" />
+        {compact ? 'Pending Rx' : 'Clearance guarantee pending Rx confirmation'}
       </Tooltip>
     )
   if (status === 'EXCLUDED')
@@ -50,8 +52,9 @@ export function GuaranteeBadge({
         floating
         tooltip={`The occlusal clearance guarantee doesn't apply to tooth ${toothFdi}.`}
       >
-        {compact ? 'Not covered' : `Not covered: clearance at tooth ${toothFdi}`}
+        <Glyph name="excluded" />
+        {compact ? 'Excluded' : `Excluded: clearance at tooth ${toothFdi}`}
       </Tooltip>
     )
-  return compact ? <span className="muted">—</span> : null
+  return compact ? <span className="guar-none">—</span> : null
 }

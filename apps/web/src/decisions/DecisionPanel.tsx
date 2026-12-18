@@ -6,7 +6,7 @@ import {
   useSendDecision,
 } from '../api'
 import { formatMm, formatStatus } from '../format'
-import { GuaranteeBadge } from './GuaranteeBadge'
+import { Glyph, Icon } from '../ui/Glyph'
 import { ReviewEditor } from './ReviewEditor'
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', {
@@ -15,15 +15,39 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 })
 
+const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+/** The option key each recorded choice answers. */
+const CHOICE_KEY: Record<NonNullable<CaseDecision['choice']>, string> = {
+  RESCAN: 'rescan',
+  PROCEED: 'proceed',
+  CALL_ME: 'call_me',
+}
+
 export function DecisionPanel({ c }: { c: CaseDetail }) {
   const decision = c.decision
-  const badge = (
-    <GuaranteeBadge status={c.guaranteeStatus} toothFdi={c.toothFdi} />
-  )
+  const expires =
+    decision?.status === 'SENT' && decision.tokenExpiresAt
+      ? new Date(decision.tokenExpiresAt)
+      : null
 
   return (
-    <section className="decision-panel">
-      <h2>Decision {badge}</h2>
+    <section className="decision-panel" aria-labelledby="decision-h">
+      <div className="sec-h">
+        <h2 id="decision-h">Decision</h2>
+        {expires && (
+          <span className="meta">
+            Link works until{' '}
+            <time dateTime={expires.toISOString()}>{dateTimeFormat.format(expires)}</time>
+          </span>
+        )}
+      </div>
       {decision ? (
         // Keyed: a link from one decision is never shown for the next.
         <DecisionBody
@@ -37,7 +61,7 @@ export function DecisionPanel({ c }: { c: CaseDetail }) {
           }
         />
       ) : (
-        <p className="muted">No decision request yet.</p>
+        <p className="state">No decision request yet.</p>
       )}
     </section>
   )
@@ -62,25 +86,36 @@ function DecisionBody({
     link.data && link.submittedAt >= send.submittedAt ? link.data : send.data
   const dentistLink = decision.status === 'SENT' && (
     <div className="dentist-link">
-      {latest && <LinkActions key={latest.dentistUrl} url={latest.dentistUrl} />}
-      <p>
+      <div className="linkbar">
         <button
           type="button"
+          className="btn"
           onClick={() => link.mutate()}
           disabled={link.isPending}
         >
+          <Icon name="link" />
           Issue new dentist link
-        </button>{' '}
-        <span className="muted">
+        </button>
+        {latest && <LinkActions key={latest.dentistUrl} url={latest.dentistUrl} />}
+        {latest && <span className="dentist-url">{latest.dentistUrl}</span>}
+        <span className="hint">
           Each click creates a new link; older links stop working.
         </span>
-        {link.error && <span className="error"> {link.error.message}</span>}
-      </p>
+        {link.error && (
+          <span className="hint error" role="alert">
+            {link.error.message}
+          </span>
+        )}
+      </div>
     </div>
   )
 
   if (decision.status === 'DRAFTING') {
-    return <p className="muted">Drafting…</p>
+    return (
+      <p className="state" role="status">
+        Drafting…
+      </p>
+    )
   }
   if (decision.status === 'DRAFT_READY') {
     return (
@@ -94,32 +129,57 @@ function DecisionBody({
     )
   }
   const message = decision.finalMessage
+  const chosenKey = decision.choice ? CHOICE_KEY[decision.choice] : null
   const sentMessage = message && (
-    <blockquote className="sent-message">
-      <strong>{message.subject}</strong>
-      <p>{message.body}</p>
-      <ul>
+    <>
+      <blockquote className="sent-message msg">
+        <strong>{message.subject}</strong>
+        <p>{message.body}</p>
+      </blockquote>
+      <ul className="opts" aria-label="Options sent to the dentist">
         {message.options.map((o) => (
-          <li key={o.key}>
-            {o.label} <span className="muted">— {o.consequence}</span>
+          <li key={o.key} className={o.key === chosenKey ? 'is-chosen' : undefined}>
+            <span className="box">
+              {o.key === chosenKey && (
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m3.5 8.2 3 3 6-6.4" />
+                </svg>
+              )}
+            </span>
+            <span className="lbl">
+              {o.label}
+              {o.key === chosenKey && <span className="sr-only"> (chosen)</span>}
+            </span>
+            <span className="cons">{o.consequence}</span>
           </li>
         ))}
       </ul>
-    </blockquote>
+    </>
   )
   return (
     <>
       {rescanClearanceMm !== null && (
-        <p>Resolved by rescan, {formatMm(rescanClearanceMm)}</p>
+        <p className="resolved-line">
+          <Glyph name="check" />
+          Resolved by rescan, {formatMm(rescanClearanceMm)}
+        </p>
       )}
       {decision.approvalMode === 'AUTO_POLICY' && decision.policy ? (
-        <p>
-          Auto-sent under policy #{decision.policy.number}, approved by{' '}
-          {decision.policy.approvedBy} on{' '}
-          {dateFormat.format(new Date(decision.policy.approvedAt))}
+        <p className="dispo-meta">
+          <Icon name="policy" />
+          <span>
+            Auto-sent under policy #{decision.policy.number}, approved by{' '}
+            {decision.policy.approvedBy} on{' '}
+            {dateFormat.format(new Date(decision.policy.approvedAt))}
+          </span>
         </p>
       ) : (
-        decision.reviewedBy && <p>Reviewed and sent by {decision.reviewedBy}</p>
+        decision.reviewedBy && (
+          <p className="dispo-meta">
+            <Icon name="person" />
+            <span>Reviewed and sent by {decision.reviewedBy}</span>
+          </p>
+        )
       )}
       {rescanClearanceMm !== null && sentMessage ? (
         <details className="earlier-message">
@@ -129,18 +189,43 @@ function DecisionBody({
       ) : (
         sentMessage
       )}
+      <dl className="signoff">
+        <div>
+          <dt>Decided by</dt>
+          {decision.choice && decision.decidedAt ? (
+            <dd>
+              {decision.decidedBy ? formatStatus(decision.decidedBy) : 'The dentist'}
+            </dd>
+          ) : (
+            <dd className="is-waiting">Not yet signed</dd>
+          )}
+        </div>
+        <div>
+          <dt>Decided at</dt>
+          {decision.choice && decision.decidedAt ? (
+            <dd className="num">
+              <time dateTime={decision.decidedAt}>
+                {dateTimeFormat.format(new Date(decision.decidedAt))}
+              </time>
+            </dd>
+          ) : (
+            <dd className="is-waiting">Waiting</dd>
+          )}
+        </div>
+      </dl>
       {decision.choice && decision.decidedAt ? (
-        <p>
+        <p className="decided-line">
           <strong>{formatStatus(decision.choice)}</strong> chosen by{' '}
           {decision.decidedBy
             ? formatStatus(decision.decidedBy).toLowerCase()
-            : 'the dentist'}{' '}
-          on {new Date(decision.decidedAt).toLocaleString()}
+            : 'the dentist'}
         </p>
       ) : decision.status === 'EXPIRED' ? (
-        <p className="error">The link expired without a decision.</p>
+        <p className="decided-line error">
+          The link expired without a decision.
+        </p>
       ) : (
-        <p className="muted">Waiting for the dentist.</p>
+        <p className="decided-line">Waiting for the dentist.</p>
       )}
       {dentistLink}
     </>
@@ -151,10 +236,10 @@ function DecisionBody({
 function LinkActions({ url }: { url: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <p>
-      <span className="dentist-url">{url}</span>{' '}
+    <>
       <button
         type="button"
+        className="btn btn--quiet"
         onClick={() =>
           navigator.clipboard.writeText(url).then(
             () => setCopied(true),
@@ -162,12 +247,14 @@ function LinkActions({ url }: { url: string }) {
           )
         }
       >
+        <Icon name="copy" />
         {copied ? 'Copied' : 'Copy'}
-      </button>{' '}
-      <a href={url} target="_blank" rel="noopener noreferrer">
+      </button>
+      <a className="btn btn--quiet" href={url} target="_blank" rel="noopener noreferrer">
+        <Icon name="open" />
         Open link
       </a>
-    </p>
+    </>
   )
 }
 

@@ -1,5 +1,6 @@
 import type { CaseDetail } from '../api'
 import { formatEvent } from '../format'
+import { Glyph } from '../ui/Glyph'
 
 const HASH_CHARS = 8
 
@@ -12,49 +13,54 @@ export function EventLog({
   chain: CaseDetail['chain']
 }) {
   return (
-    <section>
-      <h2>
-        Event log{' '}
+    <section aria-labelledby="events-h">
+      <div className="sec-h">
+        <h2 id="events-h">Event log</h2>
         {chain.valid ? (
-          <span className="badge ok">Chain verified ✓</span>
+          <span className="chain ok">
+            <Glyph name="check" />
+            Chain verified
+            <span className="muted">
+              {` · ${events.length} ${events.length === 1 ? 'event' : 'events'}, each hashed with the one before`}
+            </span>
+          </span>
         ) : (
-          <span className="badge bad">
-            Chain verified ✗ (broken at #{chain.brokenAtSeq})
+          <span className="chain bad">
+            <Glyph name="triangle" />
+            Chain broken at event #{chain.brokenAtSeq}
           </span>
         )}
-      </h2>
-      <table className="events">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Transition</th>
-            <th>Actor</th>
-            <th>Time</th>
-            <th>Prev hash</th>
-            <th>Hash</th>
-          </tr>
-        </thead>
-        <tbody>
-          {events.map((e) => (
-            <tr key={e.seq}>
-              <td>{e.seq}</td>
-              <td>{formatEvent(e)}</td>
-              <td>{e.actor}</td>
-              <td className="muted">
-                {new Date(e.createdAt).toLocaleString()}
-              </td>
-              <td>
-                <code title={e.prevHash}>
-                  {e.prevHash.slice(0, HASH_CHARS)}
-                </code>
-              </td>
-              <td>
-                <code title={e.hash}>{e.hash.slice(0, HASH_CHARS)}</code>
-              </td>
+      </div>
+      <div className="table-scroll">
+        <table className="events">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Transition</th>
+              <th>Actor</th>
+              <th>Time</th>
+              <th>Prev hash</th>
+              <th>Hash</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {events.map((e) => (
+              <tr key={e.seq}>
+                <td className="num">{e.seq}</td>
+                <td>{formatEvent(e)}</td>
+                <td>{e.actor}</td>
+                <td className="t num">{new Date(e.createdAt).toLocaleString()}</td>
+                <td>
+                  <code title={e.prevHash}>{e.prevHash.slice(0, HASH_CHARS)}</code>
+                </td>
+                <td>
+                  <code title={e.hash}>{e.hash.slice(0, HASH_CHARS)}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   )
 }

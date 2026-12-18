@@ -89,7 +89,7 @@ export function ReviewEditor({
         </p>
       )}
       {ai ? (
-        <div className={ai.guardrail.passed ? 'muted' : 'error'}>
+        <div className={ai.guardrail.passed ? 'draft-source' : 'draft-source error'}>
           {ai.source === 'llm' ? 'AI draft' : 'Template draft'} · guardrail{' '}
           {ai.guardrail.passed ? 'passed' : 'failed'}
           {ai.guardrail.violations.length > 0 && (
@@ -101,7 +101,7 @@ export function ReviewEditor({
           )}
         </div>
       ) : (
-        <p className="error">AI draft unavailable — write the message</p>
+        <p className="draft-source error">AI draft unavailable — write the message</p>
       )}
       <label>
         Subject
@@ -134,7 +134,7 @@ export function ReviewEditor({
         ))}
       </fieldset>
       {send.error instanceof GuardrailError ? (
-        <div className="error" role="alert">
+        <div className="draft-source error rejected" role="alert">
           The message was rejected:
           <ul>
             {send.error.violations.map((v) => (
@@ -143,9 +143,9 @@ export function ReviewEditor({
           </ul>
         </div>
       ) : (
-        send.error && <p className="error">{send.error.message}</p>
+        send.error && <p className="draft-source error">{send.error.message}</p>
       )}
-      {redraft.error && <p className="error">{redraft.error.message}</p>}
+      {redraft.error && <p className="draft-source error">{redraft.error.message}</p>}
       {confirming && (
         <DiscardConfirm
           question="Redraft and discard your edits?"
@@ -162,6 +162,7 @@ export function ReviewEditor({
         {!confirming && (
           <button
             type="button"
+            className="btn"
             onClick={() => (edited ? setConfirming(true) : redraft.mutate())}
             disabled={redraft.isPending || send.isPending}
           >
@@ -170,6 +171,7 @@ export function ReviewEditor({
         )}
         <button
           type="submit"
+          className="btn btn--primary"
           disabled={!complete || send.isPending || confirming}
         >
           {send.isPending ? 'Sending…' : 'Send to dentist'}

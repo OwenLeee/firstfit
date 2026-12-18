@@ -10,6 +10,7 @@ import { DiscardConfirm } from '../decisions/DiscardConfirm'
 import { useDraftEdited } from '../decisions/draft-edits'
 import { isRxConfirmed } from '../format'
 import { Tooltip } from '../Tooltip'
+import { Glyph } from '../ui/Glyph'
 import { highlightSpans, type Segment } from './highlight'
 
 /** The parts of a case the Rx card reads. */
@@ -139,8 +140,8 @@ export function RxCard({ c }: { c: RxCase }) {
   const rx = c.rx
   if (!rx) {
     return (
-      <section>
-        <h2>Prescription</h2>
+      <section className="rx-card" aria-labelledby="rx-h">
+        <RxHead />
         <p className="muted">No prescription stored yet.</p>
       </section>
     )
@@ -181,8 +182,8 @@ export function RxCard({ c }: { c: RxCase }) {
   )
 
   return (
-    <section className="rx-card">
-      <h2>Prescription</h2>
+    <section className="rx-card" aria-labelledby="rx-h">
+      <RxHead />
       {rx.status === 'FAILED' && (
         <p className="error">AI extraction failed; showing the form fields only.</p>
       )}
@@ -207,6 +208,8 @@ export function RxCard({ c }: { c: RxCase }) {
         confirmedAfterSend(c) && (
         <RecordOnlyNote />
       )}
+      <figure className="rx-quote">
+        <figcaption>Notes, as written</figcaption>
       <p className="rx-notes">
         {rx.notes
           ? withOffsets(highlightSpans(rx.notes, spans, rx.materialMentions)).map(
@@ -221,18 +224,29 @@ export function RxCard({ c }: { c: RxCase }) {
             )
           : <span className="muted">No notes.</span>}
       </p>
+      </figure>
       {merge.issues.length > 0 && (
         <ul className="rx-issues">
           {/* The API words a settled issue as what was confirmed. */}
           {merge.issues.map((issue, i) => (
             <li key={i} className={issue.settled ? 'resolved' : 'error'}>
-              {issue.text}
+              <Glyph name={issue.settled ? 'check' : 'diamond'} />
+              <span>{issue.text}</span>
             </li>
           ))}
         </ul>
       )}
       {canConfirm(c) && <ConfirmRx c={c} rx={rx} />}
     </section>
+  )
+}
+
+function RxHead() {
+  return (
+    <div className="sec-h">
+      <h2 id="rx-h">Prescription</h2>
+      <span className="meta">Portal form and free-text notes</span>
+    </div>
   )
 }
 
@@ -305,8 +319,8 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
         <p className="rx-prompt">{designPrompt(open)}</p>
       )}
       {open.includes('material') && (
-        <span>
-          <label htmlFor={ids.material}>Material</label>{' '}
+        <span className="field">
+          <label htmlFor={ids.material}>Material</label>
           <select
             id={ids.material}
             value={material}
@@ -322,16 +336,16 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
         </span>
       )}
       {open.includes('fdi') && (
-        <span>
+        <span className="tooth-confirm">
           <input
             id={ids.tooth}
             type="checkbox"
             checked={tooth}
             onChange={(e) => setTooth(e.target.checked)}
-          />{' '}
+          />
           <label htmlFor={ids.tooth}>
             Confirm tooth {c.toothFdi} (the scanned tooth)
-          </label>{' '}
+          </label>
           <span className="muted">
             If the dentist meant another tooth, check with the dentist; the
             guarantee stays pending.
@@ -339,8 +353,8 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
         </span>
       )}
       {open.includes('shade') && (
-        <span>
-          <label htmlFor={ids.shade}>Shade</label>{' '}
+        <span className="field">
+          <label htmlFor={ids.shade}>Shade</label>
           <input
             id={ids.shade}
             type="text"
@@ -364,6 +378,7 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
       ) : (
         <button
           type="button"
+          className="btn btn--primary"
           disabled={ready === null || confirm.isPending}
           onClick={() => {
             if (!ready) return
