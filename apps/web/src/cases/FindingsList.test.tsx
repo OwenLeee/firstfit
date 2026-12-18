@@ -45,9 +45,9 @@ describe('FindingsList', () => {
     render(<FindingsList findings={[clearance, rxConflict, rxUnclear]} />)
     const items = screen.getAllByRole('listitem').map((li) => li.textContent)
     expect(items).toEqual([
-      'Clearance · 0.62 mm measured vs 1.00 mm required · medium',
-      'Rx conflict · The form says lithium disilicate (e.max) but the notes say zirconia. · low',
-      'Rx unclear · The notes seem to say full-metal, but not clearly enough to be sure. · low',
+      'Clearance · 0.62 mm measured vs 1.00 mm required · Medium severity',
+      'Rx conflict · The form says lithium disilicate (e.max) but the notes say zirconia. · Low severity',
+      'Rx unclear · The notes seem to say full-metal, but not clearly enough to be sure. · Low severity',
     ])
   })
 

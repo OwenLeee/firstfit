@@ -19,6 +19,11 @@ const CONFIRM_KEY: Record<Issue['field'], string> = {
 }
 
 /** The Rx issue a finding was raised for, once a technician settled it. */
+/** "Medium severity": the level in words, never the bare enum. */
+function severityLabel(severity: QcFinding['severity']): string {
+  return `${severity.charAt(0)}${severity.slice(1).toLowerCase()} severity`
+}
+
 function settledIssue(f: QcFinding, rx: Rx | null): Issue | undefined {
   const type = ISSUE_TYPE[f.type]
   if (!type || !rx || !f.detail) return undefined
@@ -65,7 +70,7 @@ export function FindingsList({
               <span>
                 {formatFinding(f)} ·{' '}
                 <span className={`severity severity-${f.severity}`}>
-                  {f.severity.toLowerCase()}
+                  {severityLabel(f.severity)}
                 </span>
                 <span className="resolved-by">
                   Resolved · {settled.text}
@@ -87,7 +92,7 @@ export function FindingsList({
             <span>
               {formatFinding(f)} ·{' '}
               <span className={`severity severity-${f.severity}`}>
-                {f.severity.toLowerCase()}
+                {severityLabel(f.severity)}
               </span>
             </span>
           </li>
