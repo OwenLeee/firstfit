@@ -70,7 +70,9 @@ function withBelowMarks(material: MeshStandardMaterial, threshold: { value: numb
             if (below > 0.0 && mod(gl_FragCoord.x + gl_FragCoord.y, 9.0) < 2.6) {
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.004, 0.001), 0.6);
             }
-            if (abs(below) < w * 0.9) diffuseColor.rgb = vec3(0.003);
+            // A hairline: about one pixel wide, softened at its edges.
+            float line = 1.0 - smoothstep(0.0, w * 0.75, abs(below));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.003), line * 0.85);
           }
         }`,
       )
