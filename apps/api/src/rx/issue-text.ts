@@ -1,5 +1,6 @@
 import type { components } from '@firstfit/contracts/engine';
 import { displayEngineMaterialName } from './material.js';
+import { RX_UNAVAILABLE_DETAIL, RX_UNREADABLE_DETAIL } from './stand-in.js';
 
 type RxIssue = components['schemas']['RxIssue'];
 type Field = RxIssue['field'];
@@ -20,6 +21,8 @@ const UNCERTAIN = new RegExp(
 );
 const TOOTH_MISMATCH = /^Rx tooth (\S+) differs from case tooth (\S+)$/;
 const UNRECOGNISED = /is not a recognised value$/;
+/** The engine's detail when it could not finish reading the notes. */
+const EXTRACTION_FAILED = /^extraction failed\b/;
 
 const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r' };
 
@@ -56,6 +59,12 @@ export function issueText(issue: RxIssue): string {
       return `The form says ${value(field, unrepr(m[1]))} but the notes say ${value(field, unrepr(m[2]))}.`;
     }
     return `The form and the notes disagree on the ${name}.`;
+  }
+  if (EXTRACTION_FAILED.test(detail) || detail === RX_UNREADABLE_DETAIL) {
+    return 'The prescription notes could not be read automatically.';
+  }
+  if (detail === RX_UNAVAILABLE_DETAIL) {
+    return 'The prescription notes have not been read yet; the reading service was unavailable.';
   }
   if (UNRECOGNISED.test(detail)) {
     return `The ${name} given is not one the lab recognises.`;

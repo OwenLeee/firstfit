@@ -114,6 +114,33 @@ describe('issueText', () => {
       { type: 'rx_low_confidence', field: 'shade', detail: 'garbled' },
       'The shade in the notes is unclear.',
     ],
+    [
+      'an extraction the engine could not finish',
+      {
+        type: 'rx_low_confidence',
+        field: 'material',
+        detail: 'extraction failed: model returned invalid JSON',
+      },
+      'The prescription notes could not be read automatically.',
+    ],
+    [
+      'notes the engine refused to read',
+      {
+        type: 'rx_low_confidence',
+        field: 'material',
+        detail: 'prescription notes could not be read automatically',
+      },
+      'The prescription notes could not be read automatically.',
+    ],
+    [
+      'notes not read because the engine was unavailable',
+      {
+        type: 'rx_low_confidence',
+        field: 'material',
+        detail: 'extraction service unavailable',
+      },
+      'The prescription notes have not been read yet; the reading service was unavailable.',
+    ],
   ] as const)('says %s in plain words', (_, issue, text) => {
     expect(issueText(issue)).toBe(text);
   });
