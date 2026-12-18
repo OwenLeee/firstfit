@@ -918,6 +918,10 @@
             "type": "string",
             "description": "The material as a dentist reads it, e.g. \"lithium disilicate (e.max)\""
           },
+          "tooltip": {
+            "type": "string",
+            "description": "What to show when the term is pointed at: an abbreviation's expansion (e.g. \"full-contour zirconia\" for \"FCZ\"), otherwise the material name"
+          },
           "text": {
             "type": "string",
             "description": "The term as written in the notes"
@@ -934,6 +938,7 @@
         "required": [
           "material",
           "materialName",
+          "tooltip",
           "text",
           "start",
           "end"

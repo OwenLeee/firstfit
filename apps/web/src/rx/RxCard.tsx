@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type KeyboardEvent, useId, useRef, useState } from 'react'
 import {
   type CaseDetail,
   type Material,
@@ -135,10 +135,10 @@ export function RxCard({ c }: { c: RxCase }) {
       <p className="rx-notes">
         {rx.notes
           ? highlightSpans(rx.notes, spans, rx.materialMentions).map((seg, i) =>
-              seg.highlighted ? (
-                <mark key={i} title={seg.title}>
-                  {seg.text}
-                </mark>
+              seg.tooltip ? (
+                <MentionMark key={i} text={seg.text} tooltip={seg.tooltip} />
+              ) : seg.highlighted ? (
+                <mark key={i}>{seg.text}</mark>
               ) : (
                 <span key={i}>{seg.text}</span>
               ),
@@ -162,6 +162,47 @@ export function RxCard({ c }: { c: RxCase }) {
       )}
       {canConfirm(c) && <ConfirmMaterial c={c} />}
     </section>
+  )
+}
+
+/**
+ * A highlighted term that names a material. Its tooltip shows on hover,
+ * keyboard focus and tap or click (a second tap hides it); Escape or
+ * leaving it hides it.
+ */
+function MentionMark({ text, tooltip }: { text: string; tooltip: string }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  // Whether it was open when the pointer went down, before the hover or focus
+  // that the same tap or click brings opened it.
+  const openAtPointerDown = useRef<boolean | null>(null)
+  return (
+    <span className="rx-mention">
+      <mark
+        tabIndex={0}
+        aria-describedby={id}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onPointerDown={() => {
+          openAtPointerDown.current = open
+        }}
+        onClick={() => {
+          const wasOpen = openAtPointerDown.current ?? open
+          openAtPointerDown.current = null
+          setOpen(!wasOpen)
+        }}
+        onKeyDown={(e: KeyboardEvent) => {
+          if (e.key === 'Escape') setOpen(false)
+        }}
+      >
+        {text}
+      </mark>
+      <span role="tooltip" id={id} className="rx-tooltip" hidden={!open}>
+        {tooltip}
+      </span>
+    </span>
   )
 }
 

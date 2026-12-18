@@ -310,6 +310,13 @@ export class RxMaterialMentionDto {
 
   @ApiProperty({
     type: String,
+    description:
+      'What to show when the term is pointed at: an abbreviation\'s expansion (e.g. "full-contour zirconia" for "FCZ"), otherwise the material name',
+  })
+  tooltip: string;
+
+  @ApiProperty({
+    type: String,
     description: 'The term as written in the notes',
   })
   text: string;

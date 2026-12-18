@@ -40,8 +40,8 @@ describe('highlightSpans', () => {
       start: number,
       end: number,
       text: string,
-      materialName: string,
-    ): Mention => ({ start, end, text, materialName })
+      tooltip: string,
+    ): Mention => ({ start, end, text, tooltip })
 
     it('highlights a mention the evidence did not cover, naming its material', () => {
       const notes = 'zirc pls, form says e.max'
@@ -51,9 +51,9 @@ describe('highlightSpans', () => {
           mention(20, 25, 'e.max', 'lithium disilicate (e.max)'),
         ]),
       ).toEqual([
-        { text: 'zirc', highlighted: true, title: 'zirconia' },
+        { text: 'zirc', highlighted: true, tooltip: 'zirconia' },
         { text: ' pls, form says ', highlighted: false },
-        { text: 'e.max', highlighted: true, title: 'lithium disilicate (e.max)' },
+        { text: 'e.max', highlighted: true, tooltip: 'lithium disilicate (e.max)' },
       ])
     })
 
@@ -67,7 +67,7 @@ describe('highlightSpans', () => {
         {
           text: 'full-contour zirconia crown',
           highlighted: true,
-          title: 'zirconia',
+          tooltip: 'zirconia',
         },
       ])
     })
@@ -82,8 +82,19 @@ describe('highlightSpans', () => {
         {
           text: 'emax zirc',
           highlighted: true,
-          title: 'lithium disilicate (e.max), zirconia',
+          tooltip: 'lithium disilicate (e.max), zirconia',
         },
+      ])
+    })
+
+    it('shows the tooltip the API gives, e.g. an abbreviation expanded', () => {
+      expect(
+        highlightSpans('#36 FCZ', [], [
+          mention(4, 7, 'FCZ', 'full-contour zirconia'),
+        ]),
+      ).toEqual([
+        { text: '#36 ', highlighted: false },
+        { text: 'FCZ', highlighted: true, tooltip: 'full-contour zirconia' },
       ])
     })
 
@@ -101,7 +112,7 @@ describe('highlightSpans', () => {
         highlightSpans('🦷 FCZ', [], [mention(2, 5, 'FCZ', 'zirconia')]),
       ).toEqual([
         { text: '🦷 ', highlighted: false },
-        { text: 'FCZ', highlighted: true, title: 'zirconia' },
+        { text: 'FCZ', highlighted: true, tooltip: 'zirconia' },
       ])
     })
 

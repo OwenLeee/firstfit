@@ -58,6 +58,23 @@ MaterialDisplayNames: type[BaseModel] = create_model(
 )
 
 
+# What each abbreviation in MATERIAL_SYNONYMS stands for, keyed lowercase.
+MATERIAL_ABBREVIATIONS: dict[str, str] = {
+    "fcz": "full-contour zirconia",
+    "zr": "zirconia",
+    "lds": "lithium disilicate",
+    "pfm": "porcelain fused to metal",
+    "fgc": "full gold crown",
+    "fmc": "full metal crown",
+}
+
+# Fixed like MaterialDisplayNames, so the expansions are in the OpenAPI document.
+MaterialAbbreviations: type[BaseModel] = create_model(
+    "MaterialAbbreviations",
+    **{a: (Literal[full], ...) for a, full in MATERIAL_ABBREVIATIONS.items()},  # type: ignore[call-overload, valid-type]
+)
+
+
 def display_material(material: str | None) -> str:
     if material is None:
         return "the material"

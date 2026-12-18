@@ -14,7 +14,11 @@ import type {
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { issueText } from '../rx/issue-text.js';
-import { displayMaterial, toPrismaMaterial } from '../rx/material.js';
+import {
+  displayMaterial,
+  mentionTooltip,
+  toPrismaMaterial,
+} from '../rx/material.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
 import { verifyChain } from './case-hash.js';
@@ -147,6 +151,7 @@ export class CasesService {
             ).map((m) => ({
               ...m,
               materialName: displayMaterial(toPrismaMaterial(m.material)),
+              tooltip: mentionTooltip(m.text, m.material),
             })),
             confirmedBy: rx.confirmedBy,
           }

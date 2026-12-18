@@ -437,6 +437,7 @@ describe('CasesController (integration)', () => {
       {
         material: 'zirconia',
         materialName: 'zirconia',
+        tooltip: 'full-contour zirconia',
         text: 'FCZ',
         start: 4,
         end: 7,
@@ -454,6 +455,7 @@ describe('CasesController (integration)', () => {
       {
         material: 'lithium_disilicate',
         materialName: 'lithium disilicate (e.max)',
+        tooltip: 'lithium disilicate (e.max)',
         text: 'emax',
         start: 4,
         end: 8,

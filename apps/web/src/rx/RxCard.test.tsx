@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { CaseDetail } from '../api'
@@ -36,7 +37,14 @@ function caseWith(
       latencyMs: 0,
       confirmedBy: null,
       materialMentions: [
-        { material: 'zirconia', materialName: 'zirconia', text: 'FCZ', start: 4, end: 7 },
+        {
+          material: 'zirconia',
+          materialName: 'zirconia',
+          tooltip: 'full-contour zirconia',
+          text: 'FCZ',
+          start: 4,
+          end: 7,
+        },
       ],
       merge: {
         material: { ...field, value: 'zirconia', source: 'llm' },
@@ -84,29 +92,112 @@ describe('RxCard confirm action', () => {
   })
 })
 
+const mention = (
+  material: 'zirconia' | 'lithium_disilicate',
+  materialName: string,
+  tooltip: string,
+  text: string,
+  start: number,
+) => ({ material, materialName, tooltip, text, start, end: start + text.length })
+
+/** A case whose notes name zirconia as "FCZ" and lithium disilicate as "e.max". */
+function notesCase(): RxCase {
+  const c = caseWith('PENDING_REVIEW', 'NOT_APPLICABLE')
+  c.rx = {
+    ...c.rx!,
+    notes: 'FCZ pls, form says e.max',
+    materialMentions: [
+      mention('zirconia', 'zirconia', 'full-contour zirconia', 'FCZ', 0),
+      mention(
+        'lithium_disilicate',
+        'lithium disilicate (e.max)',
+        'lithium disilicate (e.max)',
+        'e.max',
+        19,
+      ),
+    ],
+  }
+  return c
+}
+
+const renderDom = (c: RxCase) =>
+  rtlRender(
+    <QueryClientProvider client={new QueryClient()}>
+      <RxCard c={c} />
+    </QueryClientProvider>,
+  )
+
+const markFor = (text: string) =>
+  screen.getByText(text, { selector: 'mark' })
+
 describe('RxCard notes', () => {
-  it('highlights every material mention, naming its material', () => {
-    const c = caseWith('PENDING_REVIEW', 'NOT_APPLICABLE')
-    c.rx = {
-      ...c.rx!,
-      notes: 'zirc pls, form says e.max',
-      materialMentions: [
-        { material: 'zirconia', materialName: 'zirconia', text: 'zirc', start: 0, end: 4 },
-        {
-          material: 'lithium_disilicate',
-          materialName: 'lithium disilicate (e.max)',
-          text: 'e.max',
-          start: 20,
-          end: 25,
-        },
-      ],
-    }
-    const html = render(c)
-    expect(html).toContain('<mark title="zirconia">zirc</mark>')
-    expect(html).toContain('<mark title="lithium disilicate (e.max)">e.max</mark>')
+  it('makes every material mention focusable, described by its tooltip', () => {
+    renderDom(notesCase())
+    const fcz = markFor('FCZ')
+    expect(fcz.tabIndex).toBe(0)
+    expect(fcz.getAttribute('title')).toBeNull()
+    const tip = document.getElementById(fcz.getAttribute('aria-describedby')!)
+    expect(tip?.getAttribute('role')).toBe('tooltip')
+    expect(tip?.textContent).toBe('full-contour zirconia')
+    expect(markFor('e.max').getAttribute('aria-describedby')).not.toBe(
+      fcz.getAttribute('aria-describedby'),
+    )
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
-  it('highlights the evidence span with no title when no material is named', () => {
+  it('shows the tooltip on keyboard focus and hides it on Escape', () => {
+    renderDom(notesCase())
+    const fcz = markFor('FCZ')
+    fireEvent.focus(fcz)
+    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    fireEvent.keyDown(fcz, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('hides the tooltip when focus leaves', () => {
+    renderDom(notesCase())
+    const emax = markFor('e.max')
+    fireEvent.focus(emax)
+    expect(screen.getByRole('tooltip').textContent).toBe(
+      'lithium disilicate (e.max)',
+    )
+    fireEvent.blur(emax)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('shows the tooltip on hover', () => {
+    renderDom(notesCase())
+    const fcz = markFor('FCZ')
+    fireEvent.mouseEnter(fcz)
+    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    fireEvent.mouseLeave(fcz)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('toggles the tooltip on tap or click', () => {
+    renderDom(notesCase())
+    const fcz = markFor('FCZ')
+    fireEvent.click(fcz)
+    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+    fireEvent.click(fcz)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('keeps the tooltip open after a tap, which focuses as it clicks', () => {
+    renderDom(notesCase())
+    const fcz = markFor('FCZ')
+    fireEvent.pointerDown(fcz)
+    fireEvent.mouseEnter(fcz)
+    fireEvent.focus(fcz)
+    fireEvent.click(fcz)
+    expect(screen.getByRole('tooltip').textContent).toBe('full-contour zirconia')
+
+    fireEvent.pointerDown(fcz)
+    fireEvent.click(fcz)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('highlights the evidence span with no tooltip when no material is named', () => {
     const c = caseWith('PENDING_REVIEW', 'NOT_APPLICABLE')
     c.rx = {
       ...c.rx!,

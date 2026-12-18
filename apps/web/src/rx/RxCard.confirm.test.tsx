@@ -51,6 +51,7 @@ function conflictCase(
         {
           material: 'lithium_disilicate',
           materialName: 'lithium disilicate (e.max)',
+          tooltip: 'lithium disilicate (e.max)',
           text: 'emax',
           start: 4,
           end: 8,

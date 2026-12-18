@@ -17,7 +17,12 @@ from engine.messages.templates import UnknownTemplate, render_template
 from engine.rx.extractors import RxExtractor, extractor_from_env
 from engine.rx.schema import RxExtractRequest, RxExtractResponse
 from engine.rx.service import run_rx_extraction
-from engine.rx.vocab import MATERIAL_DISPLAY_NAMES, MaterialDisplayNames
+from engine.rx.vocab import (
+    MATERIAL_ABBREVIATIONS,
+    MATERIAL_DISPLAY_NAMES,
+    MaterialAbbreviations,
+    MaterialDisplayNames,
+)
 from engine.service import ClearanceRequest, ClearanceResponse, run_clearance
 from engine.storage import KeyNotFound, Storage, storage_from_env
 
@@ -48,6 +53,13 @@ def health() -> dict[str, str]:
 def material_display_names() -> dict[str, str]:
     """How each material is named to a dentist or a technician."""
     return MATERIAL_DISPLAY_NAMES
+
+
+# Exists so the expansions are published in the OpenAPI document (and contracts).
+@app.get("/v1/materials/abbreviations", response_model=MaterialAbbreviations)
+def material_abbreviations() -> dict[str, str]:
+    """What each material abbreviation in the notes vocabulary stands for."""
+    return MATERIAL_ABBREVIATIONS
 
 
 @app.post("/v1/clearance", response_model=ClearanceResponse)

@@ -295,6 +295,32 @@ code {
   background: #fff1a8;
 }
 
+.rx-mention {
+  position: relative;
+}
+
+.rx-mention mark {
+  cursor: help;
+}
+
+.rx-tooltip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  z-index: 10;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #1f2430;
+  color: #fff;
+  font-size: 0.8em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rx-tooltip[hidden] {
+  display: none;
+}
+
 .rx-issues .resolved {
   color: #6b7180;
 }

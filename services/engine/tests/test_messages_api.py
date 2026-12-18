@@ -1,7 +1,12 @@
 from fastapi.testclient import TestClient
 
 from engine.main import app
-from engine.rx.vocab import MATERIAL_DISPLAY_NAMES, MATERIALS
+from engine.rx.vocab import (
+    MATERIAL_ABBREVIATIONS,
+    MATERIAL_DISPLAY_NAMES,
+    MATERIAL_SYNONYMS,
+    MATERIALS,
+)
 
 client = TestClient(app)
 
@@ -55,3 +60,28 @@ def test_material_names_are_fixed_in_the_openapi_schema():
     schema = app.openapi()["components"]["schemas"]["MaterialDisplayNames"]
     assert set(schema["required"]) == set(MATERIALS)
     assert {m: p["const"] for m, p in schema["properties"].items()} == MATERIAL_DISPLAY_NAMES
+
+
+def test_material_abbreviations_expand_real_abbreviations_in_the_synonyms():
+    assert MATERIAL_ABBREVIATIONS == {
+        "fcz": "full-contour zirconia",
+        "zr": "zirconia",
+        "lds": "lithium disilicate",
+        "pfm": "porcelain fused to metal",
+        "fgc": "full gold crown",
+        "fmc": "full metal crown",
+    }
+    synonyms = {t for terms in MATERIAL_SYNONYMS.values() for t in terms}
+    assert set(MATERIAL_ABBREVIATIONS) <= synonyms
+
+
+def test_material_abbreviations_route():
+    r = client.get("/v1/materials/abbreviations")
+    assert r.status_code == 200
+    assert r.json() == MATERIAL_ABBREVIATIONS
+
+
+def test_material_abbreviations_are_fixed_in_the_openapi_schema():
+    schema = app.openapi()["components"]["schemas"]["MaterialAbbreviations"]
+    assert set(schema["required"]) == set(MATERIAL_ABBREVIATIONS)
+    assert {a: p["const"] for a, p in schema["properties"].items()} == MATERIAL_ABBREVIATIONS

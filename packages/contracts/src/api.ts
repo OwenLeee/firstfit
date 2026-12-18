@@ -338,6 +338,8 @@ export interface components {
             material: components["schemas"]["RxMaterialName"];
             /** @description The material as a dentist reads it, e.g. "lithium disilicate (e.max)" */
             materialName: string;
+            /** @description What to show when the term is pointed at: an abbreviation's expansion (e.g. "full-contour zirconia" for "FCZ"), otherwise the material name */
+            tooltip: string;
             /** @description The term as written in the notes */
             text: string;
             /** @description Offset of the first character in the notes, in Unicode code points */

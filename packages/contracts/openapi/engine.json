@@ -416,6 +416,50 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "MaterialAbbreviations": {
+        "properties": {
+          "fcz": {
+            "const": "full-contour zirconia",
+            "title": "Fcz",
+            "type": "string"
+          },
+          "fgc": {
+            "const": "full gold crown",
+            "title": "Fgc",
+            "type": "string"
+          },
+          "fmc": {
+            "const": "full metal crown",
+            "title": "Fmc",
+            "type": "string"
+          },
+          "lds": {
+            "const": "lithium disilicate",
+            "title": "Lds",
+            "type": "string"
+          },
+          "pfm": {
+            "const": "porcelain fused to metal",
+            "title": "Pfm",
+            "type": "string"
+          },
+          "zr": {
+            "const": "zirconia",
+            "title": "Zr",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fcz",
+          "zr",
+          "lds",
+          "pfm",
+          "fgc",
+          "fmc"
+        ],
+        "title": "MaterialAbbreviations",
+        "type": "object"
+      },
       "MaterialDisplayNames": {
         "properties": {
           "full_metal": {
@@ -1147,6 +1191,25 @@
           }
         },
         "summary": "Clearance"
+      }
+    },
+    "/v1/materials/abbreviations": {
+      "get": {
+        "description": "What each material abbreviation in the notes vocabulary stands for.",
+        "operationId": "material_abbreviations_v1_materials_abbreviations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialAbbreviations"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Material Abbreviations"
       }
     },
     "/v1/materials/display-names": {

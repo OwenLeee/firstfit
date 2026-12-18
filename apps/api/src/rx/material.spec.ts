@@ -3,6 +3,7 @@ import {
   displayMaterial,
   ENGINE_MATERIALS,
   fromPrismaMaterial,
+  mentionTooltip,
   toPrismaMaterial,
 } from './material.js';
 
@@ -37,5 +38,29 @@ describe('displayMaterial', () => {
     for (const m of Object.values(Material)) {
       expect(displayMaterial(m)).toMatch(/\S/);
     }
+  });
+});
+
+describe('mentionTooltip', () => {
+  it.each([
+    ['FCZ', 'zirconia', 'full-contour zirconia'],
+    ['fcz', 'zirconia', 'full-contour zirconia'],
+    ['Zr', 'zirconia', 'zirconia'],
+    ['LDS', 'lithium_disilicate', 'lithium disilicate'],
+    ['PFM', 'pfm', 'porcelain fused to metal'],
+    ['FGC', 'full_metal', 'full gold crown'],
+    ['fmc', 'full_metal', 'full metal crown'],
+  ] as const)('expands the abbreviation %s', (text, material, tooltip) => {
+    expect(mentionTooltip(text, material)).toBe(tooltip);
+  });
+
+  it.each([
+    ['zirc', 'zirconia', 'zirconia'],
+    ['BruxZir', 'zirconia', 'zirconia'],
+    ['Katana', 'zirconia', 'zirconia'],
+    ['e.max', 'lithium_disilicate', 'lithium disilicate (e.max)'],
+    ['gold crown', 'full_metal', 'full-metal'],
+  ] as const)('names the material for %s', (text, material, tooltip) => {
+    expect(mentionTooltip(text, material)).toBe(tooltip);
   });
 });
