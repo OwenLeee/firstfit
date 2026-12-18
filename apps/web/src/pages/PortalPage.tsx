@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useCases, useScenarios, useSimulateIntake, useSimulateRescan } from '../api'
 import { formatStatus } from '../format'
 
@@ -7,6 +8,13 @@ export function PortalPage() {
   const cases = useCases()
   const simulate = useSimulateIntake()
   const rescan = useSimulateRescan()
+  // Mutation state updates a tick late, so a fast double click needs its own guard.
+  const inFlight = useRef(new Set<string>())
+  const once = (key: string, run: (done: { onSettled: () => void }) => void) => {
+    if (inFlight.current.has(key)) return
+    inFlight.current.add(key)
+    run({ onSettled: () => inFlight.current.delete(key) })
+  }
   const onHold = cases.data?.filter((c) => c.status === 'ON_HOLD') ?? []
 
   return (
@@ -22,10 +30,12 @@ export function PortalPage() {
             <p className="muted">{s.doctorName}</p>
             <button
               type="button"
-              onClick={() => simulate.mutate(s.key)}
+              onClick={() => once(`scan:${s.key}`, (cb) => simulate.mutate(s.key, cb))}
               disabled={simulate.isPending}
             >
-              Dentist finished scan
+              {simulate.isPending && simulate.variables === s.key
+                ? 'Submitting…'
+                : 'Dentist finished scan'}
             </button>
           </article>
         ))}
@@ -47,10 +57,12 @@ export function PortalPage() {
             </span>{' '}
             <button
               type="button"
-              onClick={() => rescan.mutate(c.id)}
+              onClick={() => once(`rescan:${c.id}`, (cb) => rescan.mutate(c.id, cb))}
               disabled={rescan.isPending}
             >
-              Submit rescan
+              {rescan.isPending && rescan.variables === c.id
+                ? 'Submitting…'
+                : 'Submit rescan'}
             </button>
           </li>
         ))}
