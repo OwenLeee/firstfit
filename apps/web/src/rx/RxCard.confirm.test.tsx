@@ -199,6 +199,29 @@ describe('RxCard material confirm while the case waits', () => {
     },
   )
 
+  it.each(['AWAITING_DECISION', 'ON_HOLD'] as const)(
+    'keeps saying so in %s after the technician confirms',
+    (status) => {
+      const { rerender } = renderCard(conflictCase(status))
+      expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
+
+      rerender(
+        <QueryClientProvider client={new QueryClient()}>
+          <DraftEditsProvider>
+            <RxCard c={confirmedCase(status)} />
+          </DraftEditsProvider>
+        </QueryClientProvider>,
+      )
+      expect(screen.queryByRole('button', { name: 'Confirm material' })).toBeNull()
+      expect(screen.getAllByText(RECORD_ONLY)).toHaveLength(1)
+    },
+  )
+
+  it('has no such note after a confirm in PENDING_REVIEW', () => {
+    renderCard(confirmedCase('PENDING_REVIEW'))
+    expect(screen.queryByText(RECORD_ONLY)).toBeNull()
+  })
+
   it('has no such note in PENDING_REVIEW', () => {
     renderCard(conflictCase('PENDING_REVIEW'))
     expect(screen.queryByText(RECORD_ONLY)).toBeNull()

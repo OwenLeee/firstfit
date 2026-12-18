@@ -58,6 +58,15 @@ const WAITING: CaseDetail['status'][] = [
 /** A confirm there is only recorded; the request already sent stays. */
 const RECORD_ONLY: CaseDetail['status'][] = ['AWAITING_DECISION', 'ON_HOLD']
 
+function RecordOnlyNote() {
+  return (
+    <p className="muted">
+      Recorded for the lab; the message already sent to the dentist is not
+      changed.
+    </p>
+  )
+}
+
 /**
  * Whether the technician can confirm the material now: in Rx review, on a
  * passed case whose guarantee waits on the Rx, or while the case waits and
@@ -119,6 +128,10 @@ export function RxCard({ c }: { c: RxCase }) {
           )
         })}
       </dl>
+      {/* After a confirm the control is gone; the note stays under Material. */}
+      {technicianMaterial && RECORD_ONLY.includes(c.status) && (
+        <RecordOnlyNote />
+      )}
       <p className="rx-notes">
         {rx.notes
           ? highlightSpans(rx.notes, spans, rx.materialMentions).map((seg, i) =>
@@ -210,12 +223,7 @@ function ConfirmMaterial({ c }: { c: RxCase }) {
           {confirm.isPending ? 'Confirming…' : 'Confirm material'}
         </button>
       )}
-      {RECORD_ONLY.includes(c.status) && (
-        <p className="muted">
-          Recorded for the lab; the message already sent to the dentist is not
-          changed.
-        </p>
-      )}
+      {RECORD_ONLY.includes(c.status) && <RecordOnlyNote />}
       {confirm.error && <p className="error">{confirm.error.message}</p>}
     </div>
   )
