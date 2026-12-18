@@ -799,6 +799,15 @@ input[type='radio'] {
   gap: var(--ff-s-3);
 }
 
+.reading-head {
+  align-items: end;
+}
+
+.reading-head .tol-scale {
+  margin-top: 0;
+  font-weight: 500;
+}
+
 .reading .val {
   font-size: var(--ff-t-num);
   font-weight: 620;
@@ -2395,6 +2404,42 @@ input[type='radio'] {
   .chrome {
     padding: 0 var(--ff-s-4);
     gap: var(--ff-s-3);
+  }
+
+  /* The case register becomes one card row per case: id, status, reading. */
+  .case-register,
+  .case-register tbody {
+    display: block;
+  }
+
+  .case-register thead {
+    display: none;
+  }
+
+  .case-register .case-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--ff-s-2) var(--ff-s-4);
+    padding: var(--ff-s-4) 0;
+    border-bottom: var(--ff-hair);
+  }
+
+  .case-register td {
+    padding: 0;
+    border: 0;
+  }
+
+  .case-register .col-opt {
+    display: none;
+  }
+
+  .case-register td.col-reading {
+    grid-column: 1 / -1;
+  }
+
+  .case-register .reading {
+    grid-template-columns: 86px minmax(0, 1fr);
   }
 
   .live .live-text {

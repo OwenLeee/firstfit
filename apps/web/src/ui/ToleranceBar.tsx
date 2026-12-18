@@ -86,11 +86,17 @@ export function ToleranceBar({
   )
 }
 
-/** Labels under a ruler: 0.0 to 2.0 mm. */
-export function ToleranceScale({ className }: { className?: string }) {
+/** Labels for a ruler: 0.0 to 2.0 mm, evenly spaced. */
+export function ToleranceScale({
+  className,
+  ticks = [0, 0.5, 1, 1.5, 2],
+}: {
+  className?: string
+  ticks?: number[]
+}) {
   return (
     <div className={className ? `tol-scale ${className}` : 'tol-scale'} aria-hidden="true">
-      {[0, 0.5, 1, 1.5, 2].map((t) => (
+      {ticks.map((t) => (
         <span key={t}>{t.toFixed(1)}</span>
       ))}
     </div>

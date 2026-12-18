@@ -18,7 +18,7 @@ import {
 } from '../format'
 import { Glyph } from '../ui/Glyph'
 import { StatusStamp } from '../ui/StatusStamp'
-import { ToleranceBar } from '../ui/ToleranceBar'
+import { ToleranceBar, ToleranceScale } from '../ui/ToleranceBar'
 
 type Tab = 'all' | 'review' | 'auto'
 
@@ -90,18 +90,25 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
   if (cases.length === 0) return <p className="state">{empty}</p>
   return (
     <div className="table-scroll">
-      <table className="cases register">
+      <table className="cases register case-register">
         <thead>
           <tr>
             <th>Case</th>
             <th>Status</th>
-            <th>Doctor</th>
-            <th title="FDI tooth number">Tooth</th>
-            <th>Guarantee</th>
-            <th>Min clearance</th>
-            <th>Threshold</th>
-            <th className="when">Created</th>
-            <th className="when">Updated</th>
+            <th className="col-opt">Doctor</th>
+            <th className="col-opt" title="FDI tooth number">
+              Tooth
+            </th>
+            <th className="col-opt">Guarantee</th>
+            <th className="col-reading">
+              <div className="reading reading-head">
+                <span>Min clearance</span>
+                <ToleranceScale ticks={[0, 1, 2]} />
+              </div>
+            </th>
+            <th className="col-opt">Threshold</th>
+            <th className="when col-opt">Created</th>
+            <th className="when col-opt">Updated</th>
           </tr>
         </thead>
         <tbody>
@@ -122,25 +129,25 @@ function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
                   </span>
                 )}
               </td>
-              <td className="nowrap">{c.doctorName}</td>
-              <td className="tooth num">{c.toothFdi}</td>
-              <td>
+              <td className="nowrap col-opt">{c.doctorName}</td>
+              <td className="tooth num col-opt">{c.toothFdi}</td>
+              <td className="col-opt">
                 <GuaranteeBadge
                   status={c.guaranteeStatus}
                   toothFdi={c.toothFdi}
                   compact
                 />
               </td>
-              <td className="nowrap">
+              <td className="nowrap col-reading">
                 <Reading c={c} />
               </td>
-              <td className={openRange(c) ? 'thr' : 'thr nowrap'}>
+              <td className={openRange(c) ? 'thr col-opt' : 'thr nowrap col-opt'}>
                 {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}
               </td>
-              <td className="when nowrap">
+              <td className="when nowrap col-opt">
                 <ShortTime iso={c.createdAt} />
               </td>
-              <td className="when nowrap">
+              <td className="when nowrap col-opt">
                 <ShortTime iso={c.updatedAt} />
               </td>
             </tr>

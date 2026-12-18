@@ -82,11 +82,10 @@ describe('CaseListPage rows', () => {
   it('has every column, with short headers', async () => {
     await renderPage()
     const table = screen.getAllByRole('table')[0]
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((th) => th.textContent),
-    ).toEqual([
+    // Accessible names, in order: the clearance header also carries a
+    // visual-only 0 to 2 mm scale for the rulers below it.
+    const headers = within(table).getAllByRole('columnheader')
+    const names = [
       'Case',
       'Status',
       'Doctor',
@@ -96,7 +95,11 @@ describe('CaseListPage rows', () => {
       'Threshold',
       'Created',
       'Updated',
-    ])
+    ]
+    expect(headers).toHaveLength(names.length)
+    names.forEach((name, i) => {
+      expect(within(table).getByRole('columnheader', { name })).toBe(headers[i])
+    })
     expect(
       within(table).getByRole('columnheader', { name: 'Tooth' }).title,
     ).toBe('FDI tooth number')
