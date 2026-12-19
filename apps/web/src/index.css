@@ -2512,6 +2512,14 @@ input[type='radio'] {
 }
 
 @media (max-width: 640px) {
+  /* Touch targets: every one-line field is at least 44 px tall. */
+  .review-editor input,
+  .confirm-rx select,
+  .confirm-rx input[type='text'],
+  .follow-up-form input[type='text'] {
+    min-height: 44px;
+  }
+
   .shell {
     width: 100%;
     margin: 0;
