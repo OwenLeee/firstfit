@@ -6,11 +6,19 @@ import {
 import { DOCTOR_METRICS } from './doctor-metrics.config.js';
 import {
   type CaseFacts,
-  computeDoctorMetrics,
+  computeDoctorMetrics as computeWithRates,
+  labRates,
   median,
   rate,
   shrink,
 } from './metrics.js';
+
+/** The metrics as a request computes them: the lab's rates first, once. */
+const computeDoctorMetrics = (i: {
+  doctor: CaseFacts[];
+  lab: CaseFacts[];
+  labAllTime: CaseFacts[];
+}) => computeWithRates({ ...i, lab: labRates(i.lab) });
 
 const T0 = new Date('2026-10-01T09:00:00Z');
 

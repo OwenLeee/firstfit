@@ -16,9 +16,10 @@ import {
   type CaseFacts,
   computeDoctorMetrics,
   type GuaranteeCostEstimate,
+  type LabRates,
+  labRates,
   type NextStep,
   type PreventedEstimate,
-  rate,
 } from './metrics.js';
 
 const DAY_MS = 86_400_000;
@@ -243,16 +244,28 @@ export class DoctorsService {
       })
     ).sort((a, b) => byName.compare(a.displayName, b.displayName));
     const facts = await this.facts({ since });
-    const labFacts = new Map<string, CaseFacts[]>();
+    // Each lab's rates, once: every dentist's rates shrink toward them.
+    const labCases = new Map<string, CaseFacts[]>();
     for (const d of doctors) {
-      const lab = labFacts.get(d.labId) ?? [];
-      lab.push(...(facts.get(d.id) ?? []));
-      labFacts.set(d.labId, lab);
+      const own = facts.get(d.id);
+      if (!own) continue;
+      const lab = labCases.get(d.labId);
+      if (lab) lab.push(...own);
+      else labCases.set(d.labId, [...own]);
     }
+    const rates = new Map<string, LabRates>();
+    const ratesOf = (labId: string) => {
+      let r = rates.get(labId);
+      if (!r) {
+        r = labRates(labCases.get(labId) ?? []);
+        rates.set(labId, r);
+      }
+      return r;
+    };
     return doctors.map((d) => {
       const m = computeDoctorMetrics({
         doctor: facts.get(d.id) ?? [],
-        lab: labFacts.get(d.labId) ?? [],
+        lab: ratesOf(d.labId),
         // The list shows no estimates, so the all-time history is not read.
         labAllTime: [],
       });
@@ -285,18 +298,12 @@ export class DoctorsService {
         ? labPeriod
         : await this.facts({ labId: doctor.labId, since: null });
     const flat = (m: Map<string, CaseFacts[]>) => [...m.values()].flat();
-    const lab = flat(labPeriod);
+    const lab = labRates(flat(labPeriod));
     const m = computeDoctorMetrics({
       doctor: labPeriod.get(id) ?? [],
       lab,
       labAllTime: flat(labAll),
     });
-    const labRate = (pick: (c: CaseFacts) => boolean) => {
-      const done = lab.filter((c) => c.firstRunFlagged !== null);
-      return rate(done.filter(pick).length, done.length).raw;
-    };
-    const clearance = (c: CaseFacts) =>
-      c.firstRunFindingTypes.includes(QcFindingType.CLEARANCE);
     const recentCases = await this.cases.summaries({
       where: {
         doctorId: id,
@@ -311,8 +318,8 @@ export class DoctorsService {
       period,
       minCases: DOCTOR_METRICS.minCases,
       labRates: {
-        firstTimePass: labRate((c) => !clearance(c)),
-        clearanceFlag: labRate(clearance),
+        firstTimePass: lab.firstTimePass,
+        clearanceFlag: lab.clearanceFlag,
       },
       cases: m.cases,
       liveCases: m.liveCases,
