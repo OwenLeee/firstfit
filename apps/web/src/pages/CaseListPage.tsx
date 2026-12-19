@@ -23,6 +23,7 @@ import { lastPage, pageRange } from '../ui/page-range'
 import { Pagination } from '../ui/Pagination'
 import { StatusStamp } from '../ui/StatusStamp'
 import { ToleranceBar, ToleranceScale } from '../ui/ToleranceBar'
+import { type ListReturnState, listReturnState } from './list-return'
 
 type Tab = CaseListView | 'auto'
 
@@ -51,6 +52,9 @@ function listUrl(tab: Tab, page: number): URLSearchParams {
 export function CaseListPage() {
   const [params, setParams] = useSearchParams()
   const { tab, page } = readListUrl(params)
+  // Case links carry where the list is, for the case page's way back.
+  const here = listUrl(tab, page).toString()
+  const linkState = listReturnState(here ? `?${here}` : '')
   // The Auto-sent tab still needs the review count, so it reads the first
   // page of every case, the one the All tab opens on.
   const list = useCases(tab === 'auto' ? { view: 'all', page: 1 } : { view: tab, page })
@@ -123,6 +127,7 @@ export function CaseListPage() {
                 cases={data.items}
                 label={pageRange('Cases', data)}
                 tableRef={table}
+                linkState={linkState}
                 empty={tab === 'all' ? 'No cases yet.' : 'Nothing needs review.'}
               />
               <Pagination
@@ -136,7 +141,7 @@ export function CaseListPage() {
           )}
         </>
       )}
-      {tab === 'auto' && <AutoSentTab />}
+      {tab === 'auto' && <AutoSentTab linkState={linkState} />}
     </main>
   )
 }
@@ -145,11 +150,13 @@ function CaseTable({
   cases,
   label,
   tableRef,
+  linkState,
   empty,
 }: {
   cases: CaseSummary[]
   label: string
   tableRef: Ref<HTMLTableElement>
+  linkState: ListReturnState
   empty: string
 }) {
   if (cases.length === 0) return <p className="state">{empty}</p>
@@ -187,7 +194,7 @@ function CaseTable({
             <tr key={c.id} className="case-row">
               <td className="case-id">
                 {/* Stretched over the whole row by CSS, so the row is one link. */}
-                <Link to={`/lab/cases/${c.id}`} className="row-link">
+                <Link to={`/lab/cases/${c.id}`} state={linkState} className="row-link">
                   {shortId(c.id)}
                 </Link>
               </td>
@@ -276,7 +283,7 @@ function ShortTime({ iso }: { iso: string }) {
   )
 }
 
-function AutoSentTab() {
+function AutoSentTab({ linkState }: { linkState: ListReturnState }) {
   const autoSent = useAutoSent()
   return (
     <>
@@ -310,7 +317,9 @@ function AutoSentTab() {
             {autoSent.data.map((a) => (
               <tr key={a.caseId}>
                 <td className="case-id">
-                  <Link to={`/lab/cases/${a.caseId}`}>{shortId(a.caseId)}</Link>
+                  <Link to={`/lab/cases/${a.caseId}`} state={linkState}>
+                    {shortId(a.caseId)}
+                  </Link>
                 </td>
                 <td className="nowrap">{a.doctorName}</td>
                 <td className="tooth num">{a.toothFdi}</td>

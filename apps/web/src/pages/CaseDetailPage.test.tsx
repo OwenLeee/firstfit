@@ -90,11 +90,12 @@ function serveCase(...answers: (() => Response)[]) {
   }
 }
 
-function renderPage() {
+/** Opens the case directly, or from the list with the state its links carry. */
+function renderPage(state?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/lab/cases/${ID}`]}>
+      <MemoryRouter initialEntries={[{ pathname: `/lab/cases/${ID}`, state }]}>
         <Routes>
           <Route path="/lab/cases/:id" element={<CaseDetailPage />} />
         </Routes>
@@ -142,6 +143,33 @@ describe('CaseDetailPage', () => {
     expect(screen.getByTestId('viewer').dataset.heatmap).toBe(
       'https://files/heatmap.glb?sig=1',
     )
+  })
+
+  it('links back to the list page and tab the case was opened from', async () => {
+    serveCase(() => json(200, caseWith()))
+    renderPage({ listSearch: '?view=review&page=2' })
+    await screen.findByTestId('viewer')
+    expect(
+      screen.getByRole('link', { name: 'All cases' }).getAttribute('href'),
+    ).toBe('/lab/cases?view=review&page=2')
+  })
+
+  it('links back to the first page of every case when opened directly', async () => {
+    serveCase(() => json(200, caseWith()))
+    renderPage()
+    await screen.findByTestId('viewer')
+    expect(
+      screen.getByRole('link', { name: 'All cases' }).getAttribute('href'),
+    ).toBe('/lab/cases')
+  })
+
+  it('ignores a return address that is not a list search', async () => {
+    serveCase(() => json(200, caseWith()))
+    renderPage({ listSearch: '//elsewhere.example' })
+    await screen.findByTestId('viewer')
+    expect(
+      screen.getByRole('link', { name: 'All cases' }).getAttribute('href'),
+    ).toBe('/lab/cases')
   })
 
   it('says plainly when there is no such case, without retrying', async () => {

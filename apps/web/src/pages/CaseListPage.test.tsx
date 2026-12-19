@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CaseSummary } from '../api'
 
@@ -106,6 +106,7 @@ beforeEach(() => {
 })
 
 const { CaseListPage } = await import('./CaseListPage')
+const { listReturnPath } = await import('./list-return')
 
 async function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -283,6 +284,17 @@ function Location() {
   )
 }
 
+/** The case page's way back to the list, without the report around it. */
+function CaseStub() {
+  const { state } = useLocation()
+  return (
+    <>
+      <h1>Case report</h1>
+      <Link to={listReturnPath(state)}>All cases</Link>
+    </>
+  )
+}
+
 function renderAt(url: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -290,7 +302,7 @@ function renderAt(url: string) {
       <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/lab/cases" element={<CaseListPage />} />
-          <Route path="/lab/cases/:id" element={<h1>Case report</h1>} />
+          <Route path="/lab/cases/:id" element={<CaseStub />} />
         </Routes>
         <Location />
       </MemoryRouter>
@@ -477,6 +489,18 @@ describe('CaseListPage pages', () => {
     expect(await screen.findByText('case0121')).toBeTruthy()
     expect(location()).toBe('/lab/cases?view=review&page=2')
     expect(reviewTab().getAttribute('aria-selected')).toBe('true')
+  })
+
+  it("returns to the same tab and page from the case page's All cases link", async () => {
+    net.review = manyCases(25, 101)
+    renderAt('/lab/cases?view=review&page=2')
+    await screen.findByText('case0121')
+
+    fireEvent.click(screen.getByRole('link', { name: 'case0121' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'All cases' }))
+
+    expect(await screen.findByText('case0121')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=review&page=2')
   })
 
   it("counts the cases needing review from the API's total on every tab and page", async () => {

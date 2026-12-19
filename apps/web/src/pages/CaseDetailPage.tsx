@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { type CaseDetail, HttpError, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
 import { EventLog } from '../cases/EventLog'
@@ -26,6 +26,7 @@ import { clearanceToColor } from '../viewer/heatmap-colors'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
 import { forgetLoaded } from '../viewer/forget-loaded'
 import { useStableFileUrl } from '../viewer/stable-url'
+import { listReturnPath } from './list-return'
 
 const receivedFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -39,12 +40,13 @@ const SLIDER = { min: 0.5, max: 2.0, step: 0.1 }
 
 export function CaseDetailPage() {
   const { id = '' } = useParams()
+  const { state } = useLocation()
   const { data, error, isPending, isFetching, refetch } = useCase(id)
   const notFound = error instanceof HttpError && error.status === 404
 
   return (
     <main className="page page--report">
-      <Link to="/lab/cases" className="crumbs">
+      <Link to={listReturnPath(state)} className="crumbs">
         <Icon name="back" />
         All cases
       </Link>
