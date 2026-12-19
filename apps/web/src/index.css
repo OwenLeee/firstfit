@@ -2814,6 +2814,8 @@ input[type='radio'] {
 .doctor-grid--two {
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: var(--ff-s-5) var(--ff-s-6);
+  /* Each table keeps its own height. */
+  align-items: start;
 }
 
 .doctor-page .figure {
@@ -2837,10 +2839,14 @@ input[type='radio'] {
 }
 
 .doctor-pairs > div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--ff-s-2) var(--ff-s-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--ff-s-4);
+}
+
+.doctor-pairs dd {
+  text-align: right;
 }
 
 .doctor-pairs dt {
@@ -2881,8 +2887,7 @@ input[type='radio'] {
 
 /* An estimate: the word "Estimate", the figure, its formula and inputs. */
 .estimate {
-  padding-top: var(--ff-s-3);
-  border-top: var(--ff-hair);
+  min-width: 0;
 }
 
 .estimate-head {
@@ -3044,7 +3049,8 @@ input[type='radio'] {
     min-height: 44px;
   }
 
-  .doctor-register td {
+  .doctor-register td,
+  .doctor-register td.num-col {
     padding: 0;
     border: 0;
     text-align: left;
