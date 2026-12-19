@@ -1,0 +1,141 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CaseDetail } from '../api'
+import type { HeatmapViewerProps } from '../viewer/HeatmapViewer'
+
+const net = vi.hoisted(() => ({
+  /** Every request, as "METHOD /path". */
+  requests: [] as string[],
+  handler: (async () => new Response('{}')) as (req: Request) => Promise<Response>,
+}))
+globalThis.fetch = (async (req: Request) => {
+  net.requests.push(`${req.method} ${new URL(req.url).pathname}`)
+  return net.handler(req)
+}) as typeof fetch
+
+const loaders = vi.hoisted(() => ({ clearGltf: vi.fn(), clearStl: vi.fn() }))
+vi.mock('@react-three/fiber', () => ({ useLoader: { clear: loaders.clearStl } }))
+vi.mock('@react-three/drei', () => ({ useGLTF: { clear: loaders.clearGltf } }))
+vi.mock('three/examples/jsm/loaders/STLLoader.js', () => ({ STLLoader: class {} }))
+// The viewer shows the URLs it is given and offers the opposing arch's retry.
+vi.mock('../viewer/HeatmapViewer', () => ({
+  HeatmapViewer: (p: HeatmapViewerProps) => (
+    <div data-testid="viewer" data-heatmap={p.heatmapUrl} data-opposing={p.opposingUrl ?? ''}>
+      <button type="button" onClick={p.onRetryOpposing}>
+        Try the opposing arch again
+      </button>
+    </div>
+  ),
+}))
+
+const { CaseDetailPage } = await import('./CaseDetailPage')
+
+const ID = 'abcdef12-0000-4000-8000-000000000001'
+
+function caseWith(over: Partial<CaseDetail> = {}): CaseDetail {
+  return {
+    id: ID,
+    status: 'QC_PASSED',
+    toothFdi: 36,
+    doctorName: 'Dr Lee',
+    guaranteeStatus: 'NOT_APPLICABLE',
+    minClearanceMm: 1.4,
+    thresholdMm: 1,
+    qcError: null,
+    approvalMode: null,
+    createdAt: '2026-03-04T09:15:00.000Z',
+    updatedAt: '2026-03-04T09:20:00.000Z',
+    thresholdRangeMm: null,
+    material: null,
+    materialName: null,
+    materialSource: null,
+    timeline: [],
+    rx: null,
+    roi: { center: [0, 0, 0], radius_mm: 8 },
+    qcRun: null,
+    findings: [],
+    heatmapUrl: 'https://files/heatmap.glb?sig=1',
+    heatmapFileId: 'heatmap-file',
+    opposingUrl: 'https://files/opposing.stl?sig=1',
+    opposingFileId: 'opposing-file',
+    minPoint: [1, 2, 3],
+    decision: null,
+    events: [],
+    chain: { valid: true, brokenAtSeq: null },
+    ...over,
+  }
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+
+/** Serves the case; each GET may answer differently. */
+function serveCase(...answers: (() => Response)[]) {
+  let n = 0
+  net.handler = async (req) => {
+    if (req.method !== 'GET') return json(202, {})
+    const answer = answers[Math.min(n, answers.length - 1)]
+    n += 1
+    return answer()
+  }
+}
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/lab/cases/${ID}`]}>
+        <Routes>
+          <Route path="/lab/cases/:id" element={<CaseDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+const caseGets = () => net.requests.filter((r) => r === `GET /api/cases/${ID}`)
+
+describe('CaseDetailPage', () => {
+  beforeEach(() => {
+    net.requests = []
+    loaders.clearGltf.mockReset()
+    loaders.clearStl.mockReset()
+  })
+
+  it('fetches a fresh opposing arch URL when the opposing arch is retried', async () => {
+    serveCase(
+      () => json(200, caseWith()),
+      () =>
+        json(
+          200,
+          caseWith({
+            heatmapUrl: 'https://files/heatmap.glb?sig=2',
+            opposingUrl: 'https://files/opposing.stl?sig=2',
+          }),
+        ),
+    )
+    renderPage()
+    const viewer = await screen.findByTestId('viewer')
+    expect(viewer.dataset.opposing).toBe('https://files/opposing.stl?sig=1')
+    fireEvent.click(screen.getByRole('button', { name: 'Try the opposing arch again' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('viewer').dataset.opposing).toBe(
+        'https://files/opposing.stl?sig=2',
+      ),
+    )
+    expect(caseGets()).toHaveLength(2)
+    expect(loaders.clearStl).toHaveBeenCalledWith(
+      expect.anything(),
+      'https://files/opposing.stl?sig=1',
+    )
+    // The scan itself is the same file, so its view is not reloaded.
+    expect(screen.getByTestId('viewer').dataset.heatmap).toBe(
+      'https://files/heatmap.glb?sig=1',
+    )
+  })
+})

@@ -1094,6 +1094,9 @@ input[type='radio'] {
 }
 
 .viewer-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--ff-s-2);
   position: absolute;
   top: var(--ff-s-2);
   left: var(--ff-s-2);

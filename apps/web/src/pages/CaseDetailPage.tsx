@@ -1,8 +1,5 @@
-import { useGLTF } from '@react-three/drei'
-import { useLoader } from '@react-three/fiber'
 import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type CaseDetail, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
 import { EventLog } from '../cases/EventLog'
@@ -18,6 +15,7 @@ import { ToleranceBar, ToleranceScale } from '../ui/ToleranceBar'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
 import { clearanceToColor } from '../viewer/heatmap-colors'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
+import { forgetLoaded } from '../viewer/forget-loaded'
 import { useStableFileUrl } from '../viewer/stable-url'
 
 const receivedFormat = new Intl.DateTimeFormat('en-GB', {
@@ -399,9 +397,15 @@ function ViewerPanel({
   // Drop the loaders' cached (possibly rejected) entries and refetch the case.
   // The viewer remounts when fresh URLs arrive (the boundary's resetKeys).
   const reload = async () => {
-    if (heatmapUrl) useGLTF.clear(heatmapUrl)
-    if (opposingUrl) useLoader.clear(STLLoader, opposingUrl)
+    forgetLoaded({ heatmapUrl, opposingUrl })
     setFailed({ heatmap: heatmapUrl, opposing: opposingUrl })
+    await onReloadCase()
+  }
+
+  // The same for the opposing arch alone, e.g. once its signed URL has expired.
+  const retryOpposing = async () => {
+    forgetLoaded({ heatmapUrl: null, opposingUrl })
+    setFailed((f) => ({ ...f, opposing: opposingUrl }))
     await onReloadCase()
   }
 
@@ -426,6 +430,7 @@ function ViewerPanel({
               roi={{ center: c.roi.center as Point3, radius_mm: c.roi.radius_mm }}
               toothFdi={c.toothFdi}
               minClearanceMm={c.minClearanceMm}
+              onRetryOpposing={() => void retryOpposing()}
             />
           </ViewerErrorBoundary>
         ) : (

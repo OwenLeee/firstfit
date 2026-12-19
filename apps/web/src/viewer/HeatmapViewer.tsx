@@ -8,6 +8,7 @@ import {
 } from 'three'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { type Point3, type Roi, occlusalPose } from './camera'
+import { useForgetWhenUnused } from './forget-loaded'
 import { applyHeatmapColors, CLEARANCE_ATTRIBUTE, OUTSIDE_ROI_MM } from './heatmap-colors'
 import { OpposingBoundary } from './OpposingBoundary'
 
@@ -27,6 +28,8 @@ export interface HeatmapViewerProps {
   toothFdi: number
   /** Minimum clearance from the API; labels the pin. */
   minClearanceMm: number | null
+  /** Offered when the opposing arch fails, e.g. to fetch a fresh URL for it. */
+  onRetryOpposing?: () => void
 }
 
 const FOV_DEG = 35
@@ -93,12 +96,22 @@ export function HeatmapViewer(props: HeatmapViewerProps) {
   const onReady = useCallback(() => setLoading(false), [])
   const opposingFailed =
     props.showOpposing && !!props.opposingUrl && props.opposingUrl === failedUrl
+  useForgetWhenUnused(props)
   return (
     <div className="viewer">
       {opposingFailed && (
-        <p className="viewer-notice" role="status">
-          The opposing arch could not load.
-        </p>
+        <div className="viewer-notice">
+          <span role="status">The opposing arch could not load.</span>
+          {props.onRetryOpposing && (
+            <button
+              type="button"
+              className="btn btn--quiet btn--sm"
+              onClick={props.onRetryOpposing}
+            >
+              Try again
+            </button>
+          )}
+        </div>
       )}
       {loading && (
         <p className="viewer-loading" role="status">
@@ -177,11 +190,13 @@ function Scene({
     return { geometries, materials }
   }, [scene, threshold])
 
+  // The scan's meshes leave the scene with the viewer; free their GPU copies.
   useEffect(
     () => () => {
       for (const m of materials) m.dispose()
+      for (const g of geometries) g.dispose()
     },
-    [materials],
+    [geometries, materials],
   )
 
   useEffect(() => {
@@ -222,6 +237,7 @@ function Scene({
 
 function Opposing({ url }: { url: string }) {
   const geometry = useLoader(STLLoader, url)
+  useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh geometry={geometry}>
       <meshStandardMaterial
