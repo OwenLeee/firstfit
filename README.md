@@ -20,6 +20,7 @@ How it is built:
 
 ## Engineering docs
 
+- [`docs/walkthrough.md`](docs/walkthrough.md): an end-to-end walkthrough, step by step, and how to check it on a throwaway database.
 - [`docs/architecture.md`](docs/architecture.md): the system as built, the decision loop, trust boundaries and what changes at larger scale.
 - [`docs/adr/`](docs/adr/): decision records.
   - [0001](docs/adr/0001-state-machine-and-hash-chained-log.md) Case state machine and hash-chained event log
@@ -128,6 +129,11 @@ The first live Rx run scored 0.9333 on material: the model did not know that Kat
 - When the lab confirms the material after the message was sent, the dentist is not notified, so the dentist page and the message can still ask about the material. A follow-up message is not built yet.
 - The evidence the model quotes for a material must name that material, and the evidence for a tooth must contain that tooth number. When the notes name several materials, which one belongs to the tooth is the model's reading, accepted at a confidence of 0.8 or higher; it is not checked further.
 - A case in follow-up is closed by the lab recording what was agreed on a call; the dentist does not confirm that record.
+- "Charged per policy" is a decision the lab records on a remake, not an invoice. Nothing charges, notifies or rates a dentist automatically.
+- Names on remakes, remake decisions and follow-up records are free text, since there is no sign-in.
+- Dentist metrics are computed on every request from the case rows, over mostly synthetic history.
+- The shipped walkthrough case reuses the flagged real scan and is labelled synthetic.
+- Calendar dates (a remake's requested date, checked against the ship date and today) use the server's time zone. A time-zone setting per lab is not built.
 - A request sent automatically has no dentist link until the lab issues one.
 - The measured region is a sphere supplied with the scan, not a segmented tooth.
 - The minimum is the single lowest vertex in the region, so scan noise at one vertex moves it.

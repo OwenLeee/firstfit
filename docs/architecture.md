@@ -9,7 +9,7 @@ The decision records in [`adr/`](./adr/) explain why each part is built the way 
 ```mermaid
 flowchart LR
   subgraph Browser
-    Lab["Lab pages<br/>/lab/cases, /portal"]
+    Lab["Lab pages<br/>/lab/cases, /lab/doctors, /portal"]
     Dentist["Dentist page<br/>/d/:token"]
   end
 
@@ -18,8 +18,9 @@ flowchart LR
   end
 
   subgraph API["API (NestJS)"]
-    Http["HTTP controllers<br/>cases, intake, decisions,<br/>policies, rx, d/:token"]
+    Http["HTTP controllers<br/>cases, intake, decisions, policies, rx,<br/>remakes, follow-up, doctors, d/:token"]
     Domain["Case domain<br/>CaseTransitionsService,<br/>hash-chained CaseEvent log"]
+    Metrics["Dentist metrics<br/>pure functions, per request"]
     Workers["pg-boss workers<br/>intake, qc.clearance, rx.extract,<br/>message draft, sweep"]
     Sse["GET /events<br/>in-process SSE"]
   end
@@ -41,6 +42,8 @@ flowchart LR
   Lab -- "presigned GET" --> Minio
   Dentist -- "presigned GET" --> Minio
   Http --> Domain
+  Http --> Metrics
+  Metrics --> Pg
   Workers --> Domain
   Domain --> Pg
   Workers --> Pg
@@ -120,6 +123,41 @@ Notes on the steps:
 - A link expires after 24 hours. The sweep, which runs every minute, moves an unanswered request to `FOLLOW_UP` (`src/qc/sweeper.ts`).
 - Every status change publishes a `case.updated` event after its transaction commits. Open lab pages refetch the case when they receive it.
 
+## After the decision: follow-up, shipping and remakes
+
+These steps are lab actions on the case page. Each one is a single `transitionWith` under the case lock, so each writes one hash-chained event, and two people recording the same step at once record it once; the second gets 409 with what the case has now (ADR 0001).
+
+- **Follow-up.** A case waits in `FOLLOW_UP` when the dentist asked for a call or the link ran out. The lab closes it with its own record of the call, `POST /cases/:id/follow-up`: Rescan (to `ON_HOLD`) or Proceed as is (to `READY_FOR_DESIGN`), with a note. The event is `follow_up_resolved` and names the decision request it follows up. A Proceed recorded this way excludes the clearance guarantee, as the dentist's own Proceed does (`src/follow-up/follow-up.service.ts`).
+- **Ship.** `POST /cases/:id/ship` moves a case from `READY_FOR_DESIGN` to `SHIPPED`. A passed case goes from `QC_PASSED` through `READY_FOR_DESIGN` to `SHIPPED` in one transaction with two chained events (the `next` step of a planned transition). The shipped event records the guarantee status at that moment.
+- **Log a remake.** `POST /cases/:id/remake` moves a shipped case to `REMAKE_REVIEW` and creates its `Remake` row. Under the lock it reads what the suggestion rests on: the lab's charge rate (`GuaranteePolicy`), the guarantee status the shipped event recorded, the measured QC run, the dentist's decision on it, any Proceed the lab recorded after a call, and the result of `verifyCaseLog` on the case. The pure rules in `src/remakes/remake-rules.ts` turn these into a suggestion:
+  - a reason outside clearance (margin, contacts, shade, other) is outside the guarantee
+  - a fracture, and any clearance reason on a case with no QC record, a guarantee that was pending or never applied, or a Proceed the lab recorded after a call, is "Technician judges"
+  - a clearance reason on a case that shipped eligible is covered; on a case the dentist's own Proceed excluded, it is charged at the policy rate
+  - when the log check fails, a clearance reason is "Technician judges" whatever the stored guarantee status says, and the reason line names the event where the check broke
+
+  What the suggestion was computed from is stored with the remake (`suggestionBasis`), so the page can say why. The requested date is checked against the ship date and today as calendar dates in the server's time zone (`src/dates.ts`).
+- **The lab's decision.** `POST /cases/:id/remake/decision` moves the case to `REMAKE_IN_PROGRESS` with an outcome: covered by the guarantee, charged per policy at a rate, a normal remake, or waived as goodwill. A decision that differs from the suggestion (another outcome, or a charge at another rate) is an override, and an override or any decision where the technician judges needs a note. The event `remake_decided` records the outcome, the rate, the suggestion and whether it was an override. This step does not run the log check again; the check happens when the remake is logged. The case page's evidence panel shows what was measured, asked and decided, and the log's state as it is when the page is read (`src/remakes/evidence.ts`, read in the same snapshot as the case).
+
+"Charged per policy" is a recorded decision. Nothing sends an invoice or a message to the dentist.
+
+## Synthetic history
+
+`make seed` writes about six months of shipped cases so the dentist pages have something to count (`src/history/`). `generateHistory` is pure and deterministic: a fixed seed gives the same cases, dated back from the time of the seed, and `writeHistory` writes them in one transaction. The event chains are built ahead of time with the same hash function the live log uses (`src/cases/event-chain.ts`), and every generated case passes `verifyCaseLog`. Every history case and its events are marked `synthetic` in the data, and the case list, the case page and the dentist pages say so on screen. A few remade cases have no QC run: their events record a check done by hand outside FirstFit (`kind: 'qc_outside_firstfit'`).
+
+The seed also writes one shipped walkthrough case on the flagged real scan, measured by the engine, so a remake can be logged on a real heatmap (`src/history/remake-walkthrough-case.ts`). It is labelled synthetic too. The seed stops before changing anything when the API or the engine does not answer. The README's "Synthetic history" section gives the generator's figures.
+
+## Dentist metrics
+
+`GET /doctors` and `GET /doctors/:id` compute each dentist's figures on every request (`src/doctors/`). The service loads the lab's case facts for the period, and for the dentist page also for all time, in one query each, and passes them to pure functions in `metrics.ts`. Every default (the period, the minimum case count, the shrinkage strength, the assumed remake rate and the remake cost behind the estimates) is in one file, `doctor-metrics.config.ts`. The controller passes the clock in as an argument, so a test fixes its own date.
+
+Definitions a reader will ask about:
+
+- The period is by scan date: a case counts in the period its scan was submitted in.
+- Response time runs from the latest message sent on a case to the answer, and counts an answer by anyone at the practice, the dentist or an assistant.
+- Rates are shrunk toward the lab's rate for the same period: a fixed number of pseudo-cases at the lab rate are added to the dentist's own counts, so a small count moves only a little away from the lab.
+- Below the minimum case count the page shows counts only, with no adjusted rates and no suggested next step. The list of dentists is never ordered by a rate.
+- The two dollar figures are labelled estimates and show their formula and inputs.
+
 ## Trust boundaries
 
 **Public dentist page and lab UI.** The dentist page is reached only through a magic link (ADR 0005). The API answers `/d/:token` with one decision and the case fields that decision needs, and answers an unknown token and a replaced one with the same 404. Everything else in the API, including `GET /events`, is the lab side and has no authentication. That is acceptable only while the API listens on loopback. The live stream lists every case's id and status, which is why the dentist route never opens it.
@@ -138,8 +176,9 @@ Notes on the steps:
 
 The code today runs as one API process, one engine and one lab. These are the changes that more volume would need, roughly in the order they would be needed.
 
+- **Dentist metrics move to a stored summary first.** Each dentist page loads every case fact of the lab for the period and for all time, and computes the figures in memory. With about 2,000 cases that is fine; at 10x it is the first read to slow down. The pure functions stay; their input moves to a summary per dentist and day that a job updates as cases change, and the heavy reads can go to a read replica.
 - **Geometry workers.** One clearance call runs on the CPU inside the engine's request. At 10x, run several engine processes behind the `qc.clearance` queue. At 100x, shard that queue across machines, and consider GPU distance queries for large meshes. The content-addressed result cache already makes a repeated request cheap.
 - **A shared event bus.** Live updates are an in-process RxJS subject, so a second API process would miss events published by the first. Postgres `LISTEN/NOTIFY` is the first step because it needs no new service. A dedicated broker comes later if the fan-out needs it (ADR 0004).
 - **Opaque storage keys and authentication.** Lab users need to sign in, the lab API needs to check them, and storage keys need to stop carrying case ids. Uploads would go straight from the portal to storage through presigned PUT URLs (ADR 0002).
-- **A guarantee policy engine.** Today the guarantee status follows fixed rules in code: eligible after a pass with the Rx settled, excluded when the dentist proceeds as is (`applyQcOutcome` in `src/qc/qc-decider.service.ts`, and `src/dentist/dentist.service.ts`). Auto-send policies are rows matched by finding type, material, severity and language, and their approval is recorded outside the app. More labs would each need their own rules: versioned policies, an approval step recorded in the app, and a log of each change.
-- **Per-dentist metrics.** Rates per dentist computed by reading the case tables directly would compete with the case writes. They would move to a read replica, or to tables a job precomputes.
+- **A guarantee policy engine.** Today the guarantee status follows fixed rules in code: eligible after a pass with the Rx settled, excluded when the dentist proceeds as is or the lab records a Proceed after a call (`applyQcOutcome` in `src/qc/qc-decider.service.ts`, `src/dentist/dentist.service.ts`, `src/follow-up/follow-up.service.ts`). A lab's guarantee policy is one charge rate (`GuaranteePolicy`), and the remake suggestion table is code. Auto-send policies are rows matched by finding type, material, severity and language, and their approval is recorded outside the app. More labs would each need their own rules: versioned policies, an approval step recorded in the app, and a log of each change.
+

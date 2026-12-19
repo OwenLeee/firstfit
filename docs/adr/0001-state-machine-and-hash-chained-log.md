@@ -20,7 +20,7 @@ A case moves through many hands: the portal, background jobs, a technician, the 
 - Concurrent requests on one case queue on the row lock. Each one sees the state the previous one committed, so a double submit records one event and the second request gets 409.
 - The log is tamper-evident, not tamper-proof. It shows an event that was edited, removed from the middle or reordered, a status that disagrees with the log, and a sent message that was changed. It cannot show someone with database access who rewrites a whole chain, the stored messages and their hashes together. Removing the newest events shows only in the cases the README's Limits section lists.
 - `plan` and `apply` must not call `transition()`: it would open a second transaction that waits on the lock the first one holds.
-- The table already has `SHIPPED`, `REMAKE_REVIEW` and `REMAKE_IN_PROGRESS`, but no code on this branch moves a case into them yet.
+- The moves after the dentist's answer use the same path. `RemakesService` (`apps/api/src/remakes/remakes.service.ts`) ships a case (`SHIPPED`; a passed case goes through `READY_FOR_DESIGN` in the same transaction, as a `next` step with its own chained event), logs a remake (`REMAKE_REVIEW`) and records the lab's decision on it (`REMAKE_IN_PROGRESS`). `FollowUpService` (`apps/api/src/follow-up/follow-up.service.ts`) moves a case out of `FOLLOW_UP` with the lab's record of the call. The synthetic history is the one writer that does not go through `transitionWith`: the seed inserts finished cases with their back-dated events, built with the same hash function (`apps/api/src/cases/event-chain.ts`), and every one passes the same check.
 
 ## Alternatives considered
 
