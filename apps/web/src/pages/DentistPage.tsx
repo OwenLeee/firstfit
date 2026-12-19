@@ -1,9 +1,6 @@
-import { useLoader } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useParams } from 'react-router'
-import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import {
   type DentistChoice,
   type DentistDecidedBy,
@@ -16,8 +13,14 @@ import {
 import { formatMm } from '../format'
 import { Glyph, Icon, type IconName } from '../ui/Glyph'
 import { ToleranceBar } from '../ui/ToleranceBar'
-import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
+import type { Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
+import { useStableFileUrl } from '../viewer/stable-url'
+
+// three.js is large: the measurement and the options must not wait for it.
+const HeatmapViewer = lazy(async () => ({
+  default: (await import('../viewer/HeatmapViewer')).HeatmapViewer,
+}))
 
 const CHOICE_BY_KEY: Record<string, DentistChoice> = {
   rescan: 'RESCAN',
@@ -31,6 +34,9 @@ const OPTION_ICON: Record<string, IconName> = {
   proceed: 'forward',
   call_me: 'phone',
 }
+
+/** The one scan a dentist link shows, standing in for a file id. */
+const SCAN = 'scan'
 
 const expiryFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -136,6 +142,22 @@ function Request({
         </div>
       ) : (
         <>
+          <fieldset className="dentist-who">
+            <legend>Who is deciding?</legend>
+            <div className="opts-r">
+              {(['DENTIST', 'ASSISTANT'] as const).map((who) => (
+                <label key={who}>
+                  <input
+                    type="radio"
+                    name="who"
+                    checked={decidedBy === who}
+                    onChange={() => setDecidedBy(who)}
+                  />
+                  {who === 'DENTIST' ? 'Dentist' : 'Assistant'}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="dentist-options" role="group" aria-label="Your decision">
             {view.message.options.map((o) => {
               const choice = CHOICE_BY_KEY[o.key]
@@ -163,22 +185,6 @@ function Request({
               Your choice was not sent. Please try again.
             </p>
           )}
-          <fieldset className="dentist-who">
-            <legend>Who is deciding?</legend>
-            <div className="opts-r">
-              {(['DENTIST', 'ASSISTANT'] as const).map((who) => (
-                <label key={who}>
-                  <input
-                    type="radio"
-                    name="who"
-                    checked={decidedBy === who}
-                    onChange={() => setDecidedBy(who)}
-                  />
-                  {who === 'DENTIST' ? 'Dentist' : 'Assistant'}
-                </label>
-              ))}
-            </div>
-          </fieldset>
         </>
       )}
       <p className="dentist-body">{view.message.body}</p>
@@ -240,38 +246,54 @@ function Viewer({
   view: DentistRequestView
 }) {
   const queryClient = useQueryClient()
-  // A URL that failed to load is not reused after a reload.
+  // A URL that failed to load is replaced by the next fresh one.
   const [failed, setFailed] = useState<string | null>(null)
-  const heatmapUrl = view.heatmapUrl === failed ? null : view.heatmapUrl
+  // Every response re-signs the URL, the one that records the choice
+  // included. The link shows a single scan, so keep the first URL and the
+  // view does not reload and re-frame the mesh after the tap. (No URL yet
+  // means no scan yet, so the first URL that arrives is taken.)
+  const heatmapUrl = useStableFileUrl(
+    view.heatmapUrl ? SCAN : null,
+    view.heatmapUrl,
+    failed,
+  )
 
   if (!heatmapUrl) {
     return <p className="viewer-empty">The scan view is not available.</p>
   }
 
+  // Drop the loaders' cached (possibly rejected) entries and refetch the
+  // link. The viewer remounts when a fresh URL arrives (the boundary's resetKeys).
   const reload = async () => {
-    useGLTF.clear(heatmapUrl)
-    if (view.opposingUrl) useLoader.clear(STLLoader, view.opposingUrl)
+    const { forgetLoaded } = await import('../viewer/forget-loaded')
+    forgetLoaded({ heatmapUrl, opposingUrl: view.opposingUrl })
     setFailed(heatmapUrl)
     await queryClient.invalidateQueries({ queryKey: ['dentist', token] })
-    setFailed(null)
   }
 
   return (
     <div className="dentist-viewer drawing">
-      <ViewerErrorBoundary
-        onRetry={reload}
-        resetKeys={[heatmapUrl, view.opposingUrl]}
-      >
-        <HeatmapViewer
-          heatmapUrl={heatmapUrl}
-          opposingUrl={view.opposingUrl}
-          thresholdMm={view.thresholdMm}
-          minPoint={view.minPoint as Point3 | null}
-          showOpposing={false}
-          roi={{ center: view.roi.center as Point3, radius_mm: view.roi.radius_mm }}
-          toothFdi={view.toothFdi}
-          minClearanceMm={view.minClearanceMm}
-        />
+      <ViewerErrorBoundary onRetry={reload} resetKeys={[heatmapUrl]}>
+        <Suspense
+          fallback={
+            <div className="viewer">
+              <p className="viewer-loading" role="status">
+                Loading 3D view…
+              </p>
+            </div>
+          }
+        >
+          <HeatmapViewer
+            heatmapUrl={heatmapUrl}
+            opposingUrl={view.opposingUrl}
+            thresholdMm={view.thresholdMm}
+            minPoint={view.minPoint as Point3 | null}
+            showOpposing={false}
+            roi={{ center: view.roi.center as Point3, radius_mm: view.roi.radius_mm }}
+            toothFdi={view.toothFdi}
+            minClearanceMm={view.minClearanceMm}
+          />
+        </Suspense>
       </ViewerErrorBoundary>
     </div>
   )

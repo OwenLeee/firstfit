@@ -19,7 +19,10 @@ vi.mock('@react-three/fiber', () => ({ useLoader: { clear() {} } }))
 vi.mock('@react-three/drei', () => ({ useGLTF: { clear() {} } }))
 vi.mock('three/examples/jsm/loaders/STLLoader.js', () => ({ STLLoader: class {} }))
 vi.mock('../viewer/HeatmapViewer', () => ({
-  HeatmapViewer: () => <div data-testid="viewer" />,
+  HeatmapViewer: ({ heatmapUrl }: { heatmapUrl: string }) => {
+    if (heatmapUrl.includes('broken')) throw new Error('GLB failed')
+    return <div data-testid="viewer" data-url={heatmapUrl} />
+  },
 }))
 
 const { DentistPage } = await import('./DentistPage')
@@ -292,5 +295,48 @@ describe('DentistPage', () => {
       await screen.findByText('This case is no longer waiting for a decision'),
     ).toBeTruthy()
     expect(screen.queryByText(/Thanks/)).toBeNull()
+  })
+
+  it('asks who is deciding before it offers the options', async () => {
+    serve(() => json(200, view()))
+    renderPage()
+    await screen.findByText('Margin check')
+    const who = screen.getByRole('group', { name: 'Who is deciding?' })
+    const options = screen.getByRole('group', { name: 'Your decision' })
+    expect(
+      who.compareDocumentPosition(options) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('keeps showing the scan it first loaded after the choice is sent', async () => {
+    serve(
+      () => json(200, view({ heatmapUrl: 'https://files/heatmap.glb?sig=first' })),
+      () =>
+        json(200, {
+          ...recorded('RESCAN'),
+          heatmapUrl: 'https://files/heatmap.glb?sig=second',
+        }),
+    )
+    renderPage()
+    const viewer = await screen.findByTestId('viewer')
+    expect(viewer.dataset.url).toBe('https://files/heatmap.glb?sig=first')
+    fireEvent.click(screen.getByText('Rescan the tooth'))
+    await screen.findByText(/rescan requested/)
+    expect(screen.getByTestId('viewer').dataset.url).toBe(
+      'https://files/heatmap.glb?sig=first',
+    )
+  })
+
+  it('loads a fresh scan link when the view is reloaded after a failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let url = 'https://files/heatmap.glb?sig=broken'
+    serve(() => json(200, view({ heatmapUrl: url })))
+    renderPage()
+    const reload = await screen.findByRole('button', { name: 'Reload view' })
+    url = 'https://files/heatmap.glb?sig=fresh'
+    fireEvent.click(reload)
+    const viewer = await screen.findByTestId('viewer')
+    expect(viewer.dataset.url).toBe('https://files/heatmap.glb?sig=fresh')
+    vi.mocked(console.error).mockRestore()
   })
 })
