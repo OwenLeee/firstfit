@@ -303,6 +303,9 @@ type RemakeDraw = {
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
+/** The top of the clearance ruler; passing draws are capped here. */
+const MAX_DRAWN_MM = 2.0;
+
 function drawRun(
   rng: Rng,
   thresholdMm: number,
@@ -314,6 +317,8 @@ function drawRun(
     : r2(thresholdMm * between(rng, 1.03, 1.7));
   if (flagged && measuredMm >= thresholdMm) measuredMm = r2(thresholdMm - 0.01);
   if (!flagged && measuredMm < thresholdMm) measuredMm = thresholdMm;
+  // Every reading stays on the 0-2.0 mm ruler the pages draw.
+  if (!flagged) measuredMm = Math.min(measuredMm, MAX_DRAWN_MM);
   const point: [number, number, number] = [
     r2(center[0] + between(rng, -2, 2)),
     r2(center[1] + between(rng, -2, 2)),

@@ -433,6 +433,11 @@ describe('generateHistory', () => {
     }
   });
 
+  it('every measured clearance stays on the 0-2.0 mm ruler', () => {
+    expect(plan.runs.length).toBeGreaterThan(0);
+    for (const r of plan.runs) expect(r.minClearanceMm).toBeLessThanOrEqual(2);
+  });
+
   it('case short ids (first 8 chars) are unique', () => {
     expect(new Set(plan.cases.map((c) => c.id.slice(0, 8))).size).toBe(2000);
   });
