@@ -235,6 +235,39 @@ export class CasesService {
     return { items, total, page, pageSize, reviewTotal };
   }
 
+  /**
+   * Case list rows for any filter, in the given order: the same summary the
+   * case list shows. Used where another page lists a few cases (a dentist's
+   * newest cases).
+   */
+  async summaries(args: {
+    where: Prisma.CaseWhereInput;
+    orderBy: Prisma.CaseOrderByWithRelationInput[];
+    take: number;
+  }): Promise<CaseSummaryDto[]> {
+    const cases = await this.prisma.case.findMany({
+      ...args,
+      include: {
+        ...doctorName,
+        decisions: { ...latestDecision, select: { approvalMode: true } },
+        qcRuns: { ...latestRun, select: { minClearanceMm: true } },
+        rxExtraction: { select: { response: true } },
+      },
+    });
+    const thresholds = await this.labThresholds();
+    return cases.map((c) =>
+      toSummary(
+        c,
+        c.qcRuns[0],
+        unresolvedThresholdRange(
+          c,
+          c.rxExtraction ? mergeOf(c.rxExtraction) : null,
+          thresholds,
+        ),
+      ),
+    );
+  }
+
   async get(id: string): Promise<CaseDetailDto> {
     // One repeatable-read snapshot for the case, its events and its sent
     // decisions: the log check compares them, and transitions land tens of

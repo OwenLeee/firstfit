@@ -308,6 +308,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/doctors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DoctorsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/doctors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DoctorsController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -999,6 +1031,150 @@ export interface components {
             note?: string;
             /** @description Who decided */
             decidedBy: string;
+        };
+        RateDto: {
+            k: number;
+            n: number;
+            /** @description k ÷ n, from 0 to 1; null when n is 0 */
+            raw: number | null;
+            /** @description The rate pulled toward the lab-wide rate (beta-binomial shrinkage), from 0 to 1; null when n is 0 or the dentist has too few cases to compare */
+            adjusted: number | null;
+        };
+        DoctorRowDto: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            /** @description Cases in the period */
+            cases: number;
+            /** @description Fewer cases than the minimum: show counts only */
+            tooFew: boolean;
+            /** @description First QC runs without a clearance finding ÷ completed first runs (Rx findings do not count) */
+            firstTimePass: components["schemas"]["RateDto"];
+            /** @description Remakes logged and not yet decided */
+            openRemakes: number;
+        };
+        LabRatesDto: {
+            /** @description Lab-wide, same period */
+            firstTimePass: number | null;
+            /** @description Lab-wide, same period */
+            clearanceFlag: number | null;
+        };
+        FlagTypeCountDto: {
+            type: components["schemas"]["QcFindingType"];
+            /** @description Completed first runs with at least one finding of this type */
+            count: number;
+        };
+        FlagMaterialCountDto: {
+            /** @description Null for cases with no material recorded */
+            material: components["schemas"]["Material"] | null;
+            /** @description Of these, clearance-flagged on the first run */
+            flagged: number;
+            /** @description Cases of this material with a completed first run */
+            cases: number;
+        };
+        FlagMixDto: {
+            byType: components["schemas"]["FlagTypeCountDto"][];
+            byMaterial: components["schemas"]["FlagMaterialCountDto"][];
+        };
+        RemakeRatesDto: {
+            /** @description Clearance-related remakes ÷ shipped cases */
+            clearance: components["schemas"]["RateDto"];
+            /** @description Every other remake reason, fracture included ÷ shipped cases */
+            other: components["schemas"]["RateDto"];
+        };
+        EstimateInputDto: {
+            name: string;
+            /** @description The value as shown, with its unit */
+            value: string;
+            /** @description Where the value comes from; 'assumed' for a default assumption */
+            source: string;
+        };
+        RateSourceDto: {
+            /** @enum {string} */
+            kind: "lab" | "assumed";
+            /** @description Proceeded-after-flag cases remade for clearance; null when assumed */
+            remade: number | null;
+            /** @description Shipped proceeded-after-flag cases in the lab history; null when assumed */
+            proceeded: number | null;
+        };
+        PreventedEstimateDto: {
+            /** @enum {string} */
+            label: "Estimate";
+            /** @description US dollars, to the cent */
+            usd: number;
+            formula: string;
+            inputs: components["schemas"]["EstimateInputDto"][];
+            rescans: number;
+            /** @description Remake rate after Proceed as is, 0 to 1 */
+            rate: number;
+            rateSource: components["schemas"]["RateSourceDto"];
+            /** @description Average remake cost, US dollars */
+            costUsd: number;
+        };
+        GuaranteeCostEstimateDto: {
+            /** @enum {string} */
+            label: "Estimate";
+            /** @description US dollars, to the cent */
+            usd: number;
+            formula: string;
+            inputs: components["schemas"]["EstimateInputDto"][];
+            covered: number;
+            goodwill: number;
+            /** @description Average remake cost, US dollars */
+            costUsd: number;
+            /** @description What the figure counts */
+            included: string[];
+            /** @description What the figure leaves out */
+            excluded: string[];
+        };
+        NextStepDto: {
+            /** @enum {string} */
+            kind: "prep_reference" | "callback_window" | "none";
+            /** @description The reference title, for prep_reference */
+            title: string | null;
+            /** @description The reference link, for prep_reference */
+            url: string | null;
+            /**
+             * @description Why nothing is suggested, for none
+             * @enum {string|null}
+             */
+            reason: "too_few" | "nothing_stands_out" | null;
+        };
+        DoctorDetailDto: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+            /** @enum {string} */
+            period: "90d" | "all";
+            /**
+             * @description Every dentist and the case history are synthetic
+             * @enum {boolean}
+             */
+            synthetic: true;
+            /** @description Cases needed to compare */
+            minCases: number;
+            labRates: components["schemas"]["LabRatesDto"];
+            /** @description Cases in the period */
+            cases: number;
+            tooFew: boolean;
+            firstTimePass: components["schemas"]["RateDto"];
+            /** @description Clearance-flagged first runs ÷ completed first runs */
+            clearanceFlag: components["schemas"]["RateDto"];
+            flagMix: components["schemas"]["FlagMixDto"];
+            /** @description Median minutes from sending a decision request to the answer */
+            responseMedianMin: number | null;
+            /** @description Answered requests */
+            responses: number;
+            /** @description Rescanned ÷ clearance-flagged cases */
+            rescan: components["schemas"]["RateDto"];
+            remake: components["schemas"]["RemakeRatesDto"];
+            openRemakes: number;
+            prevented: components["schemas"]["PreventedEstimateDto"];
+            guaranteeCost: components["schemas"]["GuaranteeCostEstimateDto"];
+            /** @description A rule-based suggestion; the lab decides */
+            nextStep: components["schemas"]["NextStepDto"];
+            /** @description The dentist's 10 newest cases in the period, by scan time */
+            recentCases: components["schemas"]["CaseSummaryDto"][];
         };
     };
     responses: never;
@@ -1758,6 +1934,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RemakeViewDto"] | components["schemas"]["WrongStatusDto"];
                 };
+            };
+        };
+    };
+    DoctorsController_list: {
+        parameters: {
+            query?: {
+                /** @description `90d` (default): cases scanned in the last 90 days; `all`: every case */
+                period?: "90d" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every dentist, always in name order. There is no sort option */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorRowDto"][];
+                };
+            };
+            /** @description period is not 90d or all */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DoctorsController_detail: {
+        parameters: {
+            query?: {
+                /** @description `90d` (default): cases scanned in the last 90 days; `all`: every case */
+                period?: "90d" | "all";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorDetailDto"];
+                };
+            };
+            /** @description period is not 90d or all */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No dentist with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

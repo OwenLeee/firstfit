@@ -953,6 +953,99 @@
           "cases"
         ]
       }
+    },
+    "/doctors": {
+      "get": {
+        "operationId": "DoctorsController_list",
+        "parameters": [
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "90d",
+                "all"
+              ],
+              "default": "90d"
+            },
+            "description": "`90d` (default): cases scanned in the last 90 days; `all`: every case"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every dentist, always in name order. There is no sort option",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DoctorRowDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "period is not 90d or all"
+          }
+        },
+        "tags": [
+          "doctors"
+        ]
+      }
+    },
+    "/doctors/{id}": {
+      "get": {
+        "operationId": "DoctorsController_detail",
+        "parameters": [
+          {
+            "name": "period",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "90d",
+                "all"
+              ],
+              "default": "90d"
+            },
+            "description": "`90d` (default): cases scanned in the last 90 days; `all`: every case"
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "period is not 90d or all"
+          },
+          "404": {
+            "description": "No dentist with this id"
+          }
+        },
+        "tags": [
+          "doctors"
+        ]
+      }
     }
   },
   "info": {
@@ -3495,6 +3588,513 @@
         "required": [
           "outcome",
           "decidedBy"
+        ]
+      },
+      "RateDto": {
+        "type": "object",
+        "properties": {
+          "k": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "raw": {
+            "type": "number",
+            "nullable": true,
+            "description": "k ÷ n, from 0 to 1; null when n is 0"
+          },
+          "adjusted": {
+            "type": "number",
+            "nullable": true,
+            "description": "The rate pulled toward the lab-wide rate (beta-binomial shrinkage), from 0 to 1; null when n is 0 or the dentist has too few cases to compare"
+          }
+        },
+        "required": [
+          "k",
+          "n",
+          "raw",
+          "adjusted"
+        ]
+      },
+      "DoctorRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "cases": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cases in the period"
+          },
+          "tooFew": {
+            "type": "boolean",
+            "description": "Fewer cases than the minimum: show counts only"
+          },
+          "firstTimePass": {
+            "description": "First QC runs without a clearance finding ÷ completed first runs (Rx findings do not count)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RateDto"
+              }
+            ]
+          },
+          "openRemakes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Remakes logged and not yet decided"
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "cases",
+          "tooFew",
+          "firstTimePass",
+          "openRemakes"
+        ]
+      },
+      "LabRatesDto": {
+        "type": "object",
+        "properties": {
+          "firstTimePass": {
+            "type": "number",
+            "nullable": true,
+            "description": "Lab-wide, same period"
+          },
+          "clearanceFlag": {
+            "type": "number",
+            "nullable": true,
+            "description": "Lab-wide, same period"
+          }
+        },
+        "required": [
+          "firstTimePass",
+          "clearanceFlag"
+        ]
+      },
+      "FlagTypeCountDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QcFindingType"
+              }
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Completed first runs with at least one finding of this type"
+          }
+        },
+        "required": [
+          "type",
+          "count"
+        ]
+      },
+      "FlagMaterialCountDto": {
+        "type": "object",
+        "properties": {
+          "material": {
+            "nullable": true,
+            "description": "Null for cases with no material recorded",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Material"
+              }
+            ]
+          },
+          "flagged": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Of these, clearance-flagged on the first run"
+          },
+          "cases": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cases of this material with a completed first run"
+          }
+        },
+        "required": [
+          "material",
+          "flagged",
+          "cases"
+        ]
+      },
+      "FlagMixDto": {
+        "type": "object",
+        "properties": {
+          "byType": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlagTypeCountDto"
+            }
+          },
+          "byMaterial": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlagMaterialCountDto"
+            }
+          }
+        },
+        "required": [
+          "byType",
+          "byMaterial"
+        ]
+      },
+      "RemakeRatesDto": {
+        "type": "object",
+        "properties": {
+          "clearance": {
+            "description": "Clearance-related remakes ÷ shipped cases",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RateDto"
+              }
+            ]
+          },
+          "other": {
+            "description": "Every other remake reason, fracture included ÷ shipped cases",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RateDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clearance",
+          "other"
+        ]
+      },
+      "EstimateInputDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "The value as shown, with its unit"
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the value comes from; 'assumed' for a default assumption"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "source"
+        ]
+      },
+      "RateSourceDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "lab",
+              "assumed"
+            ]
+          },
+          "remade": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Proceeded-after-flag cases remade for clearance; null when assumed"
+          },
+          "proceeded": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Shipped proceeded-after-flag cases in the lab history; null when assumed"
+          }
+        },
+        "required": [
+          "kind",
+          "remade",
+          "proceeded"
+        ]
+      },
+      "PreventedEstimateDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "Estimate"
+            ]
+          },
+          "usd": {
+            "type": "number",
+            "minimum": 0,
+            "description": "US dollars, to the cent"
+          },
+          "formula": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstimateInputDto"
+            }
+          },
+          "rescans": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rate": {
+            "type": "number",
+            "description": "Remake rate after Proceed as is, 0 to 1"
+          },
+          "rateSource": {
+            "$ref": "#/components/schemas/RateSourceDto"
+          },
+          "costUsd": {
+            "type": "number",
+            "description": "Average remake cost, US dollars"
+          }
+        },
+        "required": [
+          "label",
+          "usd",
+          "formula",
+          "inputs",
+          "rescans",
+          "rate",
+          "rateSource",
+          "costUsd"
+        ]
+      },
+      "GuaranteeCostEstimateDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "Estimate"
+            ]
+          },
+          "usd": {
+            "type": "number",
+            "minimum": 0,
+            "description": "US dollars, to the cent"
+          },
+          "formula": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstimateInputDto"
+            }
+          },
+          "covered": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "goodwill": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "costUsd": {
+            "type": "number",
+            "description": "Average remake cost, US dollars"
+          },
+          "included": {
+            "description": "What the figure counts",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excluded": {
+            "description": "What the figure leaves out",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "usd",
+          "formula",
+          "inputs",
+          "covered",
+          "goodwill",
+          "costUsd",
+          "included",
+          "excluded"
+        ]
+      },
+      "NextStepDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "prep_reference",
+              "callback_window",
+              "none"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "description": "The reference title, for prep_reference"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "description": "The reference link, for prep_reference"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "too_few",
+              "nothing_stands_out"
+            ],
+            "nullable": true,
+            "description": "Why nothing is suggested, for none"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "url",
+          "reason"
+        ]
+      },
+      "DoctorDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "90d",
+              "all"
+            ]
+          },
+          "synthetic": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Every dentist and the case history are synthetic"
+          },
+          "minCases": {
+            "type": "integer",
+            "description": "Cases needed to compare"
+          },
+          "labRates": {
+            "$ref": "#/components/schemas/LabRatesDto"
+          },
+          "cases": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cases in the period"
+          },
+          "tooFew": {
+            "type": "boolean"
+          },
+          "firstTimePass": {
+            "$ref": "#/components/schemas/RateDto"
+          },
+          "clearanceFlag": {
+            "description": "Clearance-flagged first runs ÷ completed first runs",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RateDto"
+              }
+            ]
+          },
+          "flagMix": {
+            "$ref": "#/components/schemas/FlagMixDto"
+          },
+          "responseMedianMin": {
+            "type": "number",
+            "nullable": true,
+            "description": "Median minutes from sending a decision request to the answer"
+          },
+          "responses": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Answered requests"
+          },
+          "rescan": {
+            "description": "Rescanned ÷ clearance-flagged cases",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RateDto"
+              }
+            ]
+          },
+          "remake": {
+            "$ref": "#/components/schemas/RemakeRatesDto"
+          },
+          "openRemakes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "prevented": {
+            "$ref": "#/components/schemas/PreventedEstimateDto"
+          },
+          "guaranteeCost": {
+            "$ref": "#/components/schemas/GuaranteeCostEstimateDto"
+          },
+          "nextStep": {
+            "description": "A rule-based suggestion; the lab decides",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NextStepDto"
+              }
+            ]
+          },
+          "recentCases": {
+            "description": "The dentist's 10 newest cases in the period, by scan time",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "period",
+          "synthetic",
+          "minCases",
+          "labRates",
+          "cases",
+          "tooFew",
+          "firstTimePass",
+          "clearanceFlag",
+          "flagMix",
+          "responseMedianMin",
+          "responses",
+          "rescan",
+          "remake",
+          "openRemakes",
+          "prevented",
+          "guaranteeCost",
+          "nextStep",
+          "recentCases"
         ]
       }
     }
