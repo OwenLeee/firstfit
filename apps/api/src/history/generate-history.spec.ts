@@ -433,6 +433,21 @@ describe('generateHistory', () => {
     }
   });
 
+  it('a technician send lists every field as edited, as with no stored draft', () => {
+    const sends = plan.events.filter(
+      (e) =>
+        (e.payload as Record<string, unknown>).approval_mode === 'technician',
+    );
+    expect(sends.length).toBeGreaterThan(0);
+    for (const e of sends) {
+      expect((e.payload as Record<string, unknown>).edited_fields).toEqual([
+        'subject',
+        'body',
+        'options',
+      ]);
+    }
+  });
+
   it('every measured clearance stays on the 0-2.0 mm ruler', () => {
     expect(plan.runs.length).toBeGreaterThan(0);
     for (const r of plan.runs) expect(r.minClearanceMm).toBeLessThanOrEqual(2);

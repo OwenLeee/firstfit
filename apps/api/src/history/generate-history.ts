@@ -753,7 +753,8 @@ function buildCase(
             decision_hash: null,
             approval_mode: 'technician',
             reviewed_by: x.review!.by,
-            edited_fields: [],
+            // As sendDecision records when no draft is stored.
+            edited_fields: ['subject', 'body', 'options'],
           },
       sentAt,
     );
