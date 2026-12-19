@@ -393,7 +393,11 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
         </button>
       )}
       {RECORD_ONLY.includes(c.status) && messageWasSent(c) && <RecordOnlyNote />}
-      {confirm.error && <p className="error">{confirm.error.message}</p>}
+      {confirm.error && (
+        <p className="error" role="alert">
+          {confirm.error.message}
+        </p>
+      )}
     </div>
   )
 }

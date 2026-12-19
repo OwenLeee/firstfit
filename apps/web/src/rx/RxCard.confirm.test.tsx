@@ -471,6 +471,7 @@ describe('RxCard material confirm while the case waits', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
 
     expect(await screen.findByText(reason)).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe(reason)
     expect(screen.queryByText(/HTTP 409/)).toBeNull()
   })
 

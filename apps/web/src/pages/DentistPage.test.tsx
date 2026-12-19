@@ -339,4 +339,16 @@ describe('DentistPage', () => {
     expect(viewer.dataset.url).toBe('https://files/heatmap.glb?sig=fresh')
     vi.mocked(console.error).mockRestore()
   })
+
+  it('offers to try again when the request fails to load', async () => {
+    let status = 500
+    serve(() => (status === 500 ? json(500, {}) : json(200, view())))
+    renderPage()
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Something went wrong',
+    )
+    status = 200
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Margin check')).toBeTruthy()
+  })
 })

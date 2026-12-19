@@ -144,9 +144,17 @@ export function ReviewEditor({
           </ul>
         </div>
       ) : (
-        send.error && <p className="draft-source error">{send.error.message}</p>
+        send.error && (
+          <p className="draft-source error" role="alert">
+            {send.error.message}
+          </p>
+        )
       )}
-      {redraft.error && <p className="draft-source error">{redraft.error.message}</p>}
+      {redraft.error && (
+        <p className="draft-source error" role="alert">
+          {redraft.error.message}
+        </p>
+      )}
       {confirming && (
         <DiscardConfirm
           question="Redraft and discard your edits?"

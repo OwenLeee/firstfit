@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { type CaseDetail, useCase, useRetryQc } from '../api'
+import { type CaseDetail, HttpError, useCase, useRetryQc } from '../api'
 import { CaseTimeline } from '../cases/CaseTimeline'
 import { EventLog } from '../cases/EventLog'
 import { FindingsList } from '../cases/FindingsList'
@@ -10,6 +10,7 @@ import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
 import { formatDeviation, formatMm, formatThreshold, shortId } from '../format'
 import { RxCard } from '../rx/RxCard'
 import { Glyph, Icon } from '../ui/Glyph'
+import { LoadError } from '../ui/LoadError'
 import { StatusStamp, Verdict, type VerdictKind } from '../ui/StatusStamp'
 import { ToleranceBar, ToleranceScale } from '../ui/ToleranceBar'
 import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
@@ -30,7 +31,8 @@ const SLIDER = { min: 0.5, max: 2.0, step: 0.1 }
 
 export function CaseDetailPage() {
   const { id = '' } = useParams()
-  const { data, error, isPending, refetch } = useCase(id)
+  const { data, error, isPending, isFetching, refetch } = useCase(id)
+  const notFound = error instanceof HttpError && error.status === 404
 
   return (
     <main className="page page--report">
@@ -43,10 +45,18 @@ export function CaseDetailPage() {
           Loading case…
         </p>
       )}
-      {error && (
+      {notFound ? (
         <p className="state error" role="alert">
-          {error.message}
+          There is no case at this address.
         </p>
+      ) : (
+        error && (
+          <LoadError
+            message={error.message}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          />
+        )
       )}
       {data && (
         <CaseDetailView key={data.id} c={data} onReloadCase={() => refetch()} />

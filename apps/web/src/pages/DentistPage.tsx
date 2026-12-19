@@ -64,10 +64,20 @@ export function DentistPage() {
           Loading…
         </p>
       ) : query.isError ? (
-        <p className="dentist-message error" role="alert">
-          <Glyph name="triangle" />
-          Something went wrong. Please try again.
-        </p>
+        <>
+          <p className="dentist-message error" role="alert">
+            <Glyph name="triangle" />
+            Something went wrong. Please try again.
+          </p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+          >
+            {query.isFetching ? 'Trying again…' : 'Try again'}
+          </button>
+        </>
       ) : query.data.kind === 'message' ? (
         <p className="dentist-message">
           <Glyph name="octagon" />

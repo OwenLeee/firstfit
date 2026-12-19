@@ -17,6 +17,7 @@ import {
   shortId,
 } from '../format'
 import { Glyph } from '../ui/Glyph'
+import { LoadError } from '../ui/LoadError'
 import { StatusStamp } from '../ui/StatusStamp'
 import { ToleranceBar, ToleranceScale } from '../ui/ToleranceBar'
 
@@ -29,7 +30,7 @@ const REVIEW_STATUSES: CaseSummary['status'][] = [
 ]
 
 export function CaseListPage() {
-  const { data: cases, error, isPending } = useCases()
+  const { data: cases, error, isPending, isFetching, refetch } = useCases()
   const [tab, setTab] = useState<Tab>('all')
   const needsReview = cases?.filter((c) => REVIEW_STATUSES.includes(c.status))
 
@@ -69,9 +70,11 @@ export function CaseListPage() {
             </p>
           )}
           {error && (
-            <p className="state error" role="alert">
-              {error.message}
-            </p>
+            <LoadError
+              message={error.message}
+              onRetry={() => void refetch()}
+              retrying={isFetching}
+            />
           )}
           {cases && (
             <CaseTable

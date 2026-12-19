@@ -138,4 +138,28 @@ describe('CaseDetailPage', () => {
       'https://files/heatmap.glb?sig=1',
     )
   })
+
+  it('says plainly when there is no such case, without retrying', async () => {
+    serveCase(() => json(404, { statusCode: 404, message: 'Not Found' }))
+    renderPage()
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'There is no case at this address.',
+    )
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'All cases' })).toBeTruthy()
+  })
+
+  it('offers to try again when the case fails to load', async () => {
+    serveCase(
+      () => json(500, {}),
+      () => json(200, caseWith()),
+    )
+    renderPage()
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Loading the case failed',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByTestId('viewer')).toBeTruthy()
+    expect(caseGets()).toHaveLength(2)
+  })
 })

@@ -12,8 +12,17 @@ export const api = createClient<paths>({
   baseUrl: new URL('/api', window.location.origin).href,
 })
 
+/** A request the API answered with an error status. */
+export class HttpError extends Error {
+  status: number
+  constructor(what: string, status: number) {
+    super(`${what} failed: HTTP ${status}`)
+    this.status = status
+  }
+}
+
 function failed(what: string, response: Response): Error {
-  return new Error(`${what} failed: HTTP ${response.status}`)
+  return new HttpError(what, response.status)
 }
 
 export function useCases() {

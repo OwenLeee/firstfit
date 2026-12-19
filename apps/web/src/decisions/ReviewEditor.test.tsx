@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CaseDecision, DecisionDraft } from '../api'
 
 const mutate = vi.fn()
+const redraft = vi.hoisted(() => ({ error: null as Error | null }))
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),
-  useRedraft: () => ({ mutate, isPending: false, error: null }),
+  useRedraft: () => ({ mutate, isPending: false, error: redraft.error }),
 }))
 
 const { ReviewEditor } = await import('./ReviewEditor')
@@ -222,5 +223,29 @@ describe('ReviewEditor unsaved edits', () => {
     edit()
     expect(screen.getByText('edits pending')).toBeTruthy()
     view.unmount()
+  })
+})
+
+describe('ReviewEditor errors', () => {
+  afterEach(() => {
+    redraft.error = null
+  })
+
+  it('announces a failed send', () => {
+    const failedSend = {
+      mutate: sendMutate,
+      isPending: false,
+      error: new Error('Sending to the dentist failed: HTTP 500'),
+    } as never
+    render(<ReviewEditor caseId="c1" decision={decision} send={failedSend} />)
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Sending to the dentist failed: HTTP 500',
+    )
+  })
+
+  it('announces a failed redraft', () => {
+    redraft.error = new Error('Redrafting failed: HTTP 500')
+    setup()
+    expect(screen.getByRole('alert').textContent).toBe('Redrafting failed: HTTP 500')
   })
 })

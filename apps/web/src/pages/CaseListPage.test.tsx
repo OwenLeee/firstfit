@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { CaseSummary } from '../api'
@@ -50,9 +50,10 @@ const cases: CaseSummary[] = [
   },
 ]
 
+const net = { status: 200 }
 globalThis.fetch = (async () =>
-  new Response(JSON.stringify(cases), {
-    status: 200,
+  new Response(JSON.stringify(net.status === 200 ? cases : {}), {
+    status: net.status,
     headers: { 'content-type': 'application/json' },
   })) as typeof fetch
 
@@ -171,5 +172,25 @@ describe('CaseListPage rows', () => {
     const stamp = within(rowOf('9999aaaa')).getByText('QC running')
     expect(stamp.classList.contains('stamp')).toBe(true)
     expect(stamp.querySelector('svg.glyph')).toBeTruthy()
+  })
+})
+
+describe('CaseListPage when the list fails to load', () => {
+  it('says so and offers to try again', async () => {
+    net.status = 500
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CaseListPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Loading cases failed',
+    )
+    net.status = 200
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('abcdef12')).toBeTruthy()
   })
 })
