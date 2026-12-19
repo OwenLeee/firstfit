@@ -59,12 +59,30 @@ export class Sweeper implements OnApplicationBootstrap {
   }
 
   async sweep(now = new Date()): Promise<SweepResult> {
-    const stuckQc = await this.markStuckQc(now);
+    const stuckQc = await this.pass('marking stuck QC', () =>
+      this.markStuckQc(now),
+    );
     // Before re-routing, so a decision the re-route creates is not re-sent.
-    const redrafted = await this.resendStaleDrafts(now);
-    const rerouted = await this.rerouteFlagged(now);
-    const expiredDecisions = await this.expireDecisions(now);
+    const redrafted = await this.pass('re-sending stale drafts', () =>
+      this.resendStaleDrafts(now),
+    );
+    const rerouted = await this.pass('re-routing flagged cases', () =>
+      this.rerouteFlagged(now),
+    );
+    const expiredDecisions = await this.pass('expiring decisions', () =>
+      this.expireDecisions(now),
+    );
     return { stuckQc, rerouted, redrafted, expiredDecisions };
+  }
+
+  /** Runs one pass; a pass that fails counts nothing and the sweep goes on. */
+  private async pass(name: string, run: () => Promise<number>) {
+    try {
+      return await run();
+    } catch (err) {
+      this.logger.error(`${name} failed: ${String(err)}`);
+      return 0;
+    }
   }
 
   /**
@@ -154,18 +172,28 @@ export class Sweeper implements OnApplicationBootstrap {
       },
       select: { id: true },
     });
+    let resent = 0;
     for (const { id } of drafting) {
-      await this.boss.send(
-        QUEUES.messageDraft,
-        { decisionId: id },
-        { singletonKey: id },
-      );
-      await this.prisma.decision.updateMany({
-        where: { id, status: DecisionStatus.DRAFTING },
-        data: { draftRequestedAt: now },
-      });
+      try {
+        const jobId = await this.boss.send(
+          QUEUES.messageDraft,
+          { decisionId: id },
+          { singletonKey: id },
+        );
+        // Null: a job for the decision is still waiting or running.
+        if (jobId === null) continue;
+        await this.prisma.decision.updateMany({
+          where: { id, status: DecisionStatus.DRAFTING },
+          data: { draftRequestedAt: now },
+        });
+        resent++;
+      } catch (err) {
+        this.logger.error(
+          `re-sending draft job for decision ${id} failed: ${String(err)}`,
+        );
+      }
     }
-    return drafting.length;
+    return resent;
   }
 
   /**
@@ -189,19 +217,23 @@ export class Sweeper implements OnApplicationBootstrap {
     for (const c of running) {
       const latest = c.qcRuns[0];
       if (!latest || latest.startedAt >= cutoff) continue;
-      // Guarded: the case may have finished or been marked since the read.
-      const { count } = await this.prisma.case.updateMany({
-        where: {
-          id: c.id,
-          status: CaseStatus.QC_RUNNING,
-          qcError: null,
-          // A rescan may have started a fresh run since the read.
-          qcRuns: { none: { startedAt: { gte: cutoff } } },
-        },
-        data: { qcError: QC_STUCK_ERROR },
-      });
-      if (count > 0) await this.transitions.publishCurrentStatus(c.id);
-      marked += count;
+      try {
+        // Guarded: the case may have finished or been marked since the read.
+        const { count } = await this.prisma.case.updateMany({
+          where: {
+            id: c.id,
+            status: CaseStatus.QC_RUNNING,
+            qcError: null,
+            // A rescan may have started a fresh run since the read.
+            qcRuns: { none: { startedAt: { gte: cutoff } } },
+          },
+          data: { qcError: QC_STUCK_ERROR },
+        });
+        if (count > 0) await this.transitions.publishCurrentStatus(c.id);
+        marked += count;
+      } catch (err) {
+        this.logger.error(`marking case ${c.id} stuck failed: ${String(err)}`);
+      }
     }
     return marked;
   }

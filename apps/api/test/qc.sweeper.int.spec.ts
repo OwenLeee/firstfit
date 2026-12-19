@@ -14,7 +14,7 @@ import {
 } from '../src/reference/reference-data.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { components } from '@firstfit/contracts/engine';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, Logger } from '@nestjs/common';
 import type { EngineClient } from '../src/qc/engine.client.js';
 import type { DecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
@@ -89,6 +89,10 @@ describe('Sweeper (integration)', () => {
     await resetCaseData(prisma);
     await seedReferenceData(prisma);
     send.mockReset().mockResolvedValue('job-id');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   async function runningCase(): Promise<string> {
@@ -344,6 +348,75 @@ describe('Sweeper (integration)', () => {
     expect(draftSends()).toEqual([
       [QUEUES.messageDraft, { decisionId: d.id }, { singletonKey: d.id }],
     ]);
+  });
+
+  it('does not count or re-time a draft job the queue refused', async () => {
+    const id = await flaggedCase();
+    await router.route(id);
+    const d = await prisma.decision.findFirstOrThrow({ where: { caseId: id } });
+    // A job for the decision is still queued or running.
+    send.mockReset().mockResolvedValue(null);
+
+    const later = new Date(Date.now() + DRAFT_STALE_AFTER_MS + 1_000);
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({
+      redrafted: 0,
+    });
+    expect(draftSends()).toHaveLength(1);
+    const after = await prisma.decision.findUniqueOrThrow({
+      where: { id: d.id },
+    });
+    expect(after.draftRequestedAt).toEqual(d.draftRequestedAt);
+  });
+
+  it('one failing draft re-send skips neither the others nor the later passes', async () => {
+    const first = await flaggedCase();
+    const second = await flaggedCase();
+    await router.route(first);
+    await router.route(second);
+    const stale = await flaggedCase();
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    let calls = 0;
+    send.mockReset().mockImplementation(() => {
+      calls++;
+      return calls === 1
+        ? Promise.reject(new Error('queue down'))
+        : Promise.resolve('job-id');
+    });
+
+    const later = new Date(Date.now() + DRAFT_STALE_AFTER_MS + 1_000);
+    await expect(sweeper.sweep(later)).resolves.toMatchObject({
+      redrafted: 1,
+      rerouted: 1,
+    });
+    expect((await load(stale)).status).toBe(CaseStatus.PENDING_REVIEW);
+  });
+
+  it('a pass that fails does not stop the later passes', async () => {
+    const id = await flaggedCase();
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const broken = new Sweeper(
+      new Proxy(prisma, {
+        get(target, prop, receiver) {
+          if (prop === 'decision') {
+            return {
+              ...target.decision,
+              findMany: () => Promise.reject(new Error('read failed')),
+            };
+          }
+          return Reflect.get(target, prop, receiver) as unknown;
+        },
+      }),
+      { send } as unknown as BossService,
+      router,
+      transitions,
+    );
+
+    const later = new Date(Date.now() + ROUTE_STALE_AFTER_MS + 1_000);
+    await expect(broken.sweep(later)).resolves.toMatchObject({
+      redrafted: 0,
+      rerouted: 1,
+    });
+    expect((await load(id)).status).toBe(CaseStatus.PENDING_REVIEW);
   });
 
   /** A case awaiting the dentist with a sent request whose link ends at `expiresAt`. */

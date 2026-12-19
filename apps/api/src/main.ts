@@ -8,6 +8,9 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  // On SIGTERM/SIGINT, stop pg-boss (letting active jobs finish) and
+  // disconnect Prisma instead of exiting with jobs left active.
+  app.enableShutdownHooks();
   // Loopback by default: there is no auth yet. Set HOST to expose it.
   await app.listen(process.env.PORT ?? 3000, process.env.HOST ?? '127.0.0.1');
 }
