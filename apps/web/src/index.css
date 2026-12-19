@@ -3178,6 +3178,13 @@ input[type='radio'] {
     grid-template-columns: 86px minmax(0, 1fr);
   }
 
+  /* The pointer reaches 5 px past each end of the ruler; keep it inside the
+     card, where the scrolling wrapper would otherwise cut it off. */
+  .case-register .reading .tol {
+    width: calc(100% - 12px);
+    margin-inline: 6px;
+  }
+
   /* The neutral register on a dentist's page: id and status, then each
      field with its name, as words with no colour. */
   .case-register--neutral .case-row {
