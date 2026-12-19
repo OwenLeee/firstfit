@@ -509,8 +509,9 @@ describe('CaseDetailPage', () => {
       })
     })
 
-    it('shows one scan on a remake: the evidence, at the threshold used', async () => {
-      const remake = {
+    /** A shade remake on a case that passed QC with a heatmap. */
+    const shadeRemake = () =>
+      ({
         id: 'r-1',
         reason: 'SHADE',
         reasonLabel: 'Shade',
@@ -544,19 +545,53 @@ describe('CaseDetailPage', () => {
           shippedGuaranteeStatus: 'ELIGIBLE',
           chain: { valid: true, brokenAtSeq: null },
         },
-      } satisfies CaseDetail['remake']
+      }) satisfies CaseDetail['remake']
+
+    it('shows one scan on a remake: the evidence, at the threshold used', async () => {
+      const remake = shadeRemake()
       serveCase(() => json(200, caseWith({ status: 'REMAKE_REVIEW', remake })))
       renderPage()
       const evidence = await screen.findByRole('region', {
         name: 'Evidence from the original case',
       })
       expect(screen.getAllByTestId('viewer')).toHaveLength(1)
+      expect(screen.getAllByRole('region', { name: 'Scan' })).toHaveLength(1)
+      expect(within(evidence).getByRole('region', { name: 'Scan' })).toBeTruthy()
       expect(within(evidence).getByTestId('viewer')).toBeTruthy()
       expect(screen.queryByRole('slider')).toBeNull()
       expect(screen.getByText('Shade is outside the clearance guarantee')).toBeTruthy()
       expect(
         (screen.getByRole('radio', { name: /Normal remake/ }) as HTMLInputElement).checked,
       ).toBe(true)
+    })
+
+    it('shows no scan on a remake when the original case had no QC run', async () => {
+      const base = shadeRemake()
+      const remake = {
+        ...base,
+        suggestion: {
+          ...base.suggestion,
+          basis: { ...base.suggestion.basis, hasQcRecord: false, minClearanceMm: null },
+        },
+        evidence: { ...base.evidence, qcRun: null },
+      }
+      serveCase(() =>
+        json(
+          200,
+          caseWith({
+            status: 'REMAKE_REVIEW',
+            remake,
+            minClearanceMm: null,
+            heatmapUrl: null,
+            heatmapFileId: null,
+            minPoint: null,
+          }),
+        ),
+      )
+      renderPage()
+      await screen.findByRole('region', { name: 'Evidence from the original case' })
+      expect(screen.queryAllByRole('region', { name: 'Scan' })).toHaveLength(0)
+      expect(screen.queryAllByTestId('viewer')).toHaveLength(0)
     })
 
     it('captions a synthetic case', async () => {
