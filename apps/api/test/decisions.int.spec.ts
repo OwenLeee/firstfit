@@ -386,6 +386,30 @@ describe('Decisions (integration)', () => {
     await post(id, 'send', { ...sendBody(), reviewedBy: ' ' }).expect(400);
   });
 
+  it('send rejects over-long text and repeated option keys', async () => {
+    const { id } = await reviewable();
+    const [rescan, proceed] = AI_DRAFT.options;
+    const long = (n: number) => 'x'.repeat(n);
+
+    for (const body of [
+      sendBody({ subject: long(201) }),
+      sendBody({ body: long(4001) }),
+      sendBody({ options: [rescan!, { ...proceed!, consequence: long(501) }] }),
+      { ...sendBody(), reviewedBy: long(101) },
+      sendBody({ options: [rescan!, proceed!, proceed!] }),
+    ]) {
+      await post(id, 'send', body).expect(400);
+    }
+    expect(engine.checkMessage).not.toHaveBeenCalled();
+    expect((await load(id)).status).toBe(CaseStatus.PENDING_REVIEW);
+
+    await post(
+      id,
+      'send',
+      sendBody({ subject: long(200), body: long(4000) }),
+    ).expect(200);
+  });
+
   it('two sends at once record one', async () => {
     const { id } = await reviewable();
 

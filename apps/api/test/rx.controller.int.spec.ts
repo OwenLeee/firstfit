@@ -433,6 +433,10 @@ describe('RxController (integration)', () => {
       404,
     );
     await confirm('nope', Material.PFM).expect(400);
+    await http()
+      .post(`/cases/${id}/rx/confirm`)
+      .send({ material: Material.ZIRCONIA, confirmedBy: 'x'.repeat(101) })
+      .expect(400);
     expect((await load(id)).status).toBe(CaseStatus.RX_REVIEW);
   });
 });

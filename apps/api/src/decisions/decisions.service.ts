@@ -38,6 +38,12 @@ import type {
 import { dentistUrl, issueToken } from './magic-link.js';
 import { isOptionKey, optionLabel, withOptionLabels } from './option-labels.js';
 import { markRedrafting } from './redraft.js';
+import {
+  BODY_MAX_LENGTH,
+  CONSEQUENCE_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  SUBJECT_MAX_LENGTH,
+} from '../text-limits.js';
 
 type EditedField = 'subject' | 'body' | 'options';
 
@@ -60,6 +66,15 @@ function parseSend(raw: unknown): SendRequest {
     );
   }
   if (
+    b.subject.length > SUBJECT_MAX_LENGTH ||
+    b.body.length > BODY_MAX_LENGTH ||
+    b.reviewedBy.trim().length > NAME_MAX_LENGTH
+  ) {
+    throw new BadRequestException(
+      `subject, body and reviewedBy must be at most ${SUBJECT_MAX_LENGTH}, ${BODY_MAX_LENGTH} and ${NAME_MAX_LENGTH} characters`,
+    );
+  }
+  if (
     !Array.isArray(b.options) ||
     b.options.length === 0 ||
     !b.options.every(
@@ -73,6 +88,14 @@ function parseSend(raw: unknown): SendRequest {
     throw new BadRequestException(
       'options must be a non-empty list of { key, consequence }',
     );
+  }
+  if (b.options.some((o) => o.consequence.length > CONSEQUENCE_MAX_LENGTH)) {
+    throw new BadRequestException(
+      `each option consequence must be at most ${CONSEQUENCE_MAX_LENGTH} characters`,
+    );
+  }
+  if (new Set(b.options.map((o) => o.key)).size !== b.options.length) {
+    throw new BadRequestException('each option key may appear only once');
   }
   return {
     subject: b.subject,

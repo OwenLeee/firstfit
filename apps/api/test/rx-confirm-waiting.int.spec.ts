@@ -52,6 +52,8 @@ const DRAFT: DecisionDraft = {
       label: 'Go ahead',
       consequence: 'The clearance guarantee does not apply to tooth 36.',
     },
+    // Offered, so the dentist can choose it (FOLLOW_UP cases below).
+    { key: 'call_me', label: 'Call me', consequence: 'We call you today.' },
   ],
 };
 

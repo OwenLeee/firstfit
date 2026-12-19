@@ -20,6 +20,7 @@ import {
 import { ConfirmRxDto, RxConfirmResultDto } from '../cases/dto.js';
 import { Material } from '../generated/prisma/enums.js';
 import { QcDecider, type RxConfirm } from '../qc/qc-decider.service.js';
+import { NAME_MAX_LENGTH } from '../text-limits.js';
 import {
   type ConfirmedFields,
   FDI_TEETH,
@@ -63,6 +64,11 @@ function parseConfirm(body: unknown): RxConfirm {
   }
   if (typeof b.confirmedBy !== 'string' || b.confirmedBy.trim() === '') {
     throw new BadRequestException('confirmedBy must be a non-empty string');
+  }
+  if (b.confirmedBy.trim().length > NAME_MAX_LENGTH) {
+    throw new BadRequestException(
+      `confirmedBy must be at most ${NAME_MAX_LENGTH} characters`,
+    );
   }
   return { fields, confirmedBy: b.confirmedBy.trim() };
 }

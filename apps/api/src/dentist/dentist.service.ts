@@ -83,6 +83,23 @@ const isOneOf = <T extends string>(
   v: unknown,
 ): v is T => Object.values<unknown>(values).includes(v);
 
+const OPTION_KEY: Record<DecisionChoice, string> = {
+  [DecisionChoice.RESCAN]: 'rescan',
+  [DecisionChoice.PROCEED]: 'proceed',
+  [DecisionChoice.CALL_ME]: 'call_me',
+};
+
+/** Whether the message sent for the decision offered this choice. */
+function offered(d: Decision, choice: DecisionChoice): boolean {
+  const options = (d.finalMessage as { options?: unknown } | null)?.options;
+  return (
+    Array.isArray(options) &&
+    options.some(
+      (o) => (o as { key?: unknown } | null)?.key === OPTION_KEY[choice],
+    )
+  );
+}
+
 /** The decision body, checked by hand (the API has no global validation pipe). */
 function parseDecision(raw: unknown): DentistDecisionRequestDto {
   const b = (raw ?? {}) as Partial<Record<string, unknown>>;
@@ -145,6 +162,11 @@ export class DentistService {
           if (isExpired(d, now)) throw expired(d);
           if (d.status !== DecisionStatus.SENT) {
             throw new AlreadyDecided(await this.toView(tx, d));
+          }
+          if (!offered(d, req.choice)) {
+            throw new BadRequestException(
+              'choice must be one of the options in the message',
+            );
           }
           return {
             to: TARGET[req.choice],

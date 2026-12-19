@@ -310,7 +310,8 @@ describe('Dentist decision page (integration)', () => {
             {
               key: 'proceed',
               label: 'Go ahead with this scan',
-              consequence: 'The clearance guarantee does not apply to tooth 36.',
+              consequence:
+                'The clearance guarantee does not apply to tooth 36.',
             },
             {
               key: 'call_me',
@@ -406,6 +407,19 @@ describe('Dentist decision page (integration)', () => {
     await http().post(`/d/${token}/decision`).send({}).expect(400);
 
     expect((await load(id)).status).toBe(CaseStatus.AWAITING_DECISION);
+  });
+
+  it('rejects a choice the message did not offer', async () => {
+    engine.renderMessage.mockResolvedValue({
+      message: { ...MESSAGE, options: MESSAGE.options.slice(0, 2) },
+      guardrail: { passed: true, violations: [] },
+    });
+    const { id, token } = await sentCase();
+
+    await decide(token, 'CALL_ME').expect(400);
+
+    expect((await load(id)).status).toBe(CaseStatus.AWAITING_DECISION);
+    await decide(token, 'PROCEED').expect(200);
   });
 
   it('double tap records one decision', async () => {
