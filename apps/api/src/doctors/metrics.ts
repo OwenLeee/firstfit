@@ -71,6 +71,7 @@ export type CaseFacts = {
 
 export type PreventedEstimate = {
   usd: number;
+  /** Clearance-flagged cases rescanned and not then sent on as is: the rescans that can have prevented a remake. */
   rescans: number;
   rate: number;
   rateSource:
@@ -302,7 +303,12 @@ export function computeDoctorMetrics(i: {
     },
     openRemakes: i.doctor.filter((c) => c.remake !== null && !c.remake.decided)
       .length,
-    prevented: preventedEstimate(own.rescan.k, i.labAllTime),
+    // A rescan prevents a remake only if the case was not then sent on as
+    // is anyway: a rescan followed by Proceed as is is not counted.
+    prevented: preventedEstimate(
+      i.doctor.filter((c) => c.rescanned && !c.proceededAfterFlag).length,
+      i.labAllTime,
+    ),
     guaranteeCost: guaranteeCost(i.doctor),
     nextStep: nextStep(
       tooFew,

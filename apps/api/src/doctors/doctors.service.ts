@@ -81,7 +81,7 @@ export function preventedDto(p: PreventedEstimate): PreventedEstimateDto {
       {
         name: 'Rescans of clearance-flagged cases',
         value: String(p.rescans),
-        source: "This dentist's cases in the period",
+        source: `${p.rescans} flagged ${p.rescans === 1 ? 'case' : 'cases'} rescanned and not then sent on as is (this dentist's cases scanned in the period)`,
       },
       {
         name: 'Remake rate after Proceed as is',

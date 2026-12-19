@@ -111,6 +111,23 @@ describe('computeDoctorMetrics', () => {
     expect(Math.round(m.prevented.usd * 100) / 100).toBe(37.69);
   });
 
+  it('a rescan followed by Proceed as is does not count as preventing a remake', () => {
+    const doctor = [
+      flagged({ rescanned: true }),
+      flagged({ rescanned: true }),
+      flagged({ rescanned: true, proceededAfterFlag: true }),
+    ];
+    const m = computeDoctorMetrics({
+      doctor,
+      lab: doctor,
+      labAllTime: labWithProceeded(52, 7),
+    });
+    expect(m.prevented.rescans).toBe(2);
+    expect(m.prevented.usd).toBeCloseTo((2 * 7 * 70) / 52, 6);
+    // The rescan rate still counts all three rescans.
+    expect(m.rescan).toMatchObject({ k: 3, n: 3 });
+  });
+
   it('prevented falls back to the assumed 7% below 20 proceeded', () => {
     const doctor = times(4, () => flagged({ rescanned: true }));
     const labAllTime = labWithProceeded(19, 10);

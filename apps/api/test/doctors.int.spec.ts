@@ -139,6 +139,11 @@ describe('Dentists (integration)', () => {
     expect(p.formula).toBe(
       'rescans of clearance-flagged cases × remake rate after Proceed as is × average remake cost',
     );
+    // Only rescans not then sent on as is count toward the estimate.
+    expect(p.rescans).toBeLessThanOrEqual(d.rescan.k);
+    expect(p.inputs[0].source).toMatch(
+      /^\d+ flagged cases? rescanned and not then sent on as is/,
+    );
     const rateInput = p.inputs.find(
       (i) => i.name === 'Remake rate after Proceed as is',
     )!;
