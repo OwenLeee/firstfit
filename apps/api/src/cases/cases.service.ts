@@ -32,7 +32,7 @@ import {
 import { thresholdRange } from '../qc/decide.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
-import { verifyChain } from './case-hash.js';
+import { verifyCaseLog } from './case-log.js';
 import { runFiles } from './run-files.js';
 import { buildTimeline } from './timeline.js';
 import type { Roi } from './case-transitions.service.js';
@@ -208,6 +208,9 @@ export class CasesService {
 
     const rx = c.rxExtraction;
     const decision = c.decisions.at(0);
+    const sentDecisions = await this.prisma.decision.findMany({
+      where: { caseId: id, sentAt: { not: null } },
+    });
     const policy = decision?.policyId
       ? await this.prisma.autoSendPolicy.findUnique({
           where: { id: decision.policyId },
@@ -313,7 +316,11 @@ export class CasesService {
         hash: e.hash,
         createdAt: e.createdAt.toISOString(),
       })),
-      chain: verifyChain(c.events),
+      chain: verifyCaseLog(
+        c.events,
+        c.status,
+        sentDecisions.map((d) => ({ ...d, sentAt: d.sentAt! })),
+      ),
     });
   }
 

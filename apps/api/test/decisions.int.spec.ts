@@ -225,6 +225,18 @@ describe('Decisions (integration)', () => {
       choice: null,
     });
     expect(detail.body.decision.aiDraft.draft.subject).toBe(AI_DRAFT.subject);
+    expect(detail.body.chain).toEqual({ valid: true, brokenAtSeq: null });
+  });
+
+  it('the case log check catches an edit to the sent message', async () => {
+    const { id } = await reviewable();
+    await post(id, 'send', sendBody()).expect(200);
+    const sendSeq = (await load(id)).events.at(-1)!.seq;
+
+    await prisma.$executeRaw`UPDATE "Decision" SET "finalMessage" = jsonb_set("finalMessage", '{body}', '"Edited."') WHERE "caseId" = ${id}::uuid`;
+
+    const detail = await http().get(`/cases/${id}`).expect(200);
+    expect(detail.body.chain).toEqual({ valid: false, brokenAtSeq: sendSeq });
   });
 
   it('send with a failing guardrail is 422 and changes nothing', async () => {

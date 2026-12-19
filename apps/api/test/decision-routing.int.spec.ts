@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { verifyChain } from '../src/cases/case-hash.js';
+import { verifyCaseLog } from '../src/cases/case-log.js';
 import { computeDecisionHash } from '../src/decisions/decision-hash.js';
 import { DraftWorker } from '../src/decisions/draft.worker.js';
 import { DecisionsModule } from '../src/decisions/decisions.module.js';
@@ -226,6 +227,9 @@ describe('Decision routing (integration)', () => {
       template_version: 1,
     });
     expect(verifyChain(c.events).valid).toBe(true);
+    expect(
+      verifyCaseLog(c.events, c.status, [{ ...d, sentAt: d.sentAt! }]),
+    ).toEqual({ valid: true, brokenAtSeq: null });
 
     // The approved template is rendered for the one clearance finding.
     expect(engine.renderMessage).toHaveBeenCalledWith({

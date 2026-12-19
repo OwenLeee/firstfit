@@ -706,6 +706,24 @@ describe('CasesController (integration)', () => {
     expect(res.body.chain).toEqual({ valid: false, brokenAtSeq: 2 });
   });
 
+  it('GET /cases/:id reports a status that disagrees with the log at the last event', async () => {
+    const id = await runningCase();
+    await prisma.$executeRaw`UPDATE "Case" SET status = 'QC_PASSED' WHERE id = ${id}::uuid`;
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect(res.body.chain).toEqual({ valid: false, brokenAtSeq: 2 });
+  });
+
+  it('GET /cases/:id reports removed newest events', async () => {
+    const id = await runningCase();
+    await prisma.$executeRaw`DELETE FROM "CaseEvent" WHERE "caseId" = ${id}::uuid AND seq = 2`;
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+
+    expect(res.body.chain).toEqual({ valid: false, brokenAtSeq: 1 });
+  });
+
   it('GET /cases lists summaries with the latest QC minimum', async () => {
     const flagged = await runningCase();
     await runQc(flagged, 0.6);
