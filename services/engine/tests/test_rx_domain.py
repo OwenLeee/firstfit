@@ -296,7 +296,7 @@ def test_structured_fdi_matches_llm():
     assert ("rx_conflict", "fdi") not in issues(res)
 
 
-def test_storyline_fcz_resolves():
+def test_fcz_resolves():
     res = merge_rx(
         StructuredRx(),
         llm(

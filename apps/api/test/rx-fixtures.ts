@@ -24,7 +24,7 @@ export const ROI = {
   radius_mm: 4.2,
 };
 
-export const STORYLINE_NOTES = '#36 FCZ, A2, keep occl light pls';
+export const FCZ_NOTES = '#36 FCZ, A2, keep occl light pls';
 
 export function clearanceResponse(minMm: number): ClearanceResponse {
   return {
@@ -46,8 +46,8 @@ const none = {
   confidence: null,
 } as const;
 
-/** The engine's mock response for STORYLINE_NOTES: zirconia read from "FCZ". */
-export function storylineRx(): RxExtractResponse {
+/** The engine's mock response for FCZ_NOTES: zirconia read from "FCZ". */
+export function fczRx(): RxExtractResponse {
   return {
     status: 'done',
     mode: 'mock',
@@ -105,9 +105,9 @@ export function storylineRx(): RxExtractResponse {
   };
 }
 
-/** The storyline Rx with the shade in neither the form nor the notes. */
+/** The FCZ Rx with the shade in neither the form nor the notes. */
 export function noShadeRx(): RxExtractResponse {
-  const rx = storylineRx();
+  const rx = fczRx();
   rx.merge.shade = none;
   rx.merge.issues = [
     { type: 'rx_missing', field: 'shade', detail: 'shade not found' },
@@ -115,9 +115,9 @@ export function noShadeRx(): RxExtractResponse {
   return rx;
 }
 
-/** The storyline Rx with the tooth read from the notes, but not clearly. */
+/** The FCZ Rx with the tooth read from the notes, but not clearly. */
 export function lowToothRx(): RxExtractResponse {
-  const rx = storylineRx();
+  const rx = fczRx();
   rx.merge.fdi = { ...rx.merge.fdi, confidence: 0.5 };
   rx.merge.issues = [
     {
@@ -129,9 +129,9 @@ export function lowToothRx(): RxExtractResponse {
   return rx;
 }
 
-/** The storyline Rx with the shade read from the notes, but not clearly. */
+/** The FCZ Rx with the shade read from the notes, but not clearly. */
 export function lowShadeRx(): RxExtractResponse {
-  const rx = storylineRx();
+  const rx = fczRx();
   rx.merge.shade = { ...rx.merge.shade, confidence: 0.5 };
   rx.merge.issues = [
     {
@@ -143,9 +143,9 @@ export function lowShadeRx(): RxExtractResponse {
   return rx;
 }
 
-/** The storyline Rx naming tooth 46 while the case (and its scan) is tooth 36. */
+/** The FCZ Rx naming tooth 46 while the case (and its scan) is tooth 36. */
 export function otherToothRx(): RxExtractResponse {
-  const rx = storylineRx();
+  const rx = fczRx();
   rx.merge.issues = [
     {
       type: 'rx_conflict',
@@ -269,7 +269,7 @@ export async function startedCase(
     labId: REFERENCE_IDS.lab,
     doctorId: REFERENCE_IDS.doctorLee,
     rxStructured: opts.rxStructured ?? {},
-    rxNotes: opts.rxNotes ?? STORYLINE_NOTES,
+    rxNotes: opts.rxNotes ?? FCZ_NOTES,
     scanSubmittedAt: new Date(),
     toothFdi: 36,
     roi: ROI,

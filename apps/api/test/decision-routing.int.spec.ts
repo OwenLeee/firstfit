@@ -35,7 +35,7 @@ import {
   harness,
   type Harness,
   startedCase,
-  storylineRx,
+  fczRx,
 } from './rx-fixtures.js';
 
 type DecisionDraft = components['schemas']['DecisionDraft'];
@@ -136,10 +136,10 @@ describe('Decision routing (integration)', () => {
     send.mock.calls.filter(([queue]) => queue === QUEUES.messageDraft);
 
   /** "#36 FCZ" read from the notes, 0.6 mm against zirconia's 1.0 mm: MEDIUM. */
-  async function flaggedStoryline(): Promise<string> {
+  async function flaggedFcz(): Promise<string> {
     const { id, qcRunId } = await startedCase(prisma, h);
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     await h.qcWorker.handle(id, qcRunId);
     await h.rxWorker.handle(id);
     expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);
@@ -178,8 +178,8 @@ describe('Decision routing (integration)', () => {
     return d.id;
   }
 
-  it('storyline auto-send', async () => {
-    const id = await flaggedStoryline();
+  it('FCZ auto-send', async () => {
+    const id = await flaggedFcz();
 
     await expect(router.route(id)).resolves.toBe('auto');
 
@@ -248,7 +248,7 @@ describe('Decision routing (integration)', () => {
   });
 
   it('route twice records one decision', async () => {
-    const id = await flaggedStoryline();
+    const id = await flaggedFcz();
 
     const results = await Promise.all([router.route(id), router.route(id)]);
 
@@ -296,7 +296,7 @@ describe('Decision routing (integration)', () => {
   });
 
   it('policy disabled routes to review', async () => {
-    const id = await flaggedStoryline();
+    const id = await flaggedFcz();
     // The lab switches policy #3 off after the case was flagged.
     const res = await http()
       .patch(`/policies/${REFERENCE_IDS.policy3}`)
@@ -314,7 +314,7 @@ describe('Decision routing (integration)', () => {
   });
 
   it('policy switched off while the template renders routes to review', async () => {
-    const id = await flaggedStoryline();
+    const id = await flaggedFcz();
     engine.renderMessage.mockImplementation(async () => {
       await prisma.autoSendPolicy.update({
         where: { id: REFERENCE_IDS.policy3 },
@@ -330,7 +330,7 @@ describe('Decision routing (integration)', () => {
   });
 
   it('template failing the guardrail routes to review', async () => {
-    const id = await flaggedStoryline();
+    const id = await flaggedFcz();
     engine.renderMessage.mockResolvedValue({
       message: message(),
       guardrail: { passed: false, violations: ['missing citation'] },
@@ -340,7 +340,7 @@ describe('Decision routing (integration)', () => {
   });
 
   it('template that cannot be rendered (engine down) routes to review', async () => {
-    const id = await flaggedStoryline();
+    const id = await flaggedFcz();
     engine.renderMessage.mockRejectedValue(new Error('engine down'));
 
     // An outage, not a content failure.
@@ -353,7 +353,7 @@ describe('Decision routing (integration)', () => {
       data: { prefersCall: true },
     });
     try {
-      const id = await flaggedStoryline();
+      const id = await flaggedFcz();
       await routedToReview(id, 'doctor_prefers_call');
     } finally {
       await prisma.doctor.update({

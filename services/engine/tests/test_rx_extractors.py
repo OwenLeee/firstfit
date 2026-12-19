@@ -52,7 +52,7 @@ def _extractor(responses, seen=None):
     return ClaudeRxExtractor(client)
 
 
-def test_mock_storyline_notes():
+def test_mock_fcz_notes():
     r = MockRxExtractor().extract(NOTES)
     assert r.error is None and r.attempts == 1
     (u,) = r.output.units

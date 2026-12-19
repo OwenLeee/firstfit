@@ -37,8 +37,8 @@ import {
   type Harness,
   ROI,
   startedCase,
-  STORYLINE_NOTES,
-  storylineRx,
+  FCZ_NOTES,
+  fczRx,
 } from './rx-fixtures.js';
 
 const NOT_VALID = { message: 'This link is not valid.' };
@@ -176,11 +176,11 @@ describe('Dentist decision page (integration)', () => {
       include: { events: { orderBy: { seq: 'asc' } }, decisions: true },
     });
 
-  /** A storyline case auto-sent at 0.60 mm; returns its id and a live token. */
+  /** An FCZ case auto-sent at 0.60 mm; returns its id and a live token. */
   async function sentCase(): Promise<{ id: string; token: string }> {
     const { id, qcRunId } = await startedCase(prisma, h);
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     await h.qcWorker.handle(id, qcRunId);
     await h.rxWorker.handle(id);
     await expect(router.route(id)).resolves.toBe('auto');
@@ -650,14 +650,14 @@ describe('Dentist decision page (integration)', () => {
     expect((await decide(token, 'RESCAN').expect(410)).body).toEqual(recorded);
   });
 
-  // The demo storyline end to end: the fcz-auto scenario is flagged and
+  // The walkthrough end to end: the fcz-auto scenario is flagged and
   // auto-sent, the dentist asks for a rescan, the rescan passes, and the case
   // ends FirstFit Guaranteed (its Rx leaves nothing for a technician).
   it('the fcz-auto scenario ends ELIGIBLE after a passing rescan', async () => {
-    // storylineRx is the engine's mock response for these notes.
-    expect(SCENARIOS['fcz-auto'].rxNotes).toBe(STORYLINE_NOTES);
+    // fczRx is the engine's mock response for these notes.
+    expect(SCENARIOS['fcz-auto'].rxNotes).toBe(FCZ_NOTES);
     // The form the engine test pins with these notes (test_rx_api.py,
-    // test_extract_storyline_with_scenario_form_has_no_issues).
+    // test_extract_fcz_with_scenario_form_has_no_issues).
     expect(SCENARIOS['fcz-auto'].rxStructured).toEqual({
       fdi: 36,
       restoration_type: 'crown',
@@ -691,7 +691,7 @@ describe('Dentist decision page (integration)', () => {
       where: { caseId: id, attempt: 1 },
     });
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     await h.qcWorker.handle(id, run1.id);
     await h.rxWorker.handle(id);
     expect((await load(id)).status).toBe(CaseStatus.QC_FLAGGED);

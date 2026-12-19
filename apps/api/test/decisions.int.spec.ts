@@ -32,7 +32,7 @@ import {
   harness,
   type Harness,
   startedCase,
-  storylineRx,
+  fczRx,
 } from './rx-fixtures.js';
 
 type DecisionDraft = components['schemas']['DecisionDraft'];
@@ -129,7 +129,7 @@ describe('Decisions (integration)', () => {
       include: { events: { orderBy: { seq: 'asc' } }, decisions: true },
     });
 
-  async function flagged(kind: 'conflict' | 'storyline'): Promise<string> {
+  async function flagged(kind: 'conflict' | 'fcz'): Promise<string> {
     const conflict = kind === 'conflict';
     const { id, qcRunId } = await startedCase(
       prisma,
@@ -139,7 +139,7 @@ describe('Decisions (integration)', () => {
         : {},
     );
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
-    h.rxExtract.mockResolvedValue(conflict ? conflictRx() : storylineRx());
+    h.rxExtract.mockResolvedValue(conflict ? conflictRx() : fczRx());
     await h.qcWorker.handle(id, qcRunId);
     await h.rxWorker.handle(id);
     return id;
@@ -616,11 +616,11 @@ describe('Decisions (integration)', () => {
   });
 
   it('auto-sent is paged newest first with a total', async () => {
-    const first = await flagged('storyline');
+    const first = await flagged('fcz');
     await expect(router.route(first)).resolves.toBe('auto');
-    const second = await flagged('storyline');
+    const second = await flagged('fcz');
     await expect(router.route(second)).resolves.toBe('auto');
-    const third = await flagged('storyline');
+    const third = await flagged('fcz');
     await expect(router.route(third)).resolves.toBe('auto');
     // A technician send is not in the list.
     const { id } = await reviewable();
@@ -656,7 +656,7 @@ describe('Decisions (integration)', () => {
   });
 
   it('a page past the end is empty with the true total', async () => {
-    const one = await flagged('storyline');
+    const one = await flagged('fcz');
     await expect(router.route(one)).resolves.toBe('auto');
 
     const res = await http()

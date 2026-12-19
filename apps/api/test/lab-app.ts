@@ -18,7 +18,7 @@ import {
   harness,
   type Harness,
   startedCase,
-  storylineRx,
+  fczRx,
 } from './rx-fixtures.js';
 
 type Mock = ReturnType<typeof vi.fn>;
@@ -102,7 +102,7 @@ export class LabApp {
   async sentCase(minMm = 0.6): Promise<{ id: string; token: string }> {
     const { id, qcRunId } = await startedCase(this.prisma, this.h);
     this.h.clearance.mockResolvedValue(clearanceResponse(minMm));
-    this.h.rxExtract.mockResolvedValue(storylineRx());
+    this.h.rxExtract.mockResolvedValue(fczRx());
     await this.h.qcWorker.handle(id, qcRunId);
     await this.h.rxWorker.handle(id);
     await expect(this.router.route(id)).resolves.toBe('auto');

@@ -42,7 +42,7 @@ import {
   noShadeRx,
   otherToothRx,
   startedCase,
-  storylineRx,
+  fczRx,
 } from './rx-fixtures.js';
 
 type CaseDetail = apiComponents['schemas']['CaseDetailDto'];
@@ -479,7 +479,7 @@ describe('Rx confirm of every open field (integration)', () => {
     });
 
     it('a passed case with no open question is 409 NOTHING_TO_CONFIRM', async () => {
-      const c = await decided(storylineRx());
+      const c = await decided(fczRx());
       const before = await load(c.id);
       expect(before.guaranteeStatus).toBe(GuaranteeStatus.ELIGIBLE);
 

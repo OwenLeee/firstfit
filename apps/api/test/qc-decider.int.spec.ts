@@ -26,8 +26,8 @@ import {
   putOnHold,
   resultEvents,
   startedCase,
-  STORYLINE_NOTES,
-  storylineRx,
+  FCZ_NOTES,
+  fczRx,
 } from './rx-fixtures.js';
 
 // Clearance (qc.clearance) and Rx extraction (rx.extract) run as two jobs that
@@ -110,7 +110,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     it('decides when Rx arrives', async () => {
       const { id, qcRunId } = await startedCase(prisma, h);
       h.clearance.mockResolvedValue(clearanceResponse(0.6));
-      h.rxExtract.mockResolvedValue(storylineRx());
+      h.rxExtract.mockResolvedValue(fczRx());
       await h.qcWorker.handle(id, qcRunId);
 
       await expect(h.rxWorker.handle(id)).resolves.toBe('recorded');
@@ -125,7 +125,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
   describe('order B: Rx first', () => {
     it('waits for clearance when Rx finishes first', async () => {
       const { id } = await startedCase(prisma, h);
-      h.rxExtract.mockResolvedValue(storylineRx());
+      h.rxExtract.mockResolvedValue(fczRx());
 
       await expect(h.rxWorker.handle(id)).resolves.toBe('recorded');
 
@@ -137,7 +137,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
 
     it('decides when clearance arrives', async () => {
       const { id, qcRunId } = await startedCase(prisma, h);
-      h.rxExtract.mockResolvedValue(storylineRx());
+      h.rxExtract.mockResolvedValue(fczRx());
       h.clearance.mockResolvedValue(clearanceResponse(0.6));
       await h.rxWorker.handle(id);
 
@@ -152,7 +152,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
 
   it('simultaneous Rx and clearance produce one transition', async () => {
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     // Several cases, so both finishing orders and true overlap get exercised.
     for (let i = 0; i < 5; i++) {
       const { id, qcRunId } = await startedCase(prisma, h);
@@ -178,7 +178,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
   it('rx retry after a failed decide still decides', async () => {
     const { id, qcRunId } = await startedCase(prisma, h);
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     await h.qcWorker.handle(id, qcRunId);
     const decide = vi
       .spyOn(h.decider, 'decide')
@@ -199,7 +199,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
 
   it('duplicate rx delivery stores one extraction', async () => {
     const { id, qcRunId } = await startedCase(prisma, h);
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
 
     await Promise.all([h.rxWorker.handle(id), h.rxWorker.handle(id)]);
 
@@ -211,7 +211,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
 
   it('router failure leaves the case QC_FLAGGED and the job succeeds', async () => {
     const { id, qcRunId } = await startedCase(prisma, h);
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
     h.route.mockRejectedValue(new Error('router down'));
     await h.rxWorker.handle(id);
@@ -234,7 +234,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
   });
 
   it('routes a flagged case once, and never a passed one', async () => {
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     const flagged = await startedCase(prisma, h);
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
     await h.rxWorker.handle(flagged.id);
@@ -248,9 +248,9 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
     expect(h.route).toHaveBeenCalledWith(flagged.id);
   });
 
-  it('storyline fcz: zirconia from notes flags at 1.0', async () => {
+  it('fcz: zirconia from notes flags at 1.0', async () => {
     const { id, qcRunId } = await startedCase(prisma, h);
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     h.clearance.mockResolvedValue(clearanceResponse(0.6004));
 
     await h.rxWorker.handle(id);
@@ -258,7 +258,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
 
     expect(h.rxExtract).toHaveBeenCalledWith({
       structured: {},
-      notes: STORYLINE_NOTES,
+      notes: FCZ_NOTES,
       case_tooth_fdi: 36,
     });
     const c = await load(id);
@@ -273,7 +273,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
       mode: 'mock',
       model: 'mock',
       latencyMs: 0,
-      response: storylineRx(),
+      response: fczRx(),
     });
     const findings = await findingsOf(qcRunId);
     expect(findings.map((f) => f.type)).toEqual([QcFindingType.CLEARANCE]);
@@ -292,7 +292,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
 
   it('structured material resolves as STRUCTURED', async () => {
     const { id, qcRunId } = await startedCase(prisma, h);
-    const rx = storylineRx();
+    const rx = fczRx();
     rx.merge.material = {
       value: 'zirconia',
       source: 'structured',
@@ -433,7 +433,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
 
   it('rescan reuses the extraction', async () => {
     const first = await startedCase(prisma, h);
-    h.rxExtract.mockResolvedValue(storylineRx());
+    h.rxExtract.mockResolvedValue(fczRx());
     h.clearance.mockResolvedValue(clearanceResponse(0.6));
     await h.rxWorker.handle(first.id);
     await h.qcWorker.handle(first.id, first.qcRunId);
@@ -701,7 +701,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
       );
       expect((await load(first.id)).status).toBe(CaseStatus.QC_RUNNING);
 
-      h.rxExtract.mockResolvedValue(storylineRx());
+      h.rxExtract.mockResolvedValue(fczRx());
       await Promise.all([
         h.rxWorker.handle(first.id),
         h.qcWorker.handle(first.id, second.qcRunId),
@@ -766,7 +766,7 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
       await h.queue.resend(id);
 
       expect(rxJobsSent()).toEqual([[QUEUES.rxExtract, { caseId: id }]]);
-      h.rxExtract.mockResolvedValue(storylineRx());
+      h.rxExtract.mockResolvedValue(fczRx());
       h.clearance.mockResolvedValue(clearanceResponse(0.6));
       await Promise.all([
         h.rxWorker.handle(id),

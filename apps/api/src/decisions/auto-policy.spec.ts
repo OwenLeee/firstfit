@@ -30,7 +30,7 @@ const clearance = (severity: Severity = Severity.MEDIUM) => ({
 });
 
 /** One MEDIUM clearance finding on a zirconia crown read from the notes. */
-function storyline(over: Partial<AutoPolicyInput> = {}): AutoPolicyInput {
+function fczCase(over: Partial<AutoPolicyInput> = {}): AutoPolicyInput {
   return {
     findings: [clearance()],
     material: Material.ZIRCONIA,
@@ -42,21 +42,21 @@ function storyline(over: Partial<AutoPolicyInput> = {}): AutoPolicyInput {
 }
 
 describe('matchAutoPolicy', () => {
-  it('matches the storyline case to policy #3', () => {
-    expect(matchAutoPolicy(storyline())?.number).toBe(3);
+  it('matches the FCZ case to policy #3', () => {
+    expect(matchAutoPolicy(fczCase())?.number).toBe(3);
   });
 
   it('matches a structured material too', () => {
     expect(
-      matchAutoPolicy(storyline({ materialSource: FieldSource.STRUCTURED }))
+      matchAutoPolicy(fczCase({ materialSource: FieldSource.STRUCTURED }))
         ?.number,
     ).toBe(3);
   });
 
   it('matches a severity equal to the maximum', () => {
-    expect(matchAutoPolicy(storyline())).not.toBeNull();
+    expect(matchAutoPolicy(fczCase())).not.toBeNull();
     expect(
-      matchAutoPolicy(storyline({ findings: [clearance(Severity.LOW)] })),
+      matchAutoPolicy(fczCase({ findings: [clearance(Severity.LOW)] })),
     ).not.toBeNull();
   });
 
@@ -113,14 +113,14 @@ describe('matchAutoPolicy', () => {
     ],
     ['there is no policy', { policies: [] }],
   ])('returns null when %s', (_, over) => {
-    expect(matchAutoPolicy(storyline(over))).toBeNull();
+    expect(matchAutoPolicy(fczCase(over))).toBeNull();
   });
 
   it('skips a disabled policy for an enabled one that matches', () => {
     const disabled = { ...policy3, id: 'p1', number: 1, enabled: false };
 
     expect(
-      matchAutoPolicy(storyline({ policies: [disabled, policy3] }))?.id,
+      matchAutoPolicy(fczCase({ policies: [disabled, policy3] }))?.id,
     ).toBe('p3');
   });
 });
@@ -135,7 +135,7 @@ describe('reviewReason', () => {
   it('puts an Rx issue first', () => {
     expect(
       reviewReason(
-        storyline({
+        fczCase({
           findings: [clearance(), rx],
           doctor: { language: 'en', prefersCall: true },
         }),
@@ -146,7 +146,7 @@ describe('reviewReason', () => {
   it('then several findings', () => {
     expect(
       reviewReason(
-        storyline({
+        fczCase({
           findings: [clearance(), clearance()],
           doctor: { language: 'en', prefersCall: true },
         }),
@@ -157,7 +157,7 @@ describe('reviewReason', () => {
   it('then a doctor who prefers a call', () => {
     expect(
       reviewReason(
-        storyline({
+        fczCase({
           doctor: { language: 'en', prefersCall: true },
           policies: [{ ...policy3, enabled: false }],
         }),
@@ -167,17 +167,17 @@ describe('reviewReason', () => {
 
   it('then a disabled policy for the finding and material', () => {
     expect(
-      reviewReason(storyline({ policies: [{ ...policy3, enabled: false }] })),
+      reviewReason(fczCase({ policies: [{ ...policy3, enabled: false }] })),
     ).toBe('policy_disabled');
   });
 
   it('otherwise no policy', () => {
     expect(
-      reviewReason(storyline({ material: Material.LITHIUM_DISILICATE })),
+      reviewReason(fczCase({ material: Material.LITHIUM_DISILICATE })),
     ).toBe('no_policy');
     expect(
       reviewReason(
-        storyline({
+        fczCase({
           material: Material.LITHIUM_DISILICATE,
           policies: [{ ...policy3, enabled: false }],
         }),

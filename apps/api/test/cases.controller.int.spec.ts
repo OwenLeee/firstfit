@@ -33,7 +33,7 @@ import {
 } from '../src/qc/decision-router.js';
 import { DraftWorker } from '../src/decisions/draft.worker.js';
 import { RxExtractionStatus } from '../src/generated/prisma/enums.js';
-import { conflictRx, STORYLINE_NOTES, storylineRx } from './rx-fixtures.js';
+import { conflictRx, FCZ_NOTES, fczRx } from './rx-fixtures.js';
 
 /** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
 const noRouter: DecisionRouter = {
@@ -417,7 +417,7 @@ describe('CasesController (integration)', () => {
   async function storeRx(
     id: string,
     response: object,
-    notes = STORYLINE_NOTES,
+    notes = FCZ_NOTES,
   ): Promise<void> {
     await prisma.case.update({ where: { id }, data: { rxNotes: notes } });
     await prisma.rxExtraction.create({
@@ -434,7 +434,7 @@ describe('CasesController (integration)', () => {
 
   it('GET /cases/:id returns the material mentions in the Rx notes', async () => {
     const id = await runningCase();
-    await storeRx(id, storylineRx());
+    await storeRx(id, fczRx());
 
     const res = await http().get(`/cases/${id}`).expect(200);
 
@@ -470,7 +470,7 @@ describe('CasesController (integration)', () => {
 
   it('GET /cases/:id states each stored Rx issue in plain words', async () => {
     const id = await runningCase();
-    const rx = storylineRx();
+    const rx = fczRx();
     // Issues as older extractions stored them: field, type and detail only.
     rx.merge.issues = [
       {
@@ -606,7 +606,7 @@ describe('CasesController (integration)', () => {
 
   it('GET /cases/:id has no threshold range once the material is known', async () => {
     const set = await runningCase();
-    const resolved = await unresolvedCase(storylineRx());
+    const resolved = await unresolvedCase(fczRx());
 
     expect(await rangeOf(set)).toBeNull();
     expect(await rangeOf(resolved)).toBeNull();
@@ -626,13 +626,13 @@ describe('CasesController (integration)', () => {
 
   it('GET /cases/:id labels the merged material, one outside the vocabulary too', async () => {
     const known = await runningCase();
-    await storeRx(known, storylineRx());
+    await storeRx(known, fczRx());
     const unknown = await runningCase();
-    const rx = storylineRx();
+    const rx = fczRx();
     rx.merge.material.value = 'resin_composite';
     await storeRx(unknown, rx);
     const none = await runningCase();
-    const empty = storylineRx();
+    const empty = fczRx();
     empty.merge.material.value = null;
     await storeRx(none, empty);
 
@@ -646,7 +646,7 @@ describe('CasesController (integration)', () => {
 
   it('GET /cases/:id names every material for the Rx card', async () => {
     const id = await runningCase();
-    await storeRx(id, storylineRx());
+    await storeRx(id, fczRx());
 
     const res = await http().get(`/cases/${id}`).expect(200);
 
@@ -675,7 +675,7 @@ describe('CasesController (integration)', () => {
 
   it('GET /cases/:id has no material mentions for an extraction stored without them', async () => {
     const id = await runningCase();
-    const { material_mentions: _, ...older } = storylineRx();
+    const { material_mentions: _, ...older } = fczRx();
     await storeRx(id, older);
 
     const res = await http().get(`/cases/${id}`).expect(200);

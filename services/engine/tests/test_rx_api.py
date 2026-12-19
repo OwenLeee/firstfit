@@ -25,7 +25,7 @@ def _body(structured=None, notes="#36 FCZ, A2, keep occl light pls"):
     return {"structured": structured or {}, "notes": notes, "case_tooth_fdi": 36}
 
 
-def test_extract_storyline_200():
+def test_extract_fcz_200():
     r = client.post("/v1/rx/extract", json=_body())
     assert r.status_code == 200
     j = r.json()
@@ -34,8 +34,8 @@ def test_extract_storyline_200():
     assert j["merge"]["issues"] == []
 
 
-def test_extract_storyline_with_scenario_form_has_no_issues():
-    # The API's fcz-auto scenario form; its storyline test pins the same one.
+def test_extract_fcz_with_scenario_form_has_no_issues():
+    # The API's fcz-auto scenario form; its FCZ test pins the same one.
     form = {"fdi": 36, "restoration_type": "crown", "material": None, "shade": None}
     j = client.post("/v1/rx/extract", json=_body(form)).json()
     assert j["merge"]["resolved_material"] == "zirconia"

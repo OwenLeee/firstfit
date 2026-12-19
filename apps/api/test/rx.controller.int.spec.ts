@@ -35,7 +35,7 @@ import {
   type Harness,
   resultEvents,
   startedCase,
-  storylineRx,
+  fczRx,
 } from './rx-fixtures.js';
 
 // The HTTP layer runs on the real AppModule against the test database. The job
@@ -375,7 +375,7 @@ describe('RxController (integration)', () => {
   describe('refusal reasons', () => {
     it('a passed case with no material question is NOTHING_TO_CONFIRM', async () => {
       const c = await startedCase(prisma, h);
-      h.rxExtract.mockResolvedValue(storylineRx());
+      h.rxExtract.mockResolvedValue(fczRx());
       h.clearance.mockResolvedValue(clearanceResponse(1.2));
       await h.rxWorker.handle(c.id);
       await h.qcWorker.handle(c.id, c.qcRunId);

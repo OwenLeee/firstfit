@@ -11,7 +11,7 @@ import {
   noShadeRx,
   ROI,
   startedCase,
-  storylineRx,
+  fczRx,
 } from './rx-fixtures.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,7 +52,7 @@ describe('Ship and log a remake (integration)', () => {
   async function passedCase(): Promise<string> {
     const { id, qcRunId } = await startedCase(lab.prisma, lab.h);
     lab.h.clearance.mockResolvedValue(clearanceResponse(1.2));
-    lab.h.rxExtract.mockResolvedValue(storylineRx());
+    lab.h.rxExtract.mockResolvedValue(fczRx());
     await lab.h.qcWorker.handle(id, qcRunId);
     await lab.h.rxWorker.handle(id);
     const c = await lab.load(id);

@@ -41,7 +41,7 @@ def _draft(body="The scan shows 0.60 mm of clearance.", proceed="The clearance g
     )
 
 
-def test_template_renders_storyline():
+def test_template_renders_fcz_case():
     values = TemplateValues(tooth_fdi=36, measured_mm=0.6004, threshold_mm=1.0, material="zirconia")
     msg = render_template("clearance-below-threshold", 1, "en", values, "f1")
     assert "0.60 mm" in msg.body and "1.0 mm" in msg.body and "zirconia" in msg.body
