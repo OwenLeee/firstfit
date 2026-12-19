@@ -8,6 +8,7 @@ import {
 } from '../api'
 import { DiscardConfirm } from '../decisions/DiscardConfirm'
 import { useDraftEdited } from '../decisions/draft-edits'
+import { useReturnFocus } from '../decisions/return-focus'
 import { isRxConfirmed } from '../format'
 import { Tooltip } from '../Tooltip'
 import { Glyph } from '../ui/Glyph'
@@ -281,6 +282,7 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
   const confirm = useConfirmRx(c.id)
   const draftEdited = useDraftEdited()
   const [asking, setAsking] = useState(false)
+  const confirmButton = useReturnFocus<HTMLButtonElement>(asking)
   const ids = { material: useId(), tooth: useId(), shade: useId() }
   const open = rx.confirmFields
   const names = rx.materialNames
@@ -377,6 +379,7 @@ function ConfirmRx({ c, rx }: { c: RxCase; rx: Rx }) {
         />
       ) : (
         <button
+          ref={confirmButton}
           type="button"
           className="btn btn--primary"
           disabled={ready === null || confirm.isPending}

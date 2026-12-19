@@ -103,6 +103,39 @@ describe('ReviewEditor redraft', () => {
     expect(sendButton.closest('.actions')?.contains(dialog)).toBe(false)
   })
 
+  it('moves focus into the discard confirm, to keeping the edits', () => {
+    setup()
+    edit()
+    const opener = screen.getByRole('button', { name: 'Redraft' })
+    opener.focus()
+    fireEvent.click(opener)
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Keep editing' }),
+    )
+  })
+
+  it('returns focus to Redraft after keeping the edits', () => {
+    setup()
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Redraft' }),
+    )
+  })
+
+  it('keeps the edits on Escape and returns focus to Redraft', () => {
+    setup()
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Redraft' }))
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(mutate).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Redraft' }),
+    )
+  })
+
   it('redrafts once after the technician confirms', () => {
     setup()
     edit()

@@ -518,6 +518,32 @@ describe('RxCard material confirm while the case waits', () => {
       ).toBeTruthy()
     })
 
+    it('moves focus into the question and back to Confirm Rx on Escape', () => {
+      renderCard(conflictCase('PENDING_REVIEW'), { draftEdited: true })
+      choose('ZIRCONIA')
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Keep editing' }),
+      )
+
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(net.posts).toEqual([])
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Confirm Rx' }),
+      )
+    })
+
+    it('returns focus to Confirm Rx after keeping the edits', () => {
+      renderCard(conflictCase('PENDING_REVIEW'), { draftEdited: true })
+      choose('ZIRCONIA')
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Rx' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Confirm Rx' }),
+      )
+    })
+
     it('confirms once the technician discards them', async () => {
       renderCard(conflictCase('PENDING_REVIEW'), { draftEdited: true })
       choose('ZIRCONIA')

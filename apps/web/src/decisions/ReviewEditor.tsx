@@ -9,6 +9,7 @@ import {
 } from '../api'
 import { DiscardConfirm } from './DiscardConfirm'
 import { useReportDraftEdited } from './draft-edits'
+import { useReturnFocus } from './return-focus'
 
 const OPTION_KEYS: DecisionOptionKey[] = ['rescan', 'proceed', 'call_me']
 
@@ -61,6 +62,7 @@ export function ReviewEditor({
   )
   const [draft, setDraft] = useState<DecisionDraft>(initial)
   const [confirming, setConfirming] = useState(false)
+  const redraftButton = useReturnFocus<HTMLButtonElement>(confirming)
   const edited = JSON.stringify(draft) !== JSON.stringify(initial)
   useReportDraftEdited(edited)
   const redraft = useRedraft(caseId)
@@ -160,6 +162,7 @@ export function ReviewEditor({
       <div className="actions">
         {!confirming && (
           <button
+            ref={redraftButton}
             type="button"
             className="btn"
             onClick={() => (edited ? setConfirming(true) : redraft.mutate())}
