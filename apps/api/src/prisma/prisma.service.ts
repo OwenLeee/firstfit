@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Prisma } from '../generated/prisma/client.js';
 
@@ -10,14 +10,19 @@ export type TxClient = Prisma.TransactionClient;
 const POOL_MAX = 20;
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleDestroy {
+export class PrismaService
+  extends PrismaClient
+  implements OnApplicationShutdown
+{
   constructor() {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error('DATABASE_URL is not set');
     super({ adapter: new PrismaPg({ connectionString, max: POOL_MAX }) });
   }
 
-  async onModuleDestroy(): Promise<void> {
+  // After every module's destroy hook, so pg-boss has stopped (and its
+  // active jobs have finished) before the database goes away.
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 }
