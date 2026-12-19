@@ -150,6 +150,58 @@ export class QcQueue {
     if (rx) await this.send(QUEUES.rxExtract, { caseId });
   }
 
+  /**
+   * Re-sends the intake job of a RECEIVED or ON_HOLD case whose scan intake
+   * failed for good (qcError set). Every submission of the case not yet
+   * processed is re-sent: the failed one is among them, and the intake job is
+   * safe to run again, so one still on its way is processed only once.
+   */
+  async resendIntake(caseId: string): Promise<void> {
+    const submissions = await this.prisma.$transaction(async (tx) => {
+      await this.transitions.lockCase(tx, caseId);
+      const subs = await tx.intakeSubmission.findMany({
+        where: { caseId, processedAt: null },
+        orderBy: { receivedAt: 'asc' },
+        select: { id: true },
+      });
+      const count =
+        subs.length > 0
+          ? (
+              await tx.case.updateMany({
+                where: {
+                  id: caseId,
+                  status: { in: [CaseStatus.RECEIVED, CaseStatus.ON_HOLD] },
+                  qcError: { not: null },
+                },
+                data: { qcError: null },
+              })
+            ).count
+          : 0;
+      if (count === 0) {
+        throw new ConflictException(
+          `Case ${caseId} has no failed scan intake to retry`,
+        );
+      }
+      return subs;
+    });
+    await this.transitions.publishCurrentStatus(caseId);
+    for (const { id } of submissions) {
+      try {
+        await this.boss.send(QUEUES.intake, { submissionId: id });
+      } catch (err) {
+        this.logger.error(
+          `enqueueing intake of submission ${id} failed: ${errorCode(err)}`,
+        );
+        await this.prisma.case.update({
+          where: { id: caseId },
+          data: { qcError: `failed to enqueue ${QUEUES.intake} job; retry` },
+        });
+        await this.transitions.publishCurrentStatus(caseId);
+        throw err;
+      }
+    }
+  }
+
   private async send(
     queue: QueueName,
     data: QcJobData | RxJobData,

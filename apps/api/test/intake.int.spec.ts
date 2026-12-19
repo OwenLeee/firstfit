@@ -19,6 +19,7 @@ import {
 import { config } from '../src/config.js';
 import { IntakeWorker } from '../src/intake/intake.worker.js';
 import { BossService } from '../src/jobs/boss.service.js';
+import { QUEUES } from '../src/jobs/queues.js';
 import { SCENARIOS } from '../src/intake/scenarios.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { DECISION_ROUTER } from '../src/qc/decision-router.js';
@@ -430,9 +431,7 @@ describe('portal intake (integration)', () => {
     await expect(failing.processJob(job(sub.id, 2))).rejects.toThrow(MARKER);
     const c = await prisma.case.findUniqueOrThrow({ where: { id: caseId! } });
     expect(c.status).toBe(CaseStatus.RECEIVED);
-    expect(c.qcError).toBe(
-      'Scan intake failed: the scan files could not be copied',
-    );
+    expect(c.qcError).toBe('scan intake could not copy the scan files; retry');
     // Logged by class and status only.
     expect(error).toHaveBeenCalledWith(
       `intake of submission ${sub.id} failed: AccessDenied HTTP 403`,
@@ -458,8 +457,50 @@ describe('portal intake (integration)', () => {
 
     const c = await prisma.case.findFirstOrThrow();
     expect(c.qcError).toBe(
-      'Scan intake failed: the scan files could not be found',
+      'scan intake could not find the scan files; check them and retry',
     );
+  });
+
+  it('Retry QC after a failed intake re-sends the intake job and it completes', async () => {
+    const sub = await submitNew(await uploadMeshes('a'));
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    await expect(
+      makeWorker(copyFails()).processJob(job(sub.id, 2)),
+    ).rejects.toThrow();
+    const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    const send = vi.spyOn(app.get(BossService), 'send');
+
+    await http().post(`/cases/${caseId}/qc/retry`).expect(202);
+
+    expect(send).toHaveBeenCalledWith(QUEUES.intake, { submissionId: sub.id });
+    const c = await prisma.case.findUniqueOrThrow({ where: { id: caseId! } });
+    expect(c.qcError).toBeNull();
+    expect(c.status).toBe(CaseStatus.RECEIVED);
+    // The re-sent job, run by a worker whose storage works, starts QC.
+    expect(await worker.processJob(job(sub.id, 0))).toBe('processed');
+    expect(
+      (await prisma.case.findUniqueOrThrow({ where: { id: caseId! } })).status,
+    ).toBe(CaseStatus.QC_RUNNING);
+  });
+
+  it('Retry QC on a received case with no unprocessed submission is 409', async () => {
+    const sub = await submitNew(await uploadMeshes('a'));
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    await expect(
+      makeWorker(copyFails()).processJob(job(sub.id, 2)),
+    ).rejects.toThrow();
+    const { caseId } = await prisma.intakeSubmission.update({
+      where: { id: sub.id },
+      data: { processedAt: new Date() },
+    });
+
+    await http().post(`/cases/${caseId}/qc/retry`).expect(409);
+
+    expect(
+      (await prisma.case.findUniqueOrThrow({ where: { id: caseId! } })).qcError,
+    ).not.toBeNull();
   });
 
   it('a final intake failure before any case is logged', async () => {

@@ -14,6 +14,7 @@ import type {
 } from '../generated/prisma/client.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { CaseStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   confirmedFieldsOf,
@@ -353,15 +354,22 @@ export class CasesService {
     return out;
   }
 
-  /** Re-enqueues QC for a case whose job failed for good (qcError set). */
+  /**
+   * Retries the work that failed for good (qcError set): the scan intake for
+   * a case still RECEIVED or ON_HOLD, otherwise the QC job.
+   */
   async retryQc(id: string): Promise<void> {
     const c = await this.prisma.case.findUnique({
       where: { id },
-      select: { qcError: true },
+      select: { qcError: true, status: true },
     });
     if (!c) throw new NotFoundException(`Case ${id} not found`);
     if (c.qcError === null) {
       throw new ConflictException(`Case ${id} has no QC error to retry`);
+    }
+    if (c.status === CaseStatus.RECEIVED || c.status === CaseStatus.ON_HOLD) {
+      await this.queue.resendIntake(id);
+      return;
     }
     await this.queue.resend(id);
   }

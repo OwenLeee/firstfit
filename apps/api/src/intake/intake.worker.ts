@@ -36,17 +36,18 @@ interface Payload {
 
 /**
  * What the lab is shown for a failed intake once the case exists: a fixed
- * text per known cause, never the error's message.
+ * text per known cause, never the error's message. The lab UI shows it after
+ * "QC failed: ", and its Retry QC re-sends the intake job (QcQueue.resendIntake).
  */
 function intakeErrorText(err: unknown): string {
   const status = storageStatus(err);
   if (status === 404) {
-    return 'Scan intake failed: the scan files could not be found';
+    return 'scan intake could not find the scan files; check them and retry';
   }
   if (status !== undefined) {
-    return 'Scan intake failed: the scan files could not be copied';
+    return 'scan intake could not copy the scan files; retry';
   }
-  return 'Scan intake failed; submit the scan again';
+  return 'scan intake failed; retry';
 }
 
 /** Turns an intake submission into a case (or a rescan of one) and starts QC. */
