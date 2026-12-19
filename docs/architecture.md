@@ -144,7 +144,7 @@ These steps are lab actions on the case page. Each one is a single `transitionWi
 
 `make seed` writes about six months of shipped cases so the dentist pages have something to count (`src/history/`). `generateHistory` is pure and deterministic: a fixed seed gives the same cases, dated back from the time of the seed, and `writeHistory` writes them in one transaction. The event chains are built ahead of time with the same hash function the live log uses (`src/cases/event-chain.ts`), and every generated case passes `verifyCaseLog`. Every history case and its events are marked `synthetic` in the data, and the case list, the case page and the dentist pages say so on screen. A few remade cases have no QC run: their events record a check done by hand outside FirstFit (`kind: 'qc_outside_firstfit'`).
 
-The seed also writes one shipped walkthrough case on the flagged real scan, measured by the engine, so a remake can be logged on a real heatmap (`src/history/remake-walkthrough-case.ts`). It is labelled synthetic too. The seed stops before changing anything when the API or the engine does not answer. The README's "Synthetic history" section gives the generator's figures.
+The seed also writes one shipped walkthrough case on the flagged real scan, measured by the engine, so a remake can be logged on a real heatmap (`src/history/remake-walkthrough-case.ts`). It is labelled synthetic too. The seed stops before changing anything when the API or the engine does not answer. [Synthetic history](./synthetic-history.md) gives the generator's figures.
 
 ## Dentist metrics
 
@@ -170,7 +170,7 @@ Definitions a reader will ask about:
 
 **Storage URLs.** Browsers read meshes through presigned GET URLs signed against `S3_PUBLIC_ENDPOINT`. Anyone holding a URL can read that object until it expires. The keys under `cases/` contain case ids, so they need to become opaque before any deployment (ADR 0002).
 
-**The event log.** The hash chain makes edits visible; it does not stop them. Someone with database access can rewrite a whole chain with valid hashes. The README's Limits section says exactly what the check proves (ADR 0001).
+**The event log.** The hash chain makes edits visible; it does not stop them. Someone with database access can rewrite a whole chain with valid hashes. [Limits](./limits.md) says exactly what the check proves (ADR 0001).
 
 ## What changes at 10x and 100x
 

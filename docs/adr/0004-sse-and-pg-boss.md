@@ -18,7 +18,7 @@ Most of the work on a case happens after the request that started it: copying sc
 ## Consequences
 
 - No extra service to run: the queue, the domain data and the case lock share one database, and a job can be queued right after the write that needs it.
-- **The single-process limit.** An event published in one API process reaches only the clients connected to that process. With two API processes behind a load balancer, a lab page would miss the updates from jobs that ran in the other one. The README lists this under Limits. pg-boss itself already works across processes; only the live updates do not.
+- **The single-process limit.** An event published in one API process reaches only the clients connected to that process. With two API processes behind a load balancer, a lab page would miss the updates from jobs that ran in the other one. [Limits](../limits.md) lists this. pg-boss itself already works across processes; only the live updates do not.
 - Events carry no data beyond the id and status. A missed event costs nothing more than a stale page until the next event or reconnect.
 
 ## When to move to a shared bus

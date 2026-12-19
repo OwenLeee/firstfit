@@ -17,13 +17,13 @@ The material decides the clearance threshold: zirconia needs 1.0 mm in the seede
 
 ## The glossary fix
 
-The first live Rx run scored 0.9333 on material accuracy. The model did not know that Katana and Lava Plus are zirconia brands, so it held those cases for a technician. A rerun of a conflict case also showed the model sometimes returned no unit when the notes had no tooth number. The fix put the glossary from `vocab.py`, with more brand names, into the prompt, and asked for one unit even without a tooth number. The committed live run with `claude-haiku-5-5` (n=30) has no wrong-but-confident result, full conflict recall, and material and tooth accuracy of 1.0 (README, "Evals").
+The first live Rx run scored 0.9333 on material accuracy. The model did not know that Katana and Lava Plus are zirconia brands, so it held those cases for a technician. A rerun of a conflict case also showed the model sometimes returned no unit when the notes had no tooth number. The fix put the glossary from `vocab.py`, with more brand names, into the prompt, and asked for one unit even without a tooth number. The committed live run with `claude-haiku-5-5` (n=30) has no wrong-but-confident result, full conflict recall, and material and tooth accuracy of 1.0 ([Evals](../evals.md)).
 
 ## Consequences
 
 - A model value that cannot point to its own words in the notes is never used. A confident guess is not enough.
 - Every unresolved or conflicting field reaches a technician as a named issue, with the evidence highlighted in the notes.
-- When the notes name several materials, which one belongs to the tooth is still the model's reading, accepted at 0.8 or higher. The README lists this under Limits.
+- When the notes name several materials, which one belongs to the tooth is still the model's reading, accepted at 0.8 or higher. [Limits](../limits.md) lists this.
 - The glossary is code. A new brand needs a line in `vocab.py`, which also improves the mock extractor and the evidence check.
 
 ## Alternatives considered

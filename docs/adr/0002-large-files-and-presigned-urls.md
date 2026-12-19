@@ -22,7 +22,7 @@ A real portal would ask the API for a presigned PUT URL per file, upload to stor
 ## Consequences
 
 - The API never streams mesh bytes to a browser. The browser fetches them from storage. Each API response signs its URLs again, so the web app keeps the previous URL while the file id is unchanged and does not reload the same mesh (`apps/web/src/viewer/stable-url.ts`).
-- Anyone holding a presigned URL can read that object until it expires. The keys under `cases/` contain the case id, so they must become opaque before any deployment. The README lists this under Limits.
+- Anyone holding a presigned URL can read that object until it expires. The keys under `cases/` contain the case id, so they must become opaque before any deployment. [Limits](../limits.md) lists this.
 - The development bucket and its credentials are local only: Docker publishes MinIO on loopback.
 
 ## Alternatives considered

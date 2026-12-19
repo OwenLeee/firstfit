@@ -20,7 +20,7 @@ The occlusal clearance is the signed distance from each vertex of the prepared t
 - Every viewer of a case sees the same stored number, and the number is in the event log and on the QC run.
 - A test checks the speed: a procedural prep of more than 150,000 vertices must be measured in under 2 seconds locally, 5 seconds in CI (`tests/test_geometry.py`).
 - Changing the algorithm means changing `ENGINE_ALGO_VERSION`, so old cached results are not reused.
-- The measurement has the limits the README lists: the region is a sphere, not a segmented tooth; the minimum is one vertex, so noise at that vertex moves it; and the bite is taken as scanned.
+- The measurement has the limits listed in [Limits](../limits.md): the region is a sphere, not a segmented tooth; the minimum is one vertex, so noise at that vertex moves it; and the bite is taken as scanned.
 
 ## Alternatives considered
 

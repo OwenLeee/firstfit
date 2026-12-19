@@ -23,7 +23,7 @@ A flagged case needs a short message to the dentist: what was measured, against 
 ## Consequences
 
 - No message reaches a dentist without passing the same rules, whoever wrote it.
-- The committed evals measure the drafter (README, "Evals"): 10 of 10 drafts passed the guardrail with no template fallbacks, in mock mode and in the committed live run with `claude-sonnet-5-5`.
+- The committed evals measure the drafter ([Evals](../evals.md)): 10 of 10 drafts passed the guardrail with no template fallbacks, in mock mode and in the committed live run with `claude-sonnet-5-5`.
 - The guardrail checks wording and numbers, not tone or medical accuracy. A message can pass and still read badly, so a technician reviews every message that no policy covers.
 - Mock mode makes tests and CI deterministic, but its drafts and extractions are simpler than the model's. The mock Rx results are lower for that reason.
 

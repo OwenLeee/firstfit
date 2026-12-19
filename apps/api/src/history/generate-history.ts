@@ -5,7 +5,7 @@
  * of the seed). Every draw is relative to the anchor, so the figures do not
  * depend on the day it runs.
  *
- * Rules (the README's "Synthetic history" section repeats them):
+ * Rules (docs/synthetic-history.md repeats them):
  * - 2,000 cases from the 30 dentists in doctors.ts, all `synthetic: true`,
  *   scans submitted between anchor - 182 d and anchor - 25 d. Each dentist's
  *   count is their share of the case weights (Haddad is pinned at 12).

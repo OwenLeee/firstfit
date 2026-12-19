@@ -21,7 +21,7 @@ The dentist who gets a clearance question is usually at the chair, often on a ph
 - A leaked link lets its holder see that one request and answer it once, for at most 24 hours. Nothing else is reachable with it.
 - A database dump does not contain usable links, only their hashes.
 - `decidedBy` records what the person on the page said. The app cannot tell a dentist from an assistant, or from anyone else who has the link. It is a record of the claim, not an identity.
-- Links are shown in the lab UI for the technician to pass on; they are not emailed. A request sent automatically by a policy keeps no raw token, so it has no link until the lab issues one. Both are listed in the README's Limits.
+- Links are shown in the lab UI for the technician to pass on; they are not emailed. A request sent automatically by a policy keeps no raw token, so it has no link until the lab issues one. Both are listed in [Limits](../limits.md).
 
 ## Alternatives considered
 
