@@ -181,4 +181,105 @@ describe('CaseDetailPage', () => {
     expect(m.queryByText(/\+0\.00/)).toBeNull()
     expect(m.queryByText(/0\.00 mm short/)).toBeNull()
   })
+
+  describe('measurement', () => {
+    const measurement = async () =>
+      within(await screen.findByRole('region', { name: 'Measurement' }))
+
+    it('shows a passing case with its margin', async () => {
+      serveCase(() => json(200, caseWith({ minClearanceMm: 1.4, thresholdMm: 1 })))
+      renderPage()
+      const m = await measurement()
+      expect(m.getByText(/^1\.40/).textContent).toBe('1.40mm')
+      expect(m.getByText('≥ 1.00 mm')).toBeTruthy()
+      expect(m.getByText('+0.40 mm')).toBeTruthy()
+      expect(m.getByText('Pass')).toBeTruthy()
+      expect(m.getByText(/to spare/).textContent).toBe(
+        'At 1.00 mm, the minimum point meets the requirement with 0.40 mm to spare.',
+      )
+    })
+
+    it('shows a failing case with its shortfall', async () => {
+      serveCase(() =>
+        json(200, caseWith({ status: 'QC_FLAGGED', minClearanceMm: 0.6, thresholdMm: 1 })),
+      )
+      renderPage()
+      const m = await measurement()
+      expect(m.getByText(/^0\.60/).textContent).toBe('0.60mm')
+      expect(m.getByText('\u22120.40 mm')).toBeTruthy()
+      expect(m.getByText('Flag')).toBeTruthy()
+      expect(m.getByText(/short/).textContent).toBe(
+        'At 1.00 mm, the minimum point is 0.40 mm short.',
+      )
+    })
+
+    it('says a case without a result is not measured yet', async () => {
+      serveCase(() =>
+        json(
+          200,
+          caseWith({
+            status: 'QC_RUNNING',
+            minClearanceMm: null,
+            heatmapUrl: null,
+            heatmapFileId: null,
+            minPoint: null,
+          }),
+        ),
+      )
+      renderPage()
+      const m = await measurement()
+      expect(m.getByText('Not measured yet')).toBeTruthy()
+      expect(m.queryByText('Deviation')).toBeNull()
+      expect(m.queryByText('Pass')).toBeNull()
+      expect(m.queryByText('Flag')).toBeNull()
+      expect(screen.getByText('No heatmap yet — it appears once QC has run.')).toBeTruthy()
+    })
+  })
+
+  it('previews another minimum on the slider and resets to the recorded one', async () => {
+    serveCase(() => json(200, caseWith({ minClearanceMm: 1.4, thresholdMm: 1 })))
+    renderPage()
+    const slider = await screen.findByRole('slider', { name: 'Required minimum' })
+    fireEvent.change(slider, { target: { value: '1.5' } })
+
+    expect(screen.getByText(/^Preview at/).textContent).toBe(
+      'Preview at 1.50 mm. The recorded result stays at 1.00 mm.',
+    )
+    const m = within(screen.getByRole('region', { name: 'Measurement' }))
+    expect(m.getByText('Flag')).toBeTruthy()
+    expect(m.getByText(/short/).textContent).toBe(
+      'At 1.50 mm, the minimum point is 0.10 mm short.',
+    )
+    expect(
+      screen.getByText('Recorded QC result').parentElement?.textContent,
+    ).toContain('Pass')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect((slider as HTMLInputElement).value).toBe('1')
+    expect(screen.queryByText(/^Preview at/)).toBeNull()
+    expect(m.getByText('Pass')).toBeTruthy()
+  })
+
+  it('shows a QC error and asks for a retry', async () => {
+    serveCase(() =>
+      json(
+        200,
+        caseWith({
+          status: 'RECEIVED',
+          qcError: 'The engine did not answer',
+          minClearanceMm: null,
+          heatmapUrl: null,
+          heatmapFileId: null,
+        }),
+      ),
+    )
+    renderPage()
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'QC failed: The engine did not answer',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Retry QC' }))
+    await waitFor(() =>
+      expect(net.requests).toContain(`POST /api/cases/${ID}/qc/retry`),
+    )
+  })
 })
