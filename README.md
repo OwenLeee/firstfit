@@ -18,6 +18,19 @@ How it is built:
 - A NestJS API stores cases and runs QC as a background job (pg-boss). Each status change is recorded in a hash-chained event log, and live updates reach the lab UI over server-sent events.
 - A React app (Vite, React Three Fiber) has the portal simulator, the lab case list and detail with the heatmap, the review queue and the dentist page.
 
+## Engineering docs
+
+- [`docs/architecture.md`](docs/architecture.md): the system as built, the decision loop, trust boundaries and what changes at larger scale.
+- [`docs/adr/`](docs/adr/): decision records.
+  - [0001](docs/adr/0001-state-machine-and-hash-chained-log.md) Case state machine and hash-chained event log
+  - [0002](docs/adr/0002-large-files-and-presigned-urls.md) Large files in object storage, read through presigned URLs
+  - [0003](docs/adr/0003-server-side-geometry.md) Clearance computed on the server with libigl
+  - [0004](docs/adr/0004-sse-and-pg-boss.md) Background work on pg-boss, live updates over server-sent events
+  - [0005](docs/adr/0005-dentist-magic-link.md) Dentist answers through a magic link
+  - [0006](docs/adr/0006-llm-guardrail-fallback-and-mock-mode.md) LLM drafts behind a rule-based guardrail, with a template fallback and a mock mode
+  - [0007](docs/adr/0007-tiered-approval.md) Tiered approval: auto-send policies and technician review
+  - [0008](docs/adr/0008-rx-extraction-trust-boundary.md) Rx extraction: the model reads, deterministic code decides
+
 ## Layout
 
 - `services/engine`: Python geometry engine (FastAPI)
