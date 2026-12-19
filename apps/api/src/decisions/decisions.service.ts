@@ -22,6 +22,7 @@ import {
 } from '../generated/prisma/enums.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import { type DecisionDraft, EngineClient } from '../qc/engine.client.js';
+import { isPermanentEngineError } from '../qc/engine-error.js';
 import { computeDecisionHash } from './decision-hash.js';
 import {
   DecisionRouterService,
@@ -240,8 +241,9 @@ export class DecisionsService {
         message,
       });
     } catch (err) {
-      // The error text carries no request data (see engineError).
-      if (/HTTP 4\d\d/.test(String(err))) {
+      // The engine refused this message itself; a busy or unreachable engine
+      // (408, 429, 5xx, network) is a temporary failure.
+      if (isPermanentEngineError(err)) {
         throw new BadRequestException(
           'The message was rejected by the checker',
         );

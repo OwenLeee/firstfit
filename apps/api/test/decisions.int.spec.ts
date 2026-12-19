@@ -20,6 +20,7 @@ import {
   type DecisionRouter,
 } from '../src/qc/decision-router.js';
 import { EngineClient } from '../src/qc/engine.client.js';
+import { engineError } from '../src/qc/engine-error.js';
 import { Sweeper } from '../src/qc/sweeper.js';
 import {
   resetCaseData,
@@ -262,6 +263,22 @@ describe('Decisions (integration)', () => {
     engine.checkMessage.mockRejectedValue(new TypeError('fetch failed'));
 
     await post(id, 'send', sendBody()).expect(503);
+
+    expect((await load(id)).status).toBe(CaseStatus.PENDING_REVIEW);
+  });
+
+  it('send is 503 when the checker is busy and 400 when it refuses the request', async () => {
+    const { id } = await reviewable();
+    for (const status of [408, 429]) {
+      engine.checkMessage.mockRejectedValue(
+        engineError('/v1/messages/check', status, null),
+      );
+      await post(id, 'send', sendBody()).expect(503);
+    }
+    engine.checkMessage.mockRejectedValue(
+      engineError('/v1/messages/check', 422, null),
+    );
+    await post(id, 'send', sendBody()).expect(400);
 
     expect((await load(id)).status).toBe(CaseStatus.PENDING_REVIEW);
   });
