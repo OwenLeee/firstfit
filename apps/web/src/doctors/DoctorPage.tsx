@@ -7,7 +7,7 @@ import { listReturnState } from '../pages/list-return'
 import { Icon } from '../ui/Glyph'
 import { LoadError } from '../ui/LoadError'
 import { EstimateBlock } from './EstimateBlock'
-import { formatPct, materialLabel, periodSearch, readPeriod } from './labels'
+import { formatPct, formatRatePct, materialLabel, periodSearch, provenance, readPeriod } from './labels'
 import { PeriodTabs } from './PeriodTabs'
 import { RateCell } from './RateCell'
 
@@ -39,10 +39,7 @@ export function DoctorPage() {
           <div className="page-head">
             <div>
               <h1>{data.displayName}</h1>
-              <p>
-                <span className="doctor-tag">Synthetic</span> Generated dentist and case history.{' '}
-                {data.cases} {data.cases === 1 ? 'case' : 'cases'} in the period.
-              </p>
+              <p>{provenance(data.cases, data.liveCases)}</p>
             </div>
           </div>
           <PeriodTabs
@@ -58,6 +55,7 @@ export function DoctorPage() {
               linkState={NO_RETURN}
               empty="No cases in this period."
               shipped={false}
+              neutral
             />
           </Section>
         </>
@@ -134,7 +132,7 @@ function Figures({ d }: { d: DoctorDetail }) {
           <p className="caption">
             First QC runs without a clearance finding.{' '}
             {d.labRates.firstTimePass !== null &&
-              `Lab-wide ${formatPct(d.labRates.firstTimePass)} in the same period, for context.`}
+              `Lab-wide ${formatRatePct(d.labRates.firstTimePass)} in the same period, for context.`}
           </p>
         </Section>
         <Section title="Response time">
@@ -150,7 +148,10 @@ function Figures({ d }: { d: DoctorDetail }) {
               </>
             )}
           </p>
-          <p className="caption">From sending a decision request to the answer.</p>
+          <p className="caption">
+            From sending a decision request to the answer, taken from the latest request sent on
+            each case. A reply by anyone at the practice counts.
+          </p>
         </Section>
         <Section title="Rescans">
           <p className="figure">

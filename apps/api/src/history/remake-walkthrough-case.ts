@@ -22,6 +22,7 @@ import type { EngineClient } from '../qc/engine.client.js';
 import { REFERENCE_IDS } from '../reference/reference-data.js';
 import { fromPrismaMaterial } from '../rx/material.js';
 import type { StorageService } from '../storage/storage.service.js';
+import { localTimeBefore } from './local-time.js';
 
 /** The shipped case on the flagged real scan that comes back as a remake. */
 export const REMAKE_WALKTHROUGH_CASE_ID =
@@ -35,19 +36,6 @@ const THRESHOLD_MM = 1.0;
 const SHIPPED_BY = 'J. Park';
 
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
-
-/** `hours`:`minutes` local time on the calendar day `days` before `anchor`. */
-function localTimeBefore(
-  anchor: Date,
-  days: number,
-  hours: number,
-  minutes: number,
-): Date {
-  const d = new Date(anchor);
-  d.setDate(d.getDate() - days);
-  d.setHours(hours, minutes, 0, 0);
-  return d;
-}
 
 /**
  * The walkthrough case's times, at fixed local times of day whatever the

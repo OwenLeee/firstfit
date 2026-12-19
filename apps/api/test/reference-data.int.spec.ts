@@ -8,6 +8,7 @@ import {
   resetCaseData,
   seedReferenceData,
 } from '../src/reference/reference-data.js';
+import { resetToReferenceDoctors } from './reference-only.js';
 
 describe('reference data (integration)', () => {
   let prisma: PrismaService;
@@ -20,8 +21,10 @@ describe('reference data (integration)', () => {
     await prisma.$disconnect();
   });
 
+  // Also clears doctors another spec file left behind (the history's
+  // dentists), so the counts below hold whatever ran before.
   beforeEach(async () => {
-    await resetCaseData(prisma);
+    await resetToReferenceDoctors(prisma);
   });
 
   it('seedReferenceData twice leaves 1 lab, 4 thresholds, 2 doctors, 1 policy', async () => {

@@ -17,6 +17,7 @@ import {
   PROCEEDED_REMAKE_RATE,
   QC_OUTSIDE_FIRSTFIT,
 } from './generate-history.js';
+import { walkthroughTimes } from './remake-walkthrough-case.js';
 
 const ANCHOR = new Date('2026-12-18T09:00:00Z');
 const DAY = 86_400_000;
@@ -215,6 +216,23 @@ describe('generateHistory', () => {
         .get(c.id)!
         .find((e) => e.toStatus === CaseStatus.SHIPPED)!;
       expect(shipped.createdAt).toEqual(c.shippedAt);
+    }
+  });
+
+  it('every scan arrives and every case ships between 08:00 and 18:00 local time', () => {
+    const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
+    for (const c of plan.cases) {
+      for (const at of [c.scanSubmittedAt, c.shippedAt!]) {
+        expect(minutes(at)).toBeGreaterThanOrEqual(8 * 60);
+        expect(minutes(at)).toBeLessThan(18 * 60);
+      }
+    }
+  });
+
+  it('the walkthrough case ships after every history case', () => {
+    const walkthrough = walkthroughTimes(ANCHOR).shippedAt.getTime();
+    for (const c of plan.cases) {
+      expect(c.shippedAt!.getTime()).toBeLessThan(walkthrough);
     }
   });
 
@@ -477,6 +495,27 @@ describe('generateHistory', () => {
   it('every measured clearance stays on the 0-2.0 mm ruler', () => {
     expect(plan.runs.length).toBeGreaterThan(0);
     for (const r of plan.runs) expect(r.minClearanceMm).toBeLessThanOrEqual(2);
+  });
+
+  it('passing readings spread below 2.0 mm, with no pile-up at the top of the ruler', () => {
+    const passed = plan.runs.filter(
+      (r) =>
+        r.minClearanceMm !== null &&
+        !(findingsByRun.get(r.id) ?? []).some(
+          (f) => f.type === QcFindingType.CLEARANCE,
+        ),
+    );
+    expect(passed.length).toBeGreaterThan(1000);
+    const counts = new Map<number, number>();
+    for (const r of passed) {
+      counts.set(r.minClearanceMm!, (counts.get(r.minClearanceMm!) ?? 0) + 1);
+    }
+    expect(counts.get(2) ?? 0).toBeLessThanOrEqual(5);
+    // The highest reading is no commoner than a typical one.
+    const sorted = [...counts.values()].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const top = Math.max(...counts.keys());
+    expect(counts.get(top)!).toBeLessThanOrEqual(median);
   });
 
   it('case short ids (first 8 chars) are unique', () => {

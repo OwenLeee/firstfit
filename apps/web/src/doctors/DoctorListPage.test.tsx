@@ -31,7 +31,7 @@ async function renderPage(path = '/lab/doctors') {
 }
 
 describe('DoctorListPage', () => {
-  it('rows are in name order and offer no sorting', async () => {
+  it('renders rows in the order the API sends, with no sort controls', async () => {
     await renderPage()
     const table = screen.getByRole('table')
     const names = within(table)
@@ -44,7 +44,11 @@ describe('DoctorListPage', () => {
       expect(within(th).queryByRole('button')).toBeNull()
     }
     expect(screen.queryByText(/rank|best|worst|top/i)).toBeNull()
-    expect(screen.getByText('All dentists and case history here are synthetic.')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'All dentists are synthetic; their case history is generated, apart from cases sent in through the scanner portal.',
+      ),
+    ).toBeTruthy()
   })
 
   it('a low-n row says too few cases', async () => {
@@ -53,7 +57,7 @@ describe('DoctorListPage', () => {
     expect(within(row).getByText('Too few cases to compare')).toBeTruthy()
     expect(row.textContent).not.toMatch(/%/)
     const lee = screen.getByText('Dr. A. Lee').closest('tr') as HTMLElement
-    expect(lee.textContent).toContain('25 of 41 · adjusted 66%')
+    expect(lee.textContent).toContain('25 of 41 · adjusted 66.0%')
   })
 
   it('links each dentist to their page, keeping the period', async () => {

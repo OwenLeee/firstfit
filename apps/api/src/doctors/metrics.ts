@@ -49,6 +49,8 @@ export function median(values: number[]): number | null {
 /** What the metrics need to know about one case. */
 export type CaseFacts = {
   scanSubmittedAt: Date;
+  /** Generated history; false for a case sent in through the scanner portal. */
+  synthetic: boolean;
   material: Material | null;
   /** Whether the first completed QC run raised any finding; null = no completed first run. */
   firstRunFlagged: boolean | null;
@@ -69,6 +71,7 @@ export type CaseFacts = {
 
 export type PreventedEstimate = {
   usd: number;
+  /** Clearance-flagged cases rescanned and not then sent on as is: the rescans that can have prevented a remake. */
   rescans: number;
   rate: number;
   rateSource:
@@ -95,6 +98,8 @@ export type FlagMix = {
 
 export type DoctorMetrics = {
   cases: number;
+  /** Of `cases`, how many are live (sent in through the scanner portal), not generated history. */
+  liveCases: number;
   tooFew: boolean;
   firstTimePass: Rate;
   clearanceFlag: Rate;
@@ -120,14 +125,32 @@ const isClearanceFlagged = (c: CaseFacts) =>
   c.firstRunFlagged === true &&
   c.firstRunFindingTypes.includes(QcFindingType.CLEARANCE);
 
-type RateCounts = Record<
+type RateKey =
   | 'firstTimePass'
   | 'clearanceFlag'
   | 'rescan'
   | 'remakeClearance'
-  | 'remakeOther',
-  Rate
->;
+  | 'remakeOther';
+
+type RateCounts = Record<RateKey, Rate>;
+
+/** The lab's raw rates for a period: what each dentist's rates shrink toward. */
+export type LabRates = Record<RateKey, number | null>;
+
+/**
+ * The lab's raw rates over its cases in a period. Computed once per request
+ * and shared by every dentist, so a list does not walk the whole lab per row.
+ */
+export function labRates(lab: CaseFacts[]): LabRates {
+  const counts = countRates(lab);
+  return {
+    firstTimePass: counts.firstTimePass.raw,
+    clearanceFlag: counts.clearanceFlag.raw,
+    rescan: counts.rescan.raw,
+    remakeClearance: counts.remakeClearance.raw,
+    remakeOther: counts.remakeOther.raw,
+  };
+}
 
 /** The raw counted rates for one set of cases. */
 function countRates(cases: CaseFacts[]): RateCounts {
@@ -253,27 +276,28 @@ function nextStep(
 }
 
 /**
- * One dentist's metrics for a period. `lab` is every case in the same
- * period (the shrinkage target and the context rates); `labAllTime` is the
+ * One dentist's metrics for a period. `lab` is the lab's rates over every
+ * case in the same period (`labRates`: the shrinkage target and the context
+ * rates); `labAllTime` is the
  * lab's whole history (the remake rate after "Proceed as is"). Adjusted
  * rates appear only when the dentist has at least `minCases` cases.
  */
 export function computeDoctorMetrics(i: {
   doctor: CaseFacts[];
-  lab: CaseFacts[];
+  lab: LabRates;
   labAllTime: CaseFacts[];
 }): DoctorMetrics {
   const cfg = DOCTOR_METRICS;
   const cases = i.doctor.length;
   const tooFew = cases < cfg.minCases;
   const own = countRates(i.doctor);
-  const lab = countRates(i.lab);
-  const adjust = (key: keyof RateCounts): Rate => {
+  const lab = i.lab;
+  const adjust = (key: RateKey): Rate => {
     const r = own[key];
     if (tooFew || r.n === 0) return r;
     return {
       ...r,
-      adjusted: shrink(r.k, r.n, lab[key].raw, cfg.priorStrength),
+      adjusted: shrink(r.k, r.n, lab[key], cfg.priorStrength),
     };
   };
   const clearanceFlag = adjust('clearanceFlag');
@@ -284,6 +308,7 @@ export function computeDoctorMetrics(i: {
 
   return {
     cases,
+    liveCases: i.doctor.filter((c) => !c.synthetic).length,
     tooFew,
     firstTimePass: adjust('firstTimePass'),
     clearanceFlag,
@@ -297,12 +322,17 @@ export function computeDoctorMetrics(i: {
     },
     openRemakes: i.doctor.filter((c) => c.remake !== null && !c.remake.decided)
       .length,
-    prevented: preventedEstimate(own.rescan.k, i.labAllTime),
+    // A rescan prevents a remake only if the case was not then sent on as
+    // is anyway: a rescan followed by Proceed as is is not counted.
+    prevented: preventedEstimate(
+      i.doctor.filter((c) => c.rescanned && !c.proceededAfterFlag).length,
+      i.labAllTime,
+    ),
     guaranteeCost: guaranteeCost(i.doctor),
     nextStep: nextStep(
       tooFew,
       clearanceFlag,
-      lab.clearanceFlag.raw,
+      lab.clearanceFlag,
       responseMedianMin,
       responseTimes.length,
     ),

@@ -6,17 +6,26 @@ import {
 import { DOCTOR_METRICS } from './doctor-metrics.config.js';
 import {
   type CaseFacts,
-  computeDoctorMetrics,
+  computeDoctorMetrics as computeWithRates,
+  labRates,
   median,
   rate,
   shrink,
 } from './metrics.js';
+
+/** The metrics as a request computes them: the lab's rates first, once. */
+const computeDoctorMetrics = (i: {
+  doctor: CaseFacts[];
+  lab: CaseFacts[];
+  labAllTime: CaseFacts[];
+}) => computeWithRates({ ...i, lab: labRates(i.lab) });
 
 const T0 = new Date('2026-10-01T09:00:00Z');
 
 /** A completed, unflagged, unshipped case; override what a test needs. */
 const fact = (over: Partial<CaseFacts> = {}): CaseFacts => ({
   scanSubmittedAt: T0,
+  synthetic: true,
   material: Material.ZIRCONIA,
   firstRunFlagged: false,
   firstRunFindingTypes: [],
@@ -108,6 +117,23 @@ describe('computeDoctorMetrics', () => {
     expect(m.prevented.costUsd).toBe(70);
     expect(m.prevented.usd).toBeCloseTo((4 * 7 * 70) / 52, 2);
     expect(Math.round(m.prevented.usd * 100) / 100).toBe(37.69);
+  });
+
+  it('a rescan followed by Proceed as is does not count as preventing a remake', () => {
+    const doctor = [
+      flagged({ rescanned: true }),
+      flagged({ rescanned: true }),
+      flagged({ rescanned: true, proceededAfterFlag: true }),
+    ];
+    const m = computeDoctorMetrics({
+      doctor,
+      lab: doctor,
+      labAllTime: labWithProceeded(52, 7),
+    });
+    expect(m.prevented.rescans).toBe(2);
+    expect(m.prevented.usd).toBeCloseTo((2 * 7 * 70) / 52, 6);
+    // The rescan rate still counts all three rescans.
+    expect(m.rescan).toMatchObject({ k: 3, n: 3 });
   });
 
   it('prevented falls back to the assumed 7% below 20 proceeded', () => {
@@ -214,6 +240,39 @@ describe('computeDoctorMetrics', () => {
     expect(m.responses).toBe(12);
     expect(m.responseMedianMin).toBe(95.5);
     expect(m.nextStep).toEqual({ kind: 'callback_window' });
+  });
+
+  it('a dentist who meets both rules gets the prep reference first', () => {
+    // 15 of 40 flagged against a lab rate of 10%, and slow answers.
+    const doctor = times(40, (i) =>
+      i < 15
+        ? flagged({ responseMinutes: 200 })
+        : fact({ responseMinutes: 200 }),
+    );
+    const lab = [
+      ...doctor,
+      ...times(460, (i) => (i < 35 ? flagged() : fact())),
+    ];
+    const m = computeDoctorMetrics({ doctor, lab, labAllTime: lab });
+    expect(m.responses).toBe(40);
+    expect(m.responseMedianMin).toBe(200);
+    expect(m.nextStep.kind).toBe('prep_reference');
+  });
+
+  it('a lab flag rate of 0 gives no prep reference', () => {
+    // Nobody in the lab is flagged; this dentist answers slowly.
+    const doctor = times(30, () => fact({ responseMinutes: 120 }));
+    const lab = [...doctor, ...times(100, () => fact())];
+    const m = computeDoctorMetrics({ doctor, lab, labAllTime: lab });
+    expect(m.clearanceFlag.raw).toBe(0);
+    expect(m.nextStep).toEqual({ kind: 'callback_window' });
+    const quick = times(30, () => fact({ responseMinutes: 5 }));
+    const q = computeDoctorMetrics({
+      doctor: quick,
+      lab: [...quick, ...lab],
+      labAllTime: lab,
+    });
+    expect(q.nextStep).toEqual({ kind: 'none', reason: 'nothing_stands_out' });
   });
 
   it('a slow median on fewer than 10 responses suggests nothing', () => {

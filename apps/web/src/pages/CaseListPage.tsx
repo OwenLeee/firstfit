@@ -167,7 +167,20 @@ export function CaseListPage() {
   )
 }
 
-/** The case register: one row per case, the whole row a link to the case. */
+/** The guarantee in words only, for the neutral table. */
+const GUARANTEE_WORDS: Record<CaseSummary['guaranteeStatus'], string> = {
+  ELIGIBLE: 'Guaranteed',
+  EXCLUDED: 'Excluded',
+  PENDING_RX: 'Pending Rx',
+  NOT_APPLICABLE: '—',
+}
+
+/**
+ * The case register: one row per case, the whole row a link to the case.
+ * `neutral` drops every verdict mark, for pages about a dentist rather than
+ * a case: status and guarantee as words, the measurement as a number with
+ * its unit, no ruler and no Doctor column.
+ */
 export function CaseTable({
   cases,
   label,
@@ -175,6 +188,7 @@ export function CaseTable({
   linkState,
   empty,
   shipped,
+  neutral = false,
 }: {
   cases: CaseSummary[]
   label: string
@@ -183,8 +197,76 @@ export function CaseTable({
   empty: string
   /** Adds the date each case shipped. */
   shipped: boolean
+  /** No verdict colour: words and numbers only. */
+  neutral?: boolean
 }) {
   if (cases.length === 0) return <p className="state">{empty}</p>
+  if (neutral) {
+    return (
+      <>
+        {cases.some((c) => c.synthetic) && <SyntheticNote />}
+        <div className="table-scroll">
+          <table
+            ref={tableRef}
+            tabIndex={-1}
+            aria-label={label}
+            className="cases register case-register case-register--neutral"
+          >
+            <thead>
+              <tr>
+                <th>Case</th>
+                <th>Status</th>
+                <th className="col-opt" title="FDI tooth number">
+                  Tooth
+                </th>
+                <th className="col-opt">Guarantee</th>
+                <th className="col-reading">Min clearance</th>
+                <th className="col-opt">Threshold</th>
+                <th className="when col-opt">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cases.map((c) => (
+                <tr key={c.id} className="case-row">
+                  <td className="case-id">
+                    <Link to={`/lab/cases/${c.id}`} state={linkState} className="row-link">
+                      {shortId(c.id)}
+                    </Link>
+                    {c.synthetic && <SyntheticMark />}
+                  </td>
+                  <td className="nowrap">
+                    {formatStatus(c.status)}
+                    {c.qcError && ' · QC error'}
+                  </td>
+                  <td className="tooth num col-opt">{c.toothFdi}</td>
+                  <td className="col-opt">{GUARANTEE_WORDS[c.guaranteeStatus]}</td>
+                  <td className="nowrap col-reading num">
+                    {c.minClearanceMm === null ? (
+                      <span className="muted">Not measured</span>
+                    ) : (
+                      <>
+                        {formatMeasured(
+                          c.minClearanceMm,
+                          c.thresholdRangeMm?.min ?? c.thresholdMm,
+                        )}
+                        <span className="unit"> mm</span>
+                      </>
+                    )}
+                  </td>
+                  <td className={openRange(c) ? 'thr col-opt' : 'thr nowrap col-opt'}>
+                    {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}
+                  </td>
+                  <td className="when nowrap col-opt">
+                    <ShortTime iso={c.createdAt} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
+    )
+  }
   return (
     <>
       {cases.some((c) => c.synthetic) && <SyntheticNote />}

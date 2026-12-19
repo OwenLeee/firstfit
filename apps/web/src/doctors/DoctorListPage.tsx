@@ -6,7 +6,7 @@ import { PeriodTabs } from './PeriodTabs'
 import { RateCell } from './RateCell'
 
 /**
- * Every dentist in name order, with the period's case count, first-time pass
+ * Every dentist in surname order (as the API sends them), with the period's case count, first-time pass
  * and open remakes. There is no sort control and no ranking: the list is for
  * finding a dentist, not for comparing them.
  */
@@ -21,7 +21,10 @@ export function DoctorListPage() {
       <div className="page-head">
         <div>
           <h1>Dentists</h1>
-          <p>All dentists and case history here are synthetic.</p>
+          <p>
+            All dentists are synthetic; their case history is generated, apart from cases
+            sent in through the scanner portal.
+          </p>
         </div>
       </div>
       <PeriodTabs
@@ -42,7 +45,7 @@ export function DoctorListPage() {
       )}
       {data && data.length === 0 && <p className="state">No dentists yet.</p>}
       {data && data.length > 0 && (
-        <table className="register doctor-register" aria-label="Dentists, in name order">
+        <table className="register doctor-register" aria-label="Dentists, in surname order">
           <thead>
             <tr>
               <th>Dentist</th>

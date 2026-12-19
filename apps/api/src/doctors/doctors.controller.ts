@@ -41,7 +41,8 @@ export class DoctorsController {
   @ApiQuery(PERIOD)
   @ApiOkResponse({
     type: [DoctorRowDto],
-    description: 'Every dentist, always in name order. There is no sort option',
+    description:
+      'Every dentist, always in surname order. There is no sort option',
   })
   @ApiBadRequestResponse({ description: 'period is not 90d or all' })
   list(@Query() query: Record<string, unknown>): Promise<DoctorRowDto[]> {

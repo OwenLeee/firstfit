@@ -1,4 +1,4 @@
-import type { DoctorDetail, DoctorRow } from '../api'
+import type { CaseSummary, DoctorDetail, DoctorRow } from '../api'
 
 export const LEE_ID = '00000000-0000-4000-8000-00000000d001'
 
@@ -41,7 +41,7 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
     id: LEE_ID,
     displayName: 'Dr. A. Lee',
     period: '90d',
-    synthetic: true,
+    liveCases: 1,
     minCases: 20,
     labRates: { firstTimePass: 0.85, clearanceFlag: 0.15 },
     cases: 41,
@@ -65,18 +65,19 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
     openRemakes: 0,
     prevented: {
       label: 'Estimate',
-      usd: 85.38,
+      usd: 84.81,
       formula:
         'rescans of clearance-flagged cases × remake rate after Proceed as is × average remake cost',
       inputs: [
         {
           name: 'Rescans of clearance-flagged cases',
           value: '9',
-          source: "This dentist's cases in the period",
+          source:
+            "9 flagged cases rescanned and not then sent on as is (this dentist's cases scanned in the period)",
         },
         {
           name: 'Remake rate after Proceed as is',
-          value: '14%',
+          value: '7 ÷ 52 (≈ 13.5%)',
           source:
             '7 of 52 proceeded-after-flag cases were remade (lab history, synthetic)',
         },
@@ -96,12 +97,12 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
         {
           name: 'Remakes covered by the guarantee',
           value: '1',
-          source: "Lab decisions on this dentist's remakes in the period",
+          source: "Lab decisions on remakes of this dentist's cases scanned in the period",
         },
         {
           name: 'Remakes waived as goodwill',
           value: '1',
-          source: "Lab decisions on this dentist's remakes in the period",
+          source: "Lab decisions on remakes of this dentist's cases scanned in the period",
         },
         { name: 'Average remake cost', value: '$70', source: 'assumed' },
       ],
@@ -123,6 +124,31 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
     ...over,
   }
 }
+
+const caseBase: CaseSummary = {
+  id: '7d3a91c4-0000-4000-8000-000000000001',
+  status: 'SHIPPED',
+  toothFdi: 36,
+  doctorName: 'Dr. A. Lee',
+  doctorId: LEE_ID,
+  guaranteeStatus: 'EXCLUDED',
+  minClearanceMm: 0.6,
+  thresholdMm: 1,
+  qcError: null,
+  approvalMode: 'AUTO_POLICY',
+  createdAt: '2026-11-20T17:38:00.000Z',
+  updatedAt: '2026-11-28T16:30:00.000Z',
+  shippedAt: '2026-11-28T16:30:00.000Z',
+  thresholdRangeMm: null,
+  synthetic: true,
+}
+
+/** A flagged-then-shipped case, a passed one and a live case still waiting. */
+export const recentCases: CaseSummary[] = [
+  { ...caseBase, id: '758a8860-0000-4000-8000-000000000002', status: 'QC_FLAGGED', guaranteeStatus: 'NOT_APPLICABLE', shippedAt: null, synthetic: false },
+  caseBase,
+  { ...caseBase, id: '1342f26d-0000-4000-8000-000000000003', guaranteeStatus: 'ELIGIBLE', minClearanceMm: 1.65 },
+]
 
 /** A dentist under the minimum: counts only. */
 export function tooFewDetail(): DoctorDetail {

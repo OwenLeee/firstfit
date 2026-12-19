@@ -1,6 +1,9 @@
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService, TxClient } from '../prisma/prisma.service.js';
-import { REFERENCE_IDS } from '../reference/reference-data.js';
+import {
+  REFERENCE_DOCTORS,
+  REFERENCE_IDS,
+} from '../reference/reference-data.js';
 import type { HistoryPlan } from './generate-history.js';
 
 /** Rows per createMany call. */
@@ -9,11 +12,10 @@ const BATCH = 1000;
 /** Prisma's 5 s default is too short for the whole history in one transaction. */
 const TRANSACTION_LIMITS = { timeout: 60_000, maxWait: 10_000 } as const;
 
-/** Lee and Novak are reference rows; the other 28 are upserted here. */
-const REFERENCE_DOCTORS = new Set<string>([
-  REFERENCE_IDS.doctorLee,
-  REFERENCE_IDS.doctorNovak,
-]);
+/** The reference dentists are seeded with the lab; the others are upserted here. */
+const REFERENCE_DOCTOR_IDS = new Set<string>(
+  REFERENCE_DOCTORS.map((d) => d.id),
+);
 
 /** A nullable JSON column's null as Prisma writes it. */
 const json = <T>(v: T) => (v === null ? Prisma.DbNull : v);
@@ -39,7 +41,7 @@ export async function writeHistory(
 ): Promise<{ cases: number; events: number }> {
   const labId = plan.cases[0]?.labId ?? REFERENCE_IDS.lab;
   for (const d of plan.doctors) {
-    if (REFERENCE_DOCTORS.has(d.id)) continue;
+    if (REFERENCE_DOCTOR_IDS.has(d.id)) continue;
     const data = {
       displayName: d.displayName,
       language: 'en',

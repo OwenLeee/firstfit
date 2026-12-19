@@ -16,20 +16,33 @@ import {
   type CaseFacts,
   computeDoctorMetrics,
   type GuaranteeCostEstimate,
+  type LabRates,
+  labRates,
   type NextStep,
   type PreventedEstimate,
-  rate,
 } from './metrics.js';
 
 const DAY_MS = 86_400_000;
 /** Name order, the same whatever the database collation. */
 const byName = new Intl.Collator('en', { sensitivity: 'base' });
+
+/** The surname: the last word of a display name ("Dr. G. O'Brien" -> "O'Brien"). */
+export function surname(displayName: string): string {
+  const words = displayName.trim().split(/\s+/);
+  return words[words.length - 1] ?? '';
+}
+
+/** Surname order, then the whole name, then nothing else: never a rate. */
+export function bySurname(a: string, b: string): number {
+  return byName.compare(surname(a), surname(b)) || byName.compare(a, b);
+}
 const RECENT_CASES = 10;
 
 /** What `facts` reads per case. */
 const FACT_SELECT = {
   doctorId: true,
   scanSubmittedAt: true,
+  synthetic: true,
   material: true,
   guaranteeStatus: true,
   shippedAt: true,
@@ -59,6 +72,17 @@ export function periodSince(period: DoctorPeriod, now: Date): Date | null {
 
 const usd = (v: number) => Math.round(v * 100) / 100;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/**
+ * The rate as shown: the lab's exact fraction with a rounded gloss
+ * ("10 ÷ 143 (≈ 7.0%)"), so the inputs on screen multiply to the figure on
+ * screen; the assumed rate is exact as a percent ("7%").
+ */
+function rateValue(p: PreventedEstimate): string {
+  if (p.rateSource.kind === 'assumed') return pct(p.rate);
+  const { remade, proceeded } = p.rateSource;
+  return `${remade} ÷ ${proceeded} (≈ ${((remade / proceeded) * 100).toFixed(1)}%)`;
+}
 const dollars = (v: number) => `$${v}`;
 
 /** The prevented-remakes figure with its formula and inputs spelled out. */
@@ -80,11 +104,11 @@ export function preventedDto(p: PreventedEstimate): PreventedEstimateDto {
       {
         name: 'Rescans of clearance-flagged cases',
         value: String(p.rescans),
-        source: "This dentist's cases in the period",
+        source: `${p.rescans} flagged ${p.rescans === 1 ? 'case' : 'cases'} rescanned and not then sent on as is (this dentist's cases scanned in the period)`,
       },
       {
         name: 'Remake rate after Proceed as is',
-        value: pct(p.rate),
+        value: rateValue(p),
         source:
           p.rateSource.kind === 'lab'
             ? `${p.rateSource.remade} of ${p.rateSource.proceeded} proceeded-after-flag cases were remade (lab history, synthetic)`
@@ -116,12 +140,14 @@ export function guaranteeCostDto(
       {
         name: 'Remakes covered by the guarantee',
         value: String(g.covered),
-        source: "Lab decisions on this dentist's remakes in the period",
+        source:
+          "Lab decisions on remakes of this dentist's cases scanned in the period",
       },
       {
         name: 'Remakes waived as goodwill',
         value: String(g.goodwill),
-        source: "Lab decisions on this dentist's remakes in the period",
+        source:
+          "Lab decisions on remakes of this dentist's cases scanned in the period",
       },
       {
         name: 'Average remake cost',
@@ -197,6 +223,7 @@ export class DoctorsService {
           : null;
       const f: CaseFacts = {
         scanSubmittedAt: c.scanSubmittedAt,
+        synthetic: c.synthetic,
         material: c.material,
         firstRunFlagged: completed ? types.length > 0 : null,
         firstRunFindingTypes: types,
@@ -220,7 +247,7 @@ export class DoctorsService {
     return byDoctor;
   }
 
-  /** Every dentist in name order, with the period's case count and first-time pass. Never ordered by a rate. */
+  /** Every dentist in surname order, with the period's case count and first-time pass. Never ordered by a rate. */
   async list(period: DoctorPeriod, now: Date): Promise<DoctorRowDto[]> {
     const since = periodSince(period, now);
     const doctors = (
@@ -228,18 +255,30 @@ export class DoctorsService {
         orderBy: { id: 'asc' },
         select: { id: true, displayName: true, labId: true },
       })
-    ).sort((a, b) => byName.compare(a.displayName, b.displayName));
+    ).sort((a, b) => bySurname(a.displayName, b.displayName));
     const facts = await this.facts({ since });
-    const labFacts = new Map<string, CaseFacts[]>();
+    // Each lab's rates, once: every dentist's rates shrink toward them.
+    const labCases = new Map<string, CaseFacts[]>();
     for (const d of doctors) {
-      const lab = labFacts.get(d.labId) ?? [];
-      lab.push(...(facts.get(d.id) ?? []));
-      labFacts.set(d.labId, lab);
+      const own = facts.get(d.id);
+      if (!own) continue;
+      const lab = labCases.get(d.labId);
+      if (lab) lab.push(...own);
+      else labCases.set(d.labId, [...own]);
     }
+    const rates = new Map<string, LabRates>();
+    const ratesOf = (labId: string) => {
+      let r = rates.get(labId);
+      if (!r) {
+        r = labRates(labCases.get(labId) ?? []);
+        rates.set(labId, r);
+      }
+      return r;
+    };
     return doctors.map((d) => {
       const m = computeDoctorMetrics({
         doctor: facts.get(d.id) ?? [],
-        lab: labFacts.get(d.labId) ?? [],
+        lab: ratesOf(d.labId),
         // The list shows no estimates, so the all-time history is not read.
         labAllTime: [],
       });
@@ -272,18 +311,12 @@ export class DoctorsService {
         ? labPeriod
         : await this.facts({ labId: doctor.labId, since: null });
     const flat = (m: Map<string, CaseFacts[]>) => [...m.values()].flat();
-    const lab = flat(labPeriod);
+    const lab = labRates(flat(labPeriod));
     const m = computeDoctorMetrics({
       doctor: labPeriod.get(id) ?? [],
       lab,
       labAllTime: flat(labAll),
     });
-    const labRate = (pick: (c: CaseFacts) => boolean) => {
-      const done = lab.filter((c) => c.firstRunFlagged !== null);
-      return rate(done.filter(pick).length, done.length).raw;
-    };
-    const clearance = (c: CaseFacts) =>
-      c.firstRunFindingTypes.includes(QcFindingType.CLEARANCE);
     const recentCases = await this.cases.summaries({
       where: {
         doctorId: id,
@@ -296,13 +329,13 @@ export class DoctorsService {
       id: doctor.id,
       displayName: doctor.displayName,
       period,
-      synthetic: true,
       minCases: DOCTOR_METRICS.minCases,
       labRates: {
-        firstTimePass: labRate((c) => !clearance(c)),
-        clearanceFlag: labRate(clearance),
+        firstTimePass: lab.firstTimePass,
+        clearanceFlag: lab.clearanceFlag,
       },
       cases: m.cases,
+      liveCases: m.liveCases,
       tooFew: m.tooFew,
       firstTimePass: m.firstTimePass,
       clearanceFlag: m.clearanceFlag,

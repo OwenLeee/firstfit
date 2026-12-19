@@ -270,13 +270,6 @@ export class DoctorDetailDto {
   @ApiProperty({ type: String, enum: DOCTOR_PERIODS })
   period: DoctorPeriod;
 
-  @ApiProperty({
-    type: Boolean,
-    enum: [true],
-    description: 'Every dentist and the case history are synthetic',
-  })
-  synthetic: true;
-
   @ApiProperty({ type: 'integer', description: 'Cases needed to compare' })
   minCases: number;
 
@@ -289,6 +282,14 @@ export class DoctorDetailDto {
     description: 'Cases in the period',
   })
   cases: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description:
+      'Of the cases in the period, how many are live (sent in through the scanner portal); the rest are generated history. Every dentist is synthetic',
+  })
+  liveCases: number;
 
   @ApiProperty({ type: Boolean })
   tooFew: boolean;

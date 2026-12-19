@@ -15,6 +15,13 @@ export const REFERENCE_IDS = {
   guaranteePolicy: '00000000-0000-4000-8000-00000000e001',
 } as const;
 
+/** The seeded lab's own dentists; every other doctor row is generated history. */
+export const REFERENCE_DOCTORS: readonly { id: string; displayName: string }[] =
+  [
+    { id: REFERENCE_IDS.doctorLee, displayName: 'Dr. A. Lee' },
+    { id: REFERENCE_IDS.doctorNovak, displayName: 'Dr. M. Novak' },
+  ];
+
 /** What the lab charges, in percent, for a remake its guarantee excludes. */
 const EXCLUDED_CHARGE_RATE_PCT = 50;
 
@@ -44,11 +51,7 @@ export async function seedReferenceData(prisma: PrismaService): Promise<void> {
       create: { labId, material, minOcclusalMm },
     });
   }
-  const doctors = [
-    { id: REFERENCE_IDS.doctorLee, displayName: 'Dr. A. Lee' },
-    { id: REFERENCE_IDS.doctorNovak, displayName: 'Dr. M. Novak' },
-  ];
-  for (const d of doctors) {
+  for (const d of REFERENCE_DOCTORS) {
     const data = {
       displayName: d.displayName,
       language: 'en',

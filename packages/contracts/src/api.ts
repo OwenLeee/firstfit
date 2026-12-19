@@ -1146,16 +1146,13 @@ export interface components {
             displayName: string;
             /** @enum {string} */
             period: "90d" | "all";
-            /**
-             * @description Every dentist and the case history are synthetic
-             * @enum {boolean}
-             */
-            synthetic: true;
             /** @description Cases needed to compare */
             minCases: number;
             labRates: components["schemas"]["LabRatesDto"];
             /** @description Cases in the period */
             cases: number;
+            /** @description Of the cases in the period, how many are live (sent in through the scanner portal); the rest are generated history. Every dentist is synthetic */
+            liveCases: number;
             tooFew: boolean;
             firstTimePass: components["schemas"]["RateDto"];
             /** @description Clearance-flagged first runs ÷ completed first runs */
@@ -1949,7 +1946,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every dentist, always in name order. There is no sort option */
+            /** @description Every dentist, always in surname order. There is no sort option */
             200: {
                 headers: {
                     [name: string]: unknown;

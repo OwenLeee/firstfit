@@ -1,6 +1,6 @@
 import type { PrismaService } from '../src/prisma/prisma.service.js';
 import {
-  REFERENCE_IDS,
+  REFERENCE_DOCTORS,
   resetCaseData,
 } from '../src/reference/reference-data.js';
 
@@ -16,7 +16,7 @@ export async function resetToReferenceDoctors(
   await resetCaseData(prisma);
   await prisma.doctor.deleteMany({
     where: {
-      id: { notIn: [REFERENCE_IDS.doctorLee, REFERENCE_IDS.doctorNovak] },
+      id: { notIn: REFERENCE_DOCTORS.map((d) => d.id) },
     },
   });
 }

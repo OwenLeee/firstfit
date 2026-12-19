@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DoctorDetail } from '../api'
-import { detail, LEE_ID, tooFewDetail } from './fixtures'
+import { detail, LEE_ID, recentCases, tooFewDetail } from './fixtures'
 
 const net = { body: detail() as DoctorDetail, requests: [] as URL[] }
 
@@ -48,7 +48,7 @@ describe('DoctorPage', () => {
       expect(within(block).getByText('Average remake cost')).toBeTruthy()
     }
     const [prevented, guarantee] = blocks
-    expect(prevented.textContent).toContain('$85.38')
+    expect(prevented.textContent).toContain('$84.81')
     expect(prevented.textContent).toContain(
       '7 of 52 proceeded-after-flag cases were remade (lab history, synthetic)',
     )
@@ -62,6 +62,43 @@ describe('DoctorPage', () => {
     const dollars = (document.body.textContent ?? '').match(/\$\d[\d,.]*/g) ?? []
     const inBlocks = blocks.flatMap((b) => b.textContent?.match(/\$\d[\d,.]*/g) ?? [])
     expect(dollars.length).toBe(inBlocks.length)
+  })
+
+  it('the prevented figure on screen equals its inputs on screen multiplied', async () => {
+    await renderPage()
+    const [prevented] = screen.getAllByTestId('estimate')
+    const values = [...prevented.querySelectorAll('.estimate-inputs dd .num')].map(
+      (el) => el.textContent ?? '',
+    )
+    expect(values).toEqual(['9', '7 ÷ 52 (≈ 13.5%)', '$70'])
+    const product = values
+      .map((v) => {
+        const f = /^(\d+) ÷ (\d+)/.exec(v)
+        return f ? Number(f[1]) / Number(f[2]) : Number(v.replace('$', ''))
+      })
+      .reduce((a, b) => a * b, 1)
+    const shown = Number(prevented.querySelector('.estimate-usd')?.firstChild?.textContent?.replace('$', ''))
+    expect(Math.round(product * 100) / 100).toBe(shown)
+  })
+
+  it('recent cases carry no ruler and no verdict colour', async () => {
+    net.body = detail({ recentCases })
+    await renderPage()
+    const table = screen.getByRole('table', { name: 'Dr. A. Lee: recent cases' })
+    expect(table.querySelector('svg')).toBeNull()
+    const verdict = table.querySelector(
+      '.s-pass, .s-flag, .s-hold, .v-pass, .v-flag, .v-hold, .badge, .tol, .is-short, .error',
+    )
+    expect(verdict).toBeNull()
+    expect(within(table).queryByText('Doctor')).toBeNull()
+    expect(table.textContent).toContain('QC flagged')
+    expect(table.textContent).toContain('0.60 mm')
+    expect(table.textContent).toContain('Excluded')
+    expect(table.textContent).toContain('Guaranteed')
+    expect(within(table).getAllByText('Synthetic')).toHaveLength(2)
+    expect(within(table).getByRole('link', { name: '7d3a91c4' }).getAttribute('href')).toBe(
+      `/lab/cases/${recentCases[1].id}`,
+    )
   })
 
   it('an assumed rate says assumed', async () => {
@@ -120,13 +157,32 @@ describe('DoctorPage', () => {
     expect(screen.getByTestId('next-step').textContent).toContain('Agree a callback window')
   })
 
-  it('names the dentist as synthetic and shows the lab rate as context', async () => {
+  it('says how many of the cases are live when one was sent in through the portal', async () => {
+    await renderPage()
+    expect(
+      screen.getByText(
+        'Synthetic dentist. 40 of 41 cases in the period are generated history; 1 is live.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('says every case is generated history when none is live', async () => {
+    net.body = detail({ liveCases: 0 })
+    await renderPage()
+    expect(
+      screen.getByText('Synthetic dentist. All 41 cases in the period are generated history.'),
+    ).toBeTruthy()
+  })
+
+  it('names the dentist and shows the lab rate as context', async () => {
     await renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dr. A. Lee')
-    expect(screen.getByText('Synthetic')).toBeTruthy()
-    expect(screen.getByText(/Lab-wide 85%/)).toBeTruthy()
-    expect(screen.getByText('25 of 41 · adjusted 69%')).toBeTruthy()
+    expect(screen.getByText(/Lab-wide 85.0%/)).toBeTruthy()
+    expect(screen.getByText('25 of 41 · adjusted 69.0%')).toBeTruthy()
     expect(screen.getByText(/6 min 30 s/)).toBeTruthy()
+    expect(
+      screen.getByText(/taken from the latest request sent on each case\. A reply by anyone at the practice counts\./),
+    ).toBeTruthy()
     expect(net.requests[0].searchParams.get('period')).toBe('90d')
   })
 })

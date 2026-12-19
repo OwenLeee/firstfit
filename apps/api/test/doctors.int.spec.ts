@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DOCTOR_METRICS } from '../src/doctors/doctor-metrics.config.js';
-import { DoctorsService } from '../src/doctors/doctors.service.js';
+import { DoctorsService, surname } from '../src/doctors/doctors.service.js';
 import type { DoctorDetailDto, DoctorRowDto } from '../src/doctors/dto.js';
 import { CaseStatus } from '../src/generated/prisma/enums.js';
 import { HISTORY_DOCTORS } from '../src/history/doctors.js';
@@ -42,15 +42,21 @@ describe('Dentists (integration)', () => {
     );
     doctors = lab.app.get(DoctorsService);
   }, WRITE_TIMEOUT);
-  afterAll(() => lab.teardown());
+  // Leaves no history dentists behind for the next spec file.
+  afterAll(async () => {
+    await lab.reset();
+    await lab.teardown();
+  });
 
-  it('list has 30 dentists ordered by name', async () => {
+  it('list has 30 dentists in surname order', async () => {
     const res = await lab.http().get('/doctors').expect(200);
     const rows = res.body as DoctorRowDto[];
     expect(rows).toHaveLength(30);
-    const names = rows.map((r) => r.displayName);
+    const surnames = rows.map((r) => surname(r.displayName));
     const collator = new Intl.Collator('en', { sensitivity: 'base' });
-    expect(names).toEqual([...names].sort(collator.compare));
+    expect(surnames).toEqual([...surnames].sort(collator.compare));
+    // "Dr. A. Brennan" files under B, "Dr. A. Lee" under L.
+    expect(surnames.slice(0, 3)).toEqual(['Alvarez', 'Andersen', 'Brennan']);
     const haddad = rows.find((r) => r.id === HADDAD)!;
     // 12 cases in all, fewer of them in the last 90 days.
     expect(haddad.tooFew).toBe(true);
@@ -58,7 +64,7 @@ describe('Dentists (integration)', () => {
     expect(haddad.firstTimePass.adjusted).toBeNull();
   });
 
-  it('the list takes no sort parameter: name order whatever is asked', async () => {
+  it('the list takes no sort parameter: surname order whatever is asked', async () => {
     const plain = await lab.http().get('/doctors').expect(200);
     const asked = await lab
       .http()
@@ -82,7 +88,8 @@ describe('Dentists (integration)', () => {
       url: DOCTOR_METRICS.prepReference.url,
       reason: null,
     });
-    expect(d.synthetic).toBe(true);
+    // Only generated history so far: no live case.
+    expect(d.liveCases).toBe(0);
     expect(d.recentCases.length).toBe(10);
     expect(d.recentCases.every((c) => c.doctorId === LEE)).toBe(true);
   });
@@ -138,6 +145,11 @@ describe('Dentists (integration)', () => {
     expect(p.formula).toBe(
       'rescans of clearance-flagged cases × remake rate after Proceed as is × average remake cost',
     );
+    // Only rescans not then sent on as is count toward the estimate.
+    expect(p.rescans).toBeLessThanOrEqual(d.rescan.k);
+    expect(p.inputs[0].source).toMatch(
+      /^\d+ flagged cases? rescanned and not then sent on as is/,
+    );
     const rateInput = p.inputs.find(
       (i) => i.name === 'Remake rate after Proceed as is',
     )!;
@@ -145,8 +157,12 @@ describe('Dentists (integration)', () => {
       `${remade} of ${proceeded} proceeded-after-flag cases were remade (lab history, synthetic)`,
     );
     expect(rateInput.value).toBe(
-      `${Math.round((remade! / proceeded!) * 100)}%`,
+      `${remade} ÷ ${proceeded} (≈ ${((remade! / proceeded!) * 100).toFixed(1)}%)`,
     );
+    // The inputs on screen multiply to the figure on screen, to the cent.
+    expect(
+      Math.round(((p.rescans * remade!) / proceeded!) * 70 * 100) / 100,
+    ).toBe(p.usd);
     expect(p.usd).toBeCloseTo(
       (p.rescans * remade! * DOCTOR_METRICS.averageRemakeCostUsd) / proceeded!,
       2,
@@ -199,7 +215,7 @@ describe('Dentists (integration)', () => {
     await lab.http().get(`/doctors/${LEE}?period=30d`).expect(400);
   });
 
-  // The one test that writes: it runs last.
+  // The tests that write run last.
   it("recording a goodwill decision on Lee's remake raises Lee's guarantee cost by 70", async () => {
     const before = await doctors.detail(LEE, 'all', now);
     const shipped = await lab.prisma.case.findFirstOrThrow({
@@ -228,5 +244,13 @@ describe('Dentists (integration)', () => {
     );
     expect(after.guaranteeCost.usd).toBe(before.guaranteeCost.usd + 70);
     expect(after.openRemakes).toBe(before.openRemakes);
+  });
+
+  it('a case sent in live counts as live beside the generated history', async () => {
+    const before = await doctors.detail(LEE, '90d', new Date());
+    await lab.sentCase(0.6);
+    const after = await doctors.detail(LEE, '90d', new Date());
+    expect(after.cases).toBe(before.cases + 1);
+    expect(after.liveCases).toBe(before.liveCases + 1);
   });
 });

@@ -9,7 +9,7 @@ describe('RateCell', () => {
     const { container } = render(
       <RateCell rate={{ k: 8, n: 10, raw: 0.8, adjusted: 0.8367 }} tooFew={false} />,
     )
-    expect(text(container)).toBe('8 of 10 · adjusted 84%')
+    expect(text(container)).toBe('8 of 10 · adjusted 83.7%')
   })
 
   it('shows a dash with n = 0, never NaN or 0%', () => {
@@ -31,6 +31,6 @@ describe('RateCell', () => {
     const { container } = render(
       <RateCell rate={{ k: 3, n: 4, raw: 0.75, adjusted: null }} tooFew={false} />,
     )
-    expect(text(container)).toBe('3 of 4 · 75%')
+    expect(text(container)).toBe('3 of 4 · 75.0%')
   })
 })
