@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { type CaseDetail, HttpError, useCase, useRetryQc } from '../api'
+import { CaseNoticeBanner, CaseNoticeProvider } from '../cases/CaseNotice'
 import { CaseTimeline } from '../cases/CaseTimeline'
 import { EventLog } from '../cases/EventLog'
 import { FindingsList } from '../cases/FindingsList'
@@ -70,7 +71,10 @@ export function CaseDetailPage() {
         )
       )}
       {data && (
-        <CaseDetailView key={data.id} c={data} onReloadCase={() => refetch()} />
+        // One notice per case page: it outlives the forms, and leaving drops it.
+        <CaseNoticeProvider key={data.id}>
+          <CaseDetailView c={data} onReloadCase={() => refetch()} />
+        </CaseNoticeProvider>
       )}
     </main>
   )
@@ -169,6 +173,7 @@ function CaseDetailView({
       )}
 
       <DraftEditsProvider>
+        <CaseNoticeBanner />
         {/* Keyed on the case minimum so the slider re-initialises when it changes. */}
         <ReportSheet key={c.thresholdMm} c={c} onReloadCase={onReloadCase} />
       </DraftEditsProvider>

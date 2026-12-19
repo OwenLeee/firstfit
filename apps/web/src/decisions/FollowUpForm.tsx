@@ -1,5 +1,11 @@
 import { type FormEvent, useId, useState } from 'react'
-import { type CaseDetail, type FollowUpOutcome, TECHNICIAN, useFollowUp } from '../api'
+import {
+  type CaseDetail,
+  ConflictError,
+  type FollowUpOutcome,
+  TECHNICIAN,
+  useFollowUp,
+} from '../api'
 
 /** Longest note the API takes, after trimming. */
 const NOTE_MAX_LENGTH = 500
@@ -103,7 +109,7 @@ export function FollowUpForm({ c }: { c: CaseDetail }) {
           value={recordedBy}
           onChange={(e) => setRecordedBy(e.target.value)}
         />
-        {followUp.error && (
+        {followUp.error && !(followUp.error instanceof ConflictError) && (
           <p className="draft-source error" role="alert">
             {followUp.error.message}
           </p>

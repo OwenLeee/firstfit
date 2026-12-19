@@ -149,6 +149,51 @@ describe('CaseDetailPage', () => {
     )
   })
 
+  it('keeps a follow-up conflict notice after the refetched case has moved on', async () => {
+    const followUp = caseWith({
+      status: 'FOLLOW_UP',
+      decision: {
+        id: 'dec-1',
+        status: 'DECIDED',
+        approvalMode: 'AUTO_POLICY',
+        policy: null,
+        aiDraft: null,
+        optionLabels: { rescan: 'Rescan now', proceed: 'Proceed as is', call_me: 'Call me' },
+        draftError: null,
+        finalMessage: null,
+        reviewedBy: null,
+        tokenExpiresAt: null,
+        choice: 'CALL_ME',
+        decidedBy: 'DENTIST',
+        decidedAt: '2026-03-04T10:00:00.000Z',
+      },
+    })
+    let gets = 0
+    net.handler = async (req) => {
+      if (req.method === 'POST') {
+        return json(409, {
+          message: 'This case is no longer waiting for a follow-up.',
+          status: 'READY_FOR_DESIGN',
+        })
+      }
+      gets += 1
+      return json(200, gets === 1 ? followUp : { ...followUp, status: 'READY_FOR_DESIGN' })
+    }
+    renderPage()
+    fireEvent.click(await screen.findByRole('radio', { name: 'Dentist will rescan' }))
+    fireEvent.change(screen.getByLabelText('What was agreed'), {
+      target: { value: 'Rescan on Thursday' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Record outcome' }))
+
+    // The refetched case is no longer in follow-up: the form is gone, the notice stays.
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Follow-up' })).toBeNull())
+    expect(gets).toBe(2)
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Not recorded: the case is now Ready for design.',
+    )
+  })
+
   it('links back to the list page and tab the case was opened from', async () => {
     serveCase(() => json(200, caseWith()))
     renderPage({ listSearch: '?view=review&page=2' })
