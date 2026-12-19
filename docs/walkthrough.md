@@ -31,8 +31,8 @@ The `fcz-auto` scenario is Dr. A. Lee's case: the Rx form leaves the material em
 
 Click Dr. A. Lee's case. You should see:
 
-- The Rx card reads the material as zirconia from "FCZ" in the notes, with that word highlighted as its evidence.
-- The threshold for zirconia, 1.0 mm.
+- The **Prescription** section reads the material as Zirconia from "FCZ" in the notes, with that word highlighted as its evidence.
+- **Required minimum** 1.00 mm in the header, the threshold for zirconia.
 - The 3D heatmap of the prepared tooth with a pin at the tightest point, 0.60 mm. The procedural stand-in, used when the real scan is not downloaded, is made with a 0.6 mm gap (`data/README.md`).
 - The request was sent to the dentist at once under auto-send policy #3, because one clearance finding on zirconia from the notes is what that policy covers. It does not wait for a technician.
 - The event log at the bottom, with "Chain verified".
@@ -54,8 +54,8 @@ Open **Scanner portal**. Under **Cases on hold**, click **Submit rescan** for th
 Go to **Cases** and open the **Shipped** tab. The newest case is Dr. A. Lee's crown on tooth 36, marked Synthetic: the seed made it from the same flagged scan, sent it under policy #3, recorded the dentist's Proceed as is, and shipped it three weeks ago. Click it.
 
 1. Click **Log remake**, choose the reason "Too thin or perforated after adjustment", and click **Log remake** in the form.
-2. The remake section shows the suggestion **Charge per policy (50%)**, with the reason: the dentist chose Proceed as is, after a 0.60 mm finding. The evidence shows the heatmap at the 1.0 mm threshold, the dentist's decision with its hash, and the log check.
-3. Record a decision that differs from the suggestion: choose **Waived as goodwill**. The form asks for a note, because the decision differs from the suggestion. Add one and click **Record decision**.
+2. The **Remake** section shows the suggestion **Charge per policy (50%)**, with the reason: "the dentist chose Proceed as is on <date>, after a 0.60 mm finding". Under **Evidence from the original case** are the heatmap with **Threshold used** 1.00 mm, the dentist's decision with the hash recorded when it was sent, and "Chain verified".
+3. Record a decision that differs from the suggestion: choose **Waived as goodwill**. The note becomes required ("Say why the decision differs from the suggestion"). Add one and click **Record decision**.
 4. The case shows **Remake in progress**. The event log has two new events, the remake logged and the lab's decision, and still says "Chain verified".
 
 ## Step 6: the dentist pages
@@ -91,7 +91,7 @@ unset ANTHROPIC_API_KEY
 pnpm --filter api exec prisma migrate deploy
 ```
 
-Start `make dev-engine`, `make dev-api` and `make dev-web` from that same shell (or with the same two variables exported in each terminal), then run `make seed` and walk steps 1 to 7. The seed reads `DATABASE_URL` from the environment before `.env`, so it writes only to `firstfit_e2e`. When you are done, stop the servers and drop the database:
+Start `make dev-engine`, `make dev-api` and `make dev-web` from that same shell (or with the same two variables exported in each terminal), then run `make seed` and walk steps 1 to 7. `make dev-engine` also reads `.env`, so an `ANTHROPIC_API_KEY` set there comes back in the engine; in mock mode it is never used, but take it out of `.env` if no key should be present at all. The seed reads `DATABASE_URL` from the environment before `.env`, so it writes only to `firstfit_e2e`. When you are done, stop the servers and drop the database:
 
 ```sh
 docker compose exec postgres dropdb -U postgres firstfit_e2e
