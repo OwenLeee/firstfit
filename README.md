@@ -70,16 +70,18 @@ make eval-messages-live  # needs credentials
 
 `make test` runs both mock evals as part of the engine tests.
 
-| Eval | Metric | Mock (committed) | Live, claude-haiku-5-5 (committed) |
+| Eval | Metric | Mock (committed) | Live (committed) |
 |---|---|---|---|
-| Rx extraction (n=30) | wrong but high confidence | 0 | 0 |
+| Rx extraction, live model claude-haiku-5-5 (n=30) | wrong but high confidence | 0 | 0 |
 | | conflict recall | 1.0 | 1.0 |
 | | material accuracy | 0.80 | 1.0 |
 | | tooth number (FDI) accuracy | 0.90 | 0.9667 |
 | | unresolved rate | 0.4667 | 0.2667 |
 | | mean latency | – | 1.3 s |
-| Dentist messages (n=10) | guardrail pass | 10/10 | 10/10 |
+| Dentist messages, live model claude-sonnet-5-5 (n=10) | guardrail pass | 10/10 | 10/10 |
 | | fallbacks to the template | 0 | 0 |
+
+"Guardrail pass" counts the drafts the drafter wrote that passed the same checks the service applies before any message is sent: no blaming or forbidden wording, rescan and proceed options with no option repeated, every measured value quoted, no millimetre value other than a measured value or a threshold, and a proceed option that says the clearance guarantee does not apply. A draft replaced by the template fallback does not count as a pass.
 
 Mock results are in `services/engine/engine/evals/results/`. The mock extractor only handles clear cases, so its accuracy is lower and it leaves many cases unresolved. The live runs write `rx-live.json` and `messages-live.json` next to them.
 
@@ -96,6 +98,14 @@ The first live Rx run scored 0.9333 on material: the model did not know that Kat
 - A technician can't confirm, on a flagged case, a material whose minimum the scan already meets; the lab checks the material with the dentist instead.
 - A tooth that differs from the scanned tooth cannot be settled in the app, so the case stays pending until the dentist is asked or a new scan is sent.
 - When the lab confirms the material after the message was sent, the dentist is not notified, so the dentist page and the message can still ask about the material. A follow-up message is not built yet.
+- When the form gives no material and the notes name more than one, the material read from the notes waits for a technician, even when the notes say which tooth each one is for.
+- A case that goes to follow-up, because the dentist asked for a call or the link expired, has no next step in the app yet.
+- A request sent automatically has no dentist link until the lab issues one.
+- The measured region is a sphere supplied with the scan, not a segmented tooth.
+- The minimum is the single lowest vertex in the region, so scan noise at one vertex moves it.
+- A region whose median distance is inside the opposing arch is treated as having inverted normals, and its sign is flipped.
+- Prep vertices whose nearest opposing point is on the open border of the opposing scan have no opposing surface above them and are left out of the measurement, with a warning.
+- The event-log check proves that no recorded event was edited, removed from the middle or reordered, that the case's status agrees with the last event (so removing the newest events also shows), and that each sent message still matches the hash recorded when it was sent. It does not detect someone with database access who rewrites the whole chain, the stored messages and their hashes together.
 
 ## Tests
 
