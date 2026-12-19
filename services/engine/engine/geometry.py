@@ -55,10 +55,21 @@ def _boundary_edges_of_faces(mesh: trimesh.Trimesh) -> np.ndarray:
 def _on_open_border(
     mesh: trimesh.Trimesh, face_idx: np.ndarray, closest: np.ndarray
 ) -> np.ndarray:
-    """Whether each closest point lies on an open border edge of the mesh."""
-    border = _boundary_edges_of_faces(mesh)[face_idx]
+    """Whether each closest point lies on an open border edge of the mesh,
+    including on a vertex of that border."""
+    border_edges = _boundary_edges_of_faces(mesh)
+    border = border_edges[face_idx]
     out = np.zeros(len(face_idx), dtype=bool)
     tri = mesh.vertices[mesh.faces[face_idx]]
+    # At a border vertex the returned face may be any face around it, one
+    # whose own edges are all interior, so the corners are checked as well.
+    on_border_vertex = np.zeros(len(mesh.vertices), dtype=bool)
+    on_border_vertex[mesh.edges[border_edges.reshape(-1)]] = True
+    corner_on_border = on_border_vertex[mesh.faces[face_idx]]
+    for k in range(3):
+        rows = np.flatnonzero(corner_on_border[:, k])
+        gap = np.linalg.norm(tri[rows, k] - closest[rows], axis=1)
+        out[rows] |= gap <= _ON_EDGE_MM
     for k in range(3):
         rows = np.flatnonzero(border[:, k])
         if rows.size == 0:

@@ -10,7 +10,7 @@ from engine.geometry import Roi, compute_clearance, load_mesh, roi_mask_from_sph
 from engine.heatmap import export_heatmap_glb
 from engine.storage import KeyNotFound, Storage
 
-ENGINE_ALGO_VERSION = "clearance-v2"
+ENGINE_ALGO_VERSION = "clearance-v3"
 
 
 class ClearanceRequest(BaseModel):

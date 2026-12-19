@@ -144,3 +144,42 @@ def test_region_with_no_opposing_surface_raises():
     prep = _points([(8.0, 0.0, 1.0), (9.0, 0.0, 1.0)])
     with pytest.raises(EmptyRoiError):
         compute_clearance(prep, _plane(), np.ones(2, dtype=bool))
+
+
+def _corner_fan(rays=9):
+    """A quarter disc at z = 1 in x, y <= 0, facing down, whose convex corner
+    at the origin is shared by a fan of faces; only the first and last of
+    them have an edge on the open border."""
+    import math
+
+    angles = [math.pi + (math.pi / 2) * i / (rays - 1) for i in range(rays)]
+    verts = [(0.0, 0.0, 1.0)]
+    verts += [(math.cos(a), math.sin(a), 1.0) for a in angles]  # inner ring 1..rays
+    verts += [(2 * math.cos(a), 2 * math.sin(a), 1.0) for a in angles]  # outer ring
+    faces = []
+    for i in range(rays - 1):
+        p, q = 1 + i, 2 + i
+        faces.append((0, q, p))
+        faces += [(p, q, q + rays), (p, q + rays, p + rays)]
+    mesh = trimesh.Trimesh(np.array(verts), np.array(faces), process=False)
+    if mesh.face_normals[0][2] > 0:
+        mesh.invert()
+    return mesh
+
+
+def test_closest_point_on_a_border_vertex_is_on_the_border():
+    from engine.geometry import _on_open_border
+
+    fan = _corner_fan()
+    middle = 3 * 3  # fan face 3 of 0-7 around the corner: no border edge
+    assert tuple(fan.faces[middle]).count(0) == 1
+    closest = np.array([[0.0, 0.0, 1.0]])
+    assert _on_open_border(fan, np.array([middle]), closest).tolist() == [True]
+
+
+def test_vertex_beyond_a_convex_border_corner_is_left_out():
+    fan = _corner_fan()
+    prep = _points([(-1.0, -0.5, 0.0), (-0.5, -1.0, 0.0), (-1.2, -1.2, 0.0), (2.0, 2.0, 1.3)])
+    r = compute_clearance(prep, fan, np.ones(4, dtype=bool))
+    assert r.min_mm == pytest.approx(1.0, abs=1e-6)
+    assert r.distances[3] == 99.0
