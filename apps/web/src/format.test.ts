@@ -129,6 +129,15 @@ describe('formatEvent', () => {
   it('labels an Rx confirm by who did it, not as a status change', () => {
     expect(formatEvent(event)).toBe('Rx confirmed by Lab technician')
   })
+  it('names a check done by hand outside FirstFit, not a QC run', () => {
+    const outside = { kind: 'qc_outside_firstfit', note: 'Checked by hand; no FirstFit QC run' }
+    expect(
+      formatEvent({ ...event, fromStatus: 'RECEIVED', toStatus: 'QC_RUNNING', payload: outside }),
+    ).toBe('Hand check started')
+    expect(
+      formatEvent({ ...event, fromStatus: 'QC_RUNNING', toStatus: 'QC_PASSED', payload: outside }),
+    ).toBe('QC passed — checked by hand outside FirstFit')
+  })
   it('labels a status change by its two statuses', () => {
     expect(
       formatEvent({

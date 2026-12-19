@@ -113,14 +113,23 @@ export function isRxConfirmed(e: Pick<CaseEvent, 'payload'>): boolean {
   return e.payload.kind === 'rx_confirmed'
 }
 
+/** Payload kind of the two events a check done by hand outside FirstFit writes (generated history only). */
+const QC_OUTSIDE_FIRSTFIT = 'qc_outside_firstfit'
+
 /**
  * One line for an event: "QC running → QC passed", or for an Rx confirm,
- * which leaves the status as it was, "Rx confirmed by <actor>".
+ * which leaves the status as it was, "Rx confirmed by <actor>". A check done
+ * by hand outside FirstFit is named as one, never as a measured QC run.
  */
 export function formatEvent(
   e: Pick<CaseEvent, 'fromStatus' | 'toStatus' | 'actor' | 'payload'>,
 ): string {
   if (isRxConfirmed(e)) return `Rx confirmed by ${e.actor}`
+  if (e.payload.kind === QC_OUTSIDE_FIRSTFIT) {
+    return e.toStatus === 'QC_PASSED'
+      ? 'QC passed — checked by hand outside FirstFit'
+      : 'Hand check started'
+  }
   const from = e.fromStatus ? formatStatus(e.fromStatus) : '—'
   return `${from} → ${formatStatus(e.toStatus)}`
 }
