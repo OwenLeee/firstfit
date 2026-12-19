@@ -1,31 +1,32 @@
-import {
-  ApiProperty,
-  ApiPropertyOptional,
-  type ApiPropertyOptions,
-} from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CaseDecisionDto } from '../decisions/dto.js';
+import { RemakeViewDto } from '../remakes/dto.js';
 import { SHADE_MAX_LENGTH } from '../rx/confirm-fields.js';
 import { PAGE_SIZE_MAX } from './case-list-query.js';
 import { REVIEW_STATUSES } from './case-state.js';
+import {
+  ChainStatusDto,
+  point3,
+  type Point3,
+  QcFindingDto,
+} from './finding-dto.js';
 import {
   ApprovalMode,
   CaseStatus,
   FieldSource,
   GuaranteeStatus,
   Material,
-  QcFindingType,
   RxExtractionStatus,
-  Severity,
 } from '../generated/prisma/enums.js';
 
-export type Point3 = [number, number, number];
-
-export const point3: ApiPropertyOptions = {
-  type: [Number],
-  minItems: 3,
-  maxItems: 3,
-  description: 'x, y, z in millimetres, in the prep mesh frame',
-};
+export {
+  ChainStatusDto,
+  point3,
+  type Point3,
+  QcFindingDto,
+  RxFindingDetailDto,
+  toQcFindingDto,
+} from './finding-dto.js';
 
 /** The lowest and highest threshold (mm) a material could still take. */
 export class ThresholdRangeDto {
@@ -48,6 +49,9 @@ export class CaseSummaryDto {
 
   @ApiProperty({ type: String })
   doctorName: string;
+
+  @ApiProperty({ type: String, format: 'uuid' })
+  doctorId: string;
 
   @ApiProperty({ enum: GuaranteeStatus, enumName: 'GuaranteeStatus' })
   guaranteeStatus: GuaranteeStatus;
@@ -86,6 +90,14 @@ export class CaseSummaryDto {
 
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the case shipped; null until it ships',
+  })
+  shippedAt: string | null;
 
   @ApiProperty({
     type: ThresholdRangeDto,
@@ -133,59 +145,6 @@ export class CasePageDto {
     description: `Number of cases that need review (${REVIEW_STATUSES.join(', ')}) in the whole list, whatever the view`,
   })
   reviewTotal: number;
-}
-
-export class RxFindingDetailDto {
-  @ApiProperty({ type: String, enum: ['material', 'shade', 'fdi'] })
-  field: string;
-
-  @ApiProperty({ type: String })
-  message: string;
-}
-
-export class QcFindingDto {
-  @ApiProperty({ type: String, format: 'uuid' })
-  id: string;
-
-  @ApiProperty({ enum: QcFindingType, enumName: 'QcFindingType' })
-  type: QcFindingType;
-
-  @ApiProperty({
-    type: Number,
-    nullable: true,
-    description: 'Measured value (mm); null for findings that measure nothing',
-  })
-  measuredMm: number | null;
-
-  @ApiProperty({ type: Number, nullable: true })
-  thresholdMm: number | null;
-
-  @ApiProperty({ enum: Severity, enumName: 'Severity' })
-  severity: Severity;
-
-  @ApiProperty({
-    ...point3,
-    nullable: true,
-    description:
-      'Location (mm, prep mesh frame); null for findings without a location',
-  })
-  point: Point3 | null;
-
-  @ApiProperty({
-    type: RxFindingDetailDto,
-    nullable: true,
-    description:
-      "The Rx field and the engine's own wording of what is wrong with it, kept as stored; not for display. Null for clearance",
-  })
-  detail: RxFindingDetailDto | null;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    description:
-      'An Rx finding in plain words for the lab, as the Rx card words its issue, e.g. "The form says lithium disilicate (e.max) but the notes say zirconia."; null for clearance',
-  })
-  text: string | null;
 }
 
 export class RoiDto {
@@ -246,14 +205,6 @@ export class CaseEventDto {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
-}
-
-export class ChainStatusDto {
-  @ApiProperty({ type: Boolean })
-  valid: boolean;
-
-  @ApiProperty({ type: 'integer', nullable: true })
-  brokenAtSeq: number | null;
 }
 
 export class CaseTimelineStepDto {
@@ -678,4 +629,18 @@ export class CaseDetailDto extends CaseSummaryDto {
 
   @ApiProperty({ type: ChainStatusDto })
   chain: ChainStatusDto;
+
+  @ApiProperty({
+    type: Boolean,
+    description: 'Generated history, not a real case',
+  })
+  synthetic: boolean;
+
+  @ApiProperty({
+    type: RemakeViewDto,
+    nullable: true,
+    description:
+      'The remake logged on this shipped case, with the evidence from the original case; null when none was logged',
+  })
+  remake: RemakeViewDto | null;
 }

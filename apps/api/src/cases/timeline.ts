@@ -32,6 +32,13 @@ function forRun(label: string, run: number): string {
   return n === 1 ? `${label} (rescan)` : `${label} (rescan ${n})`;
 }
 
+/** The steps after design, by the `kind` of the event that records them. */
+const AFTER_SHIPPING: Record<string, string> = {
+  shipped: 'Shipped',
+  remake_logged: 'Remake logged',
+  remake_decided: 'Remake decided',
+};
+
 const qcDone = (run: number) => forRun('QC done', run);
 const notifiedLabel = (run: number) => forRun('Dentist notified', run);
 const decidedLabel = (run: number) => forRun('Decided', run);
@@ -39,7 +46,7 @@ const decidedLabel = (run: number) => forRun('Decided', run);
 /**
  * The case's steps in time order, built from its event log: one QC result,
  * notification and decision per run, each Rx confirm where it happened,
- * and the lab's record of a follow-up call.
+ * the lab's record of a follow-up call, and shipping and a remake.
  * "Dentist notified" appears only for a run whose decision was sent or is
  * pending (QC_FLAGGED, PENDING_REVIEW), at most once per run.
  * Steps the current run has not reached yet follow with `at: null`.
@@ -76,6 +83,16 @@ export function buildTimeline(
           runNumber: run,
         });
       }
+    } else if (
+      typeof payload.kind === 'string' &&
+      Object.hasOwn(AFTER_SHIPPING, payload.kind)
+    ) {
+      steps.push({
+        key: `${payload.kind}-${e.seq}`,
+        label: AFTER_SHIPPING[payload.kind]!,
+        at,
+        runNumber,
+      });
     } else if (payload.kind === 'follow_up_resolved') {
       steps.push({
         key: `follow-up-${e.seq}`,

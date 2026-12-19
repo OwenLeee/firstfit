@@ -15,14 +15,16 @@ import type {
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { CaseStatus } from '../generated/prisma/enums.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
+import { buildRemakeView } from '../remakes/evidence.js';
+import { policyChargeRatePct } from '../remakes/remakes.service.js';
 import {
   confirmedFieldsOf,
   confirmableFields,
   SHADE_MAX_LENGTH,
   openFieldsOf,
 } from '../rx/confirm-fields.js';
-import { findingText, issuesForLab } from '../rx/issue-text.js';
+import { issuesForLab } from '../rx/issue-text.js';
 import {
   asLabel,
   displayEngineMaterialName,
@@ -45,10 +47,9 @@ import type {
   CaseEventDto,
   CasePageDto,
   CaseSummaryDto,
-  Point3,
-  QcFindingDto,
   RxMergeDto,
 } from './dto.js';
+import { toQcFindingDto } from './finding-dto.js';
 
 type LatestRun = Pick<QcRun, 'minClearanceMm'> | undefined;
 
@@ -79,6 +80,7 @@ function toSummary(
     status: c.status,
     toothFdi: c.toothFdi,
     doctorName: c.doctor.displayName,
+    doctorId: c.doctorId,
     guaranteeStatus: c.guaranteeStatus,
     minClearanceMm: run?.minClearanceMm ?? null,
     thresholdMm: c.thresholdMm ?? DEFAULT_THRESHOLD_MM,
@@ -86,6 +88,7 @@ function toSummary(
     approvalMode: c.decisions[0]?.approvalMode ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
+    shippedAt: iso(c.shippedAt),
     thresholdRangeMm,
   };
 }
@@ -144,10 +147,6 @@ function mergeOf(rx: { response: unknown }): RxExtractResponse['merge'] {
 function mergedMaterialLabel(merge: RxExtractResponse['merge']): string | null {
   const value = merge.material.value;
   return value === null ? null : asLabel(displayEngineMaterialName(value));
-}
-
-function pointOf(location: unknown): Point3 | null {
-  return (location as { point?: Point3 } | null)?.point ?? null;
 }
 
 /** The stored AI draft with each option's fixed label. */
@@ -233,7 +232,7 @@ export class CasesService {
     // milliseconds apart (flagged then auto-sent), so reads taken at
     // different moments could disagree on an untampered case. The case's
     // relations are separate queries, so they need the snapshot too.
-    const { c, sentDecisions } = await this.prisma.$transaction(
+    const { c, sentDecisions, remake } = await this.prisma.$transaction(
       async (tx) => {
         const c = await tx.case.findUnique({
           where: { id },
@@ -252,7 +251,8 @@ export class CasesService {
         const sentDecisions = await tx.decision.findMany({
           where: { caseId: id, sentAt: { not: null } },
         });
-        return { c, sentDecisions };
+        const remake = c ? await this.remakeRows(tx, c) : null;
+        return { c, sentDecisions, remake };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
@@ -269,6 +269,11 @@ export class CasesService {
           where: { id: decision.policyId },
         })
       : null;
+    const chain = verifyCaseLog(
+      c.events,
+      c.status,
+      sentDecisions.map((d) => ({ ...d, sentAt: d.sentAt! })),
+    );
     const range = unresolvedThresholdRange(
       c,
       rx ? mergeOf(rx) : null,
@@ -319,19 +324,7 @@ export class CasesService {
             minClearanceMm: run.minClearanceMm,
           }
         : null,
-      findings: (run?.findings ?? []).map((f): QcFindingDto => {
-        const detail = (f.detail as QcFindingDto['detail']) ?? null;
-        return {
-          id: f.id,
-          type: f.type,
-          measuredMm: f.measuredMm,
-          thresholdMm: f.thresholdMm,
-          severity: f.severity,
-          point: pointOf(f.location),
-          detail,
-          text: findingText(f.type, detail),
-        };
-      }),
+      findings: (run?.findings ?? []).map(toQcFindingDto),
       ...meshes,
       decision: decision
         ? {
@@ -369,12 +362,43 @@ export class CasesService {
         hash: e.hash,
         createdAt: e.createdAt.toISOString(),
       })),
-      chain: verifyCaseLog(
-        c.events,
-        c.status,
-        sentDecisions.map((d) => ({ ...d, sentAt: d.sentAt! })),
-      ),
+      chain,
+      synthetic: c.synthetic,
+      remake: remake
+        ? buildRemakeView({
+            ...remake,
+            thresholdMm: c.thresholdMm,
+            chain,
+          })
+        : null,
     });
+  }
+
+  /**
+   * What the remake section reads, inside the detail's snapshot: the remake,
+   * the QC run and dentist decision it recorded, and the lab's policy rate.
+   * The run is the latest one: no QC runs after shipping.
+   */
+  private async remakeRows(tx: TxClient, c: Pick<Case, 'id' | 'labId'>) {
+    const remake = await tx.remake.findUnique({ where: { caseId: c.id } });
+    if (!remake) return null;
+    const run = remake.qcRunId
+      ? await tx.qcRun.findUnique({
+          where: { id: remake.qcRunId },
+          include: { findings: { orderBy: { createdAt: 'asc' } } },
+        })
+      : null;
+    const dentistDecision = remake.dentistDecisionId
+      ? await tx.decision.findUnique({
+          where: { id: remake.dentistDecisionId },
+        })
+      : null;
+    return {
+      remake,
+      run,
+      dentistDecision,
+      policyChargeRatePct: await policyChargeRatePct(tx, c.labId),
+    };
   }
 
   /**

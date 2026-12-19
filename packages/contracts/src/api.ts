@@ -260,6 +260,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{id}/ship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemakesController_ship"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{id}/remake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemakesController_logRemake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -284,6 +316,8 @@ export interface components {
             /** @description FDI tooth number */
             toothFdi: number;
             doctorName: string;
+            /** Format: uuid */
+            doctorId: string;
             guaranteeStatus: components["schemas"]["GuaranteeStatus"];
             /** @description Minimum clearance (mm) of the latest QC run; null until it is measured */
             minClearanceMm: number | null;
@@ -297,6 +331,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the case shipped; null until it ships
+             */
+            shippedAt: string | null;
             /** @description While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise */
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
         };
@@ -309,7 +348,7 @@ export interface components {
             page: number;
             /** @description Cases per page */
             pageSize: number;
-            /** @description Number of cases that need review (PENDING_REVIEW, RX_REVIEW, FOLLOW_UP) in the whole list, whatever the view */
+            /** @description Number of cases that need review (PENDING_REVIEW, RX_REVIEW, FOLLOW_UP, REMAKE_REVIEW) in the whole list, whatever the view */
             reviewTotal: number;
         };
         /** @enum {string} */
@@ -547,6 +586,100 @@ export interface components {
             valid: boolean;
             brokenAtSeq: number | null;
         };
+        /** @enum {string} */
+        RemakeReason: "TOO_THIN_OR_PERFORATED" | "HIGH_OCCLUSION" | "MARGIN_OR_SEATING" | "CONTACTS" | "SHADE" | "FRACTURE" | "OTHER";
+        /** @enum {string} */
+        GuaranteeSuggestion: "COVERED" | "CHARGE_PER_POLICY" | "TECHNICIAN_JUDGES" | "OUTSIDE_GUARANTEE";
+        FollowUpRecordDto: {
+            recordedBy: string;
+            /** Format: date-time */
+            recordedAt: string;
+            note: string;
+        };
+        SuggestionBasisDto: {
+            /** @enum {string} */
+            reasonGroup: "clearance" | "fracture" | "other";
+            /** @description The guarantee status recorded when the case shipped */
+            shippedGuaranteeStatus: components["schemas"]["GuaranteeStatus"] | null;
+            /** @description Whether the case has a measured QC run */
+            hasQcRecord: boolean;
+            dentistChoice: components["schemas"]["DecisionChoice"] | null;
+            decidedBy: components["schemas"]["DecidedBy"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            minClearanceMm: number | null;
+            /** @description Set when the lab recorded Proceed as is after a follow-up call; the only record of that choice is the lab note */
+            followUp: components["schemas"]["FollowUpRecordDto"] | null;
+        };
+        RemakeSuggestionDto: {
+            kind: components["schemas"]["GuaranteeSuggestion"];
+            /** @description Percent of the remake charged; set for CHARGE_PER_POLICY only */
+            chargeRatePct: number | null;
+            basis: components["schemas"]["SuggestionBasisDto"];
+        };
+        /** @enum {string} */
+        RemakeOutcome: "COVERED_BY_GUARANTEE" | "CHARGED_PER_POLICY" | "WAIVED_GOODWILL" | "NORMAL_REMAKE";
+        RemakeDecisionDto: {
+            outcome: components["schemas"]["RemakeOutcome"];
+            chargeRatePct: number | null;
+            /** @description Whether the decision differs from the suggestion */
+            override: boolean;
+            note: string | null;
+            decidedBy: string;
+            /** Format: date-time */
+            decidedAt: string;
+        };
+        RemakeQcRunDto: {
+            /** Format: uuid */
+            id: string;
+            attempt: number;
+            minClearanceMm: number | null;
+            /** @description The minimum (mm) the run was measured against: its clearance finding's, else the case's */
+            thresholdMm: number | null;
+        };
+        RemakeDentistDecisionDto: {
+            choice: components["schemas"]["DecisionChoice"];
+            decidedBy: components["schemas"]["DecidedBy"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** Format: date-time */
+            sentAt: string | null;
+            subject: string | null;
+            body: string | null;
+            /** @description The hash recorded when the message was sent */
+            hash: string | null;
+        };
+        RemakeEvidenceDto: {
+            /** @description Null when the case has no measured QC run */
+            qcRun: components["schemas"]["RemakeQcRunDto"] | null;
+            findings: components["schemas"]["QcFindingDto"][];
+            dentistDecision: components["schemas"]["RemakeDentistDecisionDto"] | null;
+            followUp: components["schemas"]["FollowUpRecordDto"] | null;
+            shippedGuaranteeStatus: components["schemas"]["GuaranteeStatus"] | null;
+            /** @description The case log check, the same one the case page shows */
+            chain: components["schemas"]["ChainStatusDto"];
+        };
+        RemakeViewDto: {
+            /** Format: uuid */
+            id: string;
+            reason: components["schemas"]["RemakeReason"];
+            /** @example Too thin or perforated after adjustment */
+            reasonLabel: string;
+            /** @enum {string} */
+            reasonGroup: "clearance" | "fracture" | "other";
+            /** Format: date */
+            requestedOn: string;
+            note: string;
+            loggedBy: string;
+            /** Format: date-time */
+            loggedAt: string;
+            suggestion: components["schemas"]["RemakeSuggestionDto"];
+            /** @description The lab's policy rate (percent) for a remake the guarantee excludes */
+            policyChargeRatePct: number;
+            /** @description The lab's decision; null until it is recorded */
+            decision: components["schemas"]["RemakeDecisionDto"] | null;
+            evidence: components["schemas"]["RemakeEvidenceDto"];
+        };
         CaseDetailDto: {
             /** Format: uuid */
             id: string;
@@ -554,6 +687,8 @@ export interface components {
             /** @description FDI tooth number */
             toothFdi: number;
             doctorName: string;
+            /** Format: uuid */
+            doctorId: string;
             guaranteeStatus: components["schemas"]["GuaranteeStatus"];
             /** @description Minimum clearance (mm) of the latest QC run; null until it is measured */
             minClearanceMm: number | null;
@@ -567,6 +702,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the case shipped; null until it ships
+             */
+            shippedAt: string | null;
             /** @description While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise */
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
             material: components["schemas"]["Material"] | null;
@@ -603,6 +743,10 @@ export interface components {
             decision: components["schemas"]["CaseDecisionDto"] | null;
             events: components["schemas"]["CaseEventDto"][];
             chain: components["schemas"]["ChainStatusDto"];
+            /** @description Generated history, not a real case */
+            synthetic: boolean;
+            /** @description The remake logged on this shipped case, with the evidence from the original case; null when none was logged */
+            remake: components["schemas"]["RemakeViewDto"] | null;
         };
         PolicyDto: {
             /** Format: uuid */
@@ -786,6 +930,34 @@ export interface components {
         };
         FollowUpResultDto: {
             status: components["schemas"]["CaseStatus"];
+        };
+        ShipRequestDto: {
+            /** @description Who shipped the case */
+            shippedBy: string;
+        };
+        ShipResultDto: {
+            /** Format: date-time */
+            shippedAt: string;
+        };
+        WrongStatusDto: {
+            message: string;
+            /** @description The status the case has now */
+            status: components["schemas"]["CaseStatus"];
+        };
+        LogRemakeRequestDto: {
+            reason: components["schemas"]["RemakeReason"];
+            /**
+             * Format: date
+             * @description The day the dentist asked for the remake, YYYY-MM-DD in the lab's time zone; today when left out. Neither after today nor before the day the case shipped
+             */
+            requestedOn?: string;
+            note?: string;
+            /** @description Who logged the remake */
+            loggedBy: string;
+        };
+        LogRemakeResultDto: {
+            /** Format: uuid */
+            remakeId: string;
         };
     };
     responses: never;
@@ -1385,6 +1557,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    RemakesController_ship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipRequestDto"];
+            };
+        };
+        responses: {
+            /** @description From READY_FOR_DESIGN the case moves to SHIPPED. From QC_PASSED it is released to design and shipped in one step: two chained events, both or neither. The shipped event records the guarantee status at that moment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipResultDto"];
+                };
+            };
+            /** @description shippedBy is blank or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The case is not in QC_PASSED or READY_FOR_DESIGN (it may have just been shipped); `status` is the status it has now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WrongStatusDto"];
+                };
+            };
+        };
+    };
+    RemakesController_logRemake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogRemakeRequestDto"];
+            };
+        };
+        responses: {
+            /** @description The remake is logged with a guarantee suggestion from the lab's policy, and the case moves to REMAKE_REVIEW */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogRemakeResultDto"];
+                };
+            };
+            /** @description An unknown reason, a requestedOn that is not a YYYY-MM-DD date or is in the future or before the case shipped, a note that is too long, or a blank or too long loggedBy */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The case is not SHIPPED (a remake may already be logged); `status` is the status it has now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WrongStatusDto"];
+                };
             };
         };
     };

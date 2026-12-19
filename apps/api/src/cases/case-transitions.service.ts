@@ -23,6 +23,11 @@ export interface Roi {
 export type PlannedTransition = {
   to: CaseStatus;
   payload: Record<string, unknown>;
+  /**
+   * A second step from `to`, recorded in the same transaction as its own
+   * event chained to the first. Either both events commit or neither does.
+   */
+  then?: { to: CaseStatus; payload: Record<string, unknown> };
   apply?: (tx: TxClient) => Promise<void>;
 };
 
@@ -173,7 +178,10 @@ export class CaseTransitionsService {
   /**
    * Runs `plan` under the case's row lock and records the transition it
    * returns, all in one transaction: lock, read the case, plan, check the
-   * transition table, append the event, update the status, apply. A `null`
+   * transition table, append the event, update the status, apply. A plan
+   * with `then` records two steps: both are checked before anything is
+   * written, both events are appended in order, the status becomes
+   * `then.to`, and only that final status is published. A `null`
    * plan records nothing and returns null; anything the plan throws (an
    * HttpException included) reaches the caller unchanged and rolls back.
    *
@@ -199,7 +207,11 @@ export class CaseTransitionsService {
       if (!inPlace && !canTransition(from, planned.to)) {
         throw new IllegalTransitionError(from, planned.to);
       }
-      const event = await this.appendEvent(
+      const then = planned.then;
+      if (then && !canTransition(planned.to, then.to)) {
+        throw new IllegalTransitionError(planned.to, then.to);
+      }
+      let event = await this.appendEvent(
         tx,
         caseId,
         from,
@@ -207,14 +219,22 @@ export class CaseTransitionsService {
         actor,
         planned.payload,
       );
+      if (then) {
+        event = await this.appendEvent(
+          tx,
+          caseId,
+          planned.to,
+          then.to,
+          actor,
+          then.payload,
+        );
+      }
+      const to = then?.to ?? planned.to;
       if (!inPlace) {
-        await tx.case.update({
-          where: { id: caseId },
-          data: { status: planned.to },
-        });
+        await tx.case.update({ where: { id: caseId }, data: { status: to } });
       }
       await planned.apply?.(tx);
-      return { event, to: planned.to };
+      return { event, to };
     });
     if (!done) return null;
     // After commit, so a listener that refetches sees the new status.

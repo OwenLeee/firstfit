@@ -743,6 +743,120 @@
           "cases"
         ]
       }
+    },
+    "/cases/{id}/ship": {
+      "post": {
+        "operationId": "RemakesController_ship",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "From READY_FOR_DESIGN the case moves to SHIPPED. From QC_PASSED it is released to design and shipped in one step: two chained events, both or neither. The shipped event records the guarantee status at that moment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "shippedBy is blank or too long"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The case is not in QC_PASSED or READY_FOR_DESIGN (it may have just been shipped); `status` is the status it has now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrongStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
+    },
+    "/cases/{id}/remake": {
+      "post": {
+        "operationId": "RemakesController_logRemake",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogRemakeRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The remake is logged with a guarantee suggestion from the lab's policy, and the case moves to REMAKE_REVIEW",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogRemakeResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown reason, a requestedOn that is not a YYYY-MM-DD date or is in the future or before the case shipped, a note that is too long, or a blank or too long loggedBy"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The case is not SHIPPED (a remake may already be logged); `status` is the status it has now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrongStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
     }
   },
   "info": {
@@ -826,6 +940,10 @@
           "doctorName": {
             "type": "string"
           },
+          "doctorId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "guaranteeStatus": {
             "allOf": [
               {
@@ -864,6 +982,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the case shipped; null until it ships"
+          },
           "thresholdRangeMm": {
             "nullable": true,
             "description": "While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise",
@@ -880,6 +1004,7 @@
           "status",
           "toothFdi",
           "doctorName",
+          "doctorId",
           "guaranteeStatus",
           "minClearanceMm",
           "thresholdMm",
@@ -887,6 +1012,7 @@
           "approvalMode",
           "createdAt",
           "updatedAt",
+          "shippedAt",
           "thresholdRangeMm"
         ]
       },
@@ -919,7 +1045,7 @@
           "reviewTotal": {
             "type": "integer",
             "minimum": 0,
-            "description": "Number of cases that need review (PENDING_REVIEW, RX_REVIEW, FOLLOW_UP) in the whole list, whatever the view"
+            "description": "Number of cases that need review (PENDING_REVIEW, RX_REVIEW, FOLLOW_UP, REMAKE_REVIEW) in the whole list, whatever the view"
           }
         },
         "required": [
@@ -1824,6 +1950,409 @@
           "brokenAtSeq"
         ]
       },
+      "RemakeReason": {
+        "type": "string",
+        "enum": [
+          "TOO_THIN_OR_PERFORATED",
+          "HIGH_OCCLUSION",
+          "MARGIN_OR_SEATING",
+          "CONTACTS",
+          "SHADE",
+          "FRACTURE",
+          "OTHER"
+        ]
+      },
+      "GuaranteeSuggestion": {
+        "type": "string",
+        "enum": [
+          "COVERED",
+          "CHARGE_PER_POLICY",
+          "TECHNICIAN_JUDGES",
+          "OUTSIDE_GUARANTEE"
+        ]
+      },
+      "FollowUpRecordDto": {
+        "type": "object",
+        "properties": {
+          "recordedBy": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordedBy",
+          "recordedAt",
+          "note"
+        ]
+      },
+      "SuggestionBasisDto": {
+        "type": "object",
+        "properties": {
+          "reasonGroup": {
+            "type": "string",
+            "enum": [
+              "clearance",
+              "fracture",
+              "other"
+            ]
+          },
+          "shippedGuaranteeStatus": {
+            "nullable": true,
+            "description": "The guarantee status recorded when the case shipped",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuaranteeStatus"
+              }
+            ]
+          },
+          "hasQcRecord": {
+            "type": "boolean",
+            "description": "Whether the case has a measured QC run"
+          },
+          "dentistChoice": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              }
+            ]
+          },
+          "decidedBy": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecidedBy"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "minClearanceMm": {
+            "type": "number",
+            "nullable": true
+          },
+          "followUp": {
+            "nullable": true,
+            "description": "Set when the lab recorded Proceed as is after a follow-up call; the only record of that choice is the lab note",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FollowUpRecordDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reasonGroup",
+          "shippedGuaranteeStatus",
+          "hasQcRecord",
+          "dentistChoice",
+          "decidedBy",
+          "decidedAt",
+          "minClearanceMm",
+          "followUp"
+        ]
+      },
+      "RemakeSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuaranteeSuggestion"
+              }
+            ]
+          },
+          "chargeRatePct": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Percent of the remake charged; set for CHARGE_PER_POLICY only"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/SuggestionBasisDto"
+          }
+        },
+        "required": [
+          "kind",
+          "chargeRatePct",
+          "basis"
+        ]
+      },
+      "RemakeOutcome": {
+        "type": "string",
+        "enum": [
+          "COVERED_BY_GUARANTEE",
+          "CHARGED_PER_POLICY",
+          "WAIVED_GOODWILL",
+          "NORMAL_REMAKE"
+        ]
+      },
+      "RemakeDecisionDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeOutcome"
+              }
+            ]
+          },
+          "chargeRatePct": {
+            "type": "integer",
+            "nullable": true
+          },
+          "override": {
+            "type": "boolean",
+            "description": "Whether the decision differs from the suggestion"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "outcome",
+          "chargeRatePct",
+          "override",
+          "note",
+          "decidedBy",
+          "decidedAt"
+        ]
+      },
+      "RemakeQcRunDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attempt": {
+            "type": "integer"
+          },
+          "minClearanceMm": {
+            "type": "number",
+            "nullable": true
+          },
+          "thresholdMm": {
+            "type": "number",
+            "nullable": true,
+            "description": "The minimum (mm) the run was measured against: its clearance finding's, else the case's"
+          }
+        },
+        "required": [
+          "id",
+          "attempt",
+          "minClearanceMm",
+          "thresholdMm"
+        ]
+      },
+      "RemakeDentistDecisionDto": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              }
+            ]
+          },
+          "decidedBy": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DecidedBy"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string",
+            "nullable": true
+          },
+          "hash": {
+            "type": "string",
+            "nullable": true,
+            "description": "The hash recorded when the message was sent"
+          }
+        },
+        "required": [
+          "choice",
+          "decidedBy",
+          "decidedAt",
+          "sentAt",
+          "subject",
+          "body",
+          "hash"
+        ]
+      },
+      "RemakeEvidenceDto": {
+        "type": "object",
+        "properties": {
+          "qcRun": {
+            "nullable": true,
+            "description": "Null when the case has no measured QC run",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeQcRunDto"
+              }
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QcFindingDto"
+            }
+          },
+          "dentistDecision": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeDentistDecisionDto"
+              }
+            ]
+          },
+          "followUp": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FollowUpRecordDto"
+              }
+            ]
+          },
+          "shippedGuaranteeStatus": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuaranteeStatus"
+              }
+            ]
+          },
+          "chain": {
+            "description": "The case log check, the same one the case page shows",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChainStatusDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "qcRun",
+          "findings",
+          "dentistDecision",
+          "followUp",
+          "shippedGuaranteeStatus",
+          "chain"
+        ]
+      },
+      "RemakeViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeReason"
+              }
+            ]
+          },
+          "reasonLabel": {
+            "type": "string",
+            "example": "Too thin or perforated after adjustment"
+          },
+          "reasonGroup": {
+            "type": "string",
+            "enum": [
+              "clearance",
+              "fracture",
+              "other"
+            ]
+          },
+          "requestedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string"
+          },
+          "loggedBy": {
+            "type": "string"
+          },
+          "loggedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/RemakeSuggestionDto"
+          },
+          "policyChargeRatePct": {
+            "type": "integer",
+            "description": "The lab's policy rate (percent) for a remake the guarantee excludes"
+          },
+          "decision": {
+            "nullable": true,
+            "description": "The lab's decision; null until it is recorded",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeDecisionDto"
+              }
+            ]
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/RemakeEvidenceDto"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "reasonLabel",
+          "reasonGroup",
+          "requestedOn",
+          "note",
+          "loggedBy",
+          "loggedAt",
+          "suggestion",
+          "policyChargeRatePct",
+          "decision",
+          "evidence"
+        ]
+      },
       "CaseDetailDto": {
         "type": "object",
         "properties": {
@@ -1844,6 +2373,10 @@
           },
           "doctorName": {
             "type": "string"
+          },
+          "doctorId": {
+            "type": "string",
+            "format": "uuid"
           },
           "guaranteeStatus": {
             "allOf": [
@@ -1882,6 +2415,12 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the case shipped; null until it ships"
           },
           "thresholdRangeMm": {
             "nullable": true,
@@ -2006,6 +2545,20 @@
           },
           "chain": {
             "$ref": "#/components/schemas/ChainStatusDto"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "Generated history, not a real case"
+          },
+          "remake": {
+            "nullable": true,
+            "description": "The remake logged on this shipped case, with the evidence from the original case; null when none was logged",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeViewDto"
+              }
+            ]
           }
         },
         "required": [
@@ -2013,6 +2566,7 @@
           "status",
           "toothFdi",
           "doctorName",
+          "doctorId",
           "guaranteeStatus",
           "minClearanceMm",
           "thresholdMm",
@@ -2020,6 +2574,7 @@
           "approvalMode",
           "createdAt",
           "updatedAt",
+          "shippedAt",
           "thresholdRangeMm",
           "material",
           "materialName",
@@ -2036,7 +2591,9 @@
           "minPoint",
           "decision",
           "events",
-          "chain"
+          "chain",
+          "synthetic",
+          "remake"
         ]
       },
       "PolicyDto": {
@@ -2669,6 +3226,95 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "ShipRequestDto": {
+        "type": "object",
+        "properties": {
+          "shippedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Who shipped the case"
+          }
+        },
+        "required": [
+          "shippedBy"
+        ]
+      },
+      "ShipResultDto": {
+        "type": "object",
+        "properties": {
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "shippedAt"
+        ]
+      },
+      "WrongStatusDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "description": "The status the case has now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "status"
+        ]
+      },
+      "LogRemakeRequestDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeReason"
+              }
+            ]
+          },
+          "requestedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the dentist asked for the remake, YYYY-MM-DD in the lab's time zone; today when left out. Neither after today nor before the day the case shipped"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "loggedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Who logged the remake"
+          }
+        },
+        "required": [
+          "reason",
+          "loggedBy"
+        ]
+      },
+      "LogRemakeResultDto": {
+        "type": "object",
+        "properties": {
+          "remakeId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "remakeId"
         ]
       }
     }

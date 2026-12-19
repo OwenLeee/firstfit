@@ -45,6 +45,7 @@ function caseWith(over: Partial<CaseDetail> = {}): CaseDetail {
     status: 'QC_PASSED',
     toothFdi: 36,
     doctorName: 'Dr Lee',
+    doctorId: '00000000-0000-4000-8000-00000000d001',
     guaranteeStatus: 'NOT_APPLICABLE',
     minClearanceMm: 1.4,
     thresholdMm: 1,
@@ -52,6 +53,7 @@ function caseWith(over: Partial<CaseDetail> = {}): CaseDetail {
     approvalMode: null,
     createdAt: '2026-03-04T09:15:00.000Z',
     updatedAt: '2026-03-04T09:20:00.000Z',
+    shippedAt: null,
     thresholdRangeMm: null,
     material: null,
     materialName: null,
@@ -69,6 +71,8 @@ function caseWith(over: Partial<CaseDetail> = {}): CaseDetail {
     decision: null,
     events: [],
     chain: { valid: true, brokenAtSeq: null },
+    synthetic: false,
+    remake: null,
     ...over,
   }
 }

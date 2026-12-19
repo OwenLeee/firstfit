@@ -277,6 +277,111 @@ describe('CaseTransitionsService (integration)', () => {
     expect(verifyChain(await events(c.id)).valid).toBe(true);
   });
 
+  describe('a chained step', () => {
+    /** RECEIVED -> QC_RUNNING, ready for a chained QC_PASSED -> READY_FOR_DESIGN. */
+    const passedCase = async () => {
+      const c = await newCase();
+      await service.transition(c.id, CaseStatus.QC_RUNNING, 'system', {});
+      await service.transition(c.id, CaseStatus.QC_PASSED, 'system', {});
+      return c;
+    };
+
+    it('a chained step writes two linked events and publishes the final status once', async () => {
+      const publish = vi.fn();
+      const live = new CaseTransitionsService(prisma, {
+        publish,
+      } as unknown as ConstructorParameters<typeof CaseTransitionsService>[1]);
+      const c = await passedCase();
+
+      const ev = await live.transitionWith(c.id, 'J. Park', async () => ({
+        to: CaseStatus.READY_FOR_DESIGN,
+        payload: { kind: 'released_to_design' },
+        // oxlint-disable-next-line unicorn/no-thenable -- the chained step, not a promise; its value is never callable
+        then: { to: CaseStatus.SHIPPED, payload: { kind: 'shipped' } },
+      }));
+
+      const log = await events(c.id);
+      expect(log.slice(-2)).toMatchObject([
+        {
+          seq: 4,
+          fromStatus: CaseStatus.QC_PASSED,
+          toStatus: CaseStatus.READY_FOR_DESIGN,
+          actor: 'J. Park',
+          payload: { kind: 'released_to_design' },
+        },
+        {
+          seq: 5,
+          fromStatus: CaseStatus.READY_FOR_DESIGN,
+          toStatus: CaseStatus.SHIPPED,
+          actor: 'J. Park',
+          payload: { kind: 'shipped' },
+          prevHash: log[3]!.hash,
+        },
+      ]);
+      expect(ev).toMatchObject({ seq: 5, toStatus: CaseStatus.SHIPPED });
+      expect(verifyChain(log)).toEqual({ valid: true, brokenAtSeq: null });
+      const stored = await prisma.case.findUniqueOrThrow({
+        where: { id: c.id },
+      });
+      expect(stored.status).toBe(CaseStatus.SHIPPED);
+      expect(publish).toHaveBeenCalledTimes(1);
+      expect(publish).toHaveBeenCalledWith({
+        type: 'case.updated',
+        caseId: c.id,
+        status: CaseStatus.SHIPPED,
+      });
+    });
+
+    it('an illegal chained step writes nothing', async () => {
+      const c = await passedCase();
+      const apply = vi.fn();
+
+      await expect(
+        service.transitionWith(c.id, 'tech', async () => ({
+          to: CaseStatus.READY_FOR_DESIGN,
+          payload: {},
+          // oxlint-disable-next-line unicorn/no-thenable -- the chained step, not a promise; its value is never callable
+          then: { to: CaseStatus.REMAKE_REVIEW, payload: {} },
+          apply,
+        })),
+      ).rejects.toBeInstanceOf(IllegalTransitionError);
+
+      expect(apply).not.toHaveBeenCalled();
+      expect(await events(c.id)).toHaveLength(3);
+      const stored = await prisma.case.findUniqueOrThrow({
+        where: { id: c.id },
+      });
+      expect(stored.status).toBe(CaseStatus.QC_PASSED);
+    });
+
+    it('apply throwing after a chained step rolls back both events', async () => {
+      const c = await passedCase();
+
+      await expect(
+        service.transitionWith(c.id, 'tech', async () => ({
+          to: CaseStatus.READY_FOR_DESIGN,
+          payload: {},
+          // oxlint-disable-next-line unicorn/no-thenable -- the chained step, not a promise; its value is never callable
+          then: { to: CaseStatus.SHIPPED, payload: {} },
+          apply: async (tx) => {
+            await tx.case.update({
+              where: { id: c.id },
+              data: { shippedAt: new Date() },
+            });
+            throw new Error('apply failed');
+          },
+        })),
+      ).rejects.toThrow('apply failed');
+
+      expect(await events(c.id)).toHaveLength(3);
+      const stored = await prisma.case.findUniqueOrThrow({
+        where: { id: c.id },
+      });
+      expect(stored.status).toBe(CaseStatus.QC_PASSED);
+      expect(stored.shippedAt).toBeNull();
+    });
+  });
+
   describe('an Rx confirm on a passed case', () => {
     /** A QC_PASSED case with the given guarantee, written directly. */
     async function passedCase(guaranteeStatus: GuaranteeStatus) {

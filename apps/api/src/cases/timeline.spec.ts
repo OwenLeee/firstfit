@@ -228,4 +228,49 @@ describe('buildTimeline', () => {
       'Follow-up recorded by Dana',
     ]);
   });
+
+  it('shipped and remake steps follow the decision step in time order', () => {
+    const steps = buildTimeline({ ...base, status: S.REMAKE_IN_PROGRESS }, [
+      event(1, null, S.RECEIVED),
+      event(2, S.RECEIVED, S.QC_RUNNING),
+      event(3, S.QC_RUNNING, S.QC_FLAGGED),
+      event(4, S.QC_FLAGGED, S.AWAITING_DECISION),
+      event(5, S.AWAITING_DECISION, S.READY_FOR_DESIGN, 'dentist'),
+      event(6, S.READY_FOR_DESIGN, S.SHIPPED, 'Dana', { kind: 'shipped' }),
+      event(7, S.SHIPPED, S.REMAKE_REVIEW, 'J. Park', {
+        kind: 'remake_logged',
+      }),
+      event(8, S.REMAKE_REVIEW, S.REMAKE_IN_PROGRESS, 'J. Park', {
+        kind: 'remake_decided',
+      }),
+    ]);
+    expect(labelled(steps).slice(4)).toEqual([
+      'Decided',
+      'Shipped',
+      'Remake logged',
+      'Remake decided',
+    ]);
+    const at = steps.slice(-3).map((s) => s.at!);
+    expect([...at].sort()).toEqual(at);
+  });
+
+  it('a follow-up proceed comes before shipping', () => {
+    const steps = buildTimeline({ ...base, status: S.SHIPPED }, [
+      event(1, null, S.RECEIVED),
+      event(2, S.RECEIVED, S.QC_RUNNING),
+      event(3, S.QC_RUNNING, S.QC_FLAGGED),
+      event(4, S.QC_FLAGGED, S.AWAITING_DECISION),
+      event(5, S.AWAITING_DECISION, S.FOLLOW_UP, 'dentist'),
+      event(6, S.FOLLOW_UP, S.READY_FOR_DESIGN, 'Dana', {
+        kind: 'follow_up_resolved',
+        outcome: 'PROCEED',
+      }),
+      event(7, S.READY_FOR_DESIGN, S.SHIPPED, 'Dana', { kind: 'shipped' }),
+    ]);
+    expect(labelled(steps).slice(4)).toEqual([
+      'Decided',
+      'Follow-up recorded by Dana',
+      'Shipped',
+    ]);
+  });
 });

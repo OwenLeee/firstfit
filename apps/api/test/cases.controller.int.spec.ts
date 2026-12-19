@@ -817,6 +817,7 @@ describe('CasesController (integration)', () => {
       status: CaseStatus.RECEIVED,
       toothFdi: 11,
       doctorName: 'Dr. A. Lee',
+      doctorId: REFERENCE_IDS.doctorLee,
       guaranteeStatus: 'NOT_APPLICABLE',
       minClearanceMm: null,
       thresholdMm: 0.8,
@@ -824,6 +825,7 @@ describe('CasesController (integration)', () => {
       approvalMode: null,
       createdAt: fresh.createdAt.toISOString(),
       updatedAt: fresh.updatedAt.toISOString(),
+      shippedAt: null,
       thresholdRangeMm: null,
     });
   });
