@@ -1946,7 +1946,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Every dentist, always in name order. There is no sort option */
+            /** @description Every dentist, always in surname order. There is no sort option */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -25,6 +25,17 @@ import {
 const DAY_MS = 86_400_000;
 /** Name order, the same whatever the database collation. */
 const byName = new Intl.Collator('en', { sensitivity: 'base' });
+
+/** The surname: the last word of a display name ("Dr. G. O'Brien" -> "O'Brien"). */
+export function surname(displayName: string): string {
+  const words = displayName.trim().split(/\s+/);
+  return words[words.length - 1] ?? '';
+}
+
+/** Surname order, then the whole name, then nothing else: never a rate. */
+export function bySurname(a: string, b: string): number {
+  return byName.compare(surname(a), surname(b)) || byName.compare(a, b);
+}
 const RECENT_CASES = 10;
 
 /** What `facts` reads per case. */
@@ -234,7 +245,7 @@ export class DoctorsService {
     return byDoctor;
   }
 
-  /** Every dentist in name order, with the period's case count and first-time pass. Never ordered by a rate. */
+  /** Every dentist in surname order, with the period's case count and first-time pass. Never ordered by a rate. */
   async list(period: DoctorPeriod, now: Date): Promise<DoctorRowDto[]> {
     const since = periodSince(period, now);
     const doctors = (
@@ -242,7 +253,7 @@ export class DoctorsService {
         orderBy: { id: 'asc' },
         select: { id: true, displayName: true, labId: true },
       })
-    ).sort((a, b) => byName.compare(a.displayName, b.displayName));
+    ).sort((a, b) => bySurname(a.displayName, b.displayName));
     const facts = await this.facts({ since });
     // Each lab's rates, once: every dentist's rates shrink toward them.
     const labCases = new Map<string, CaseFacts[]>();

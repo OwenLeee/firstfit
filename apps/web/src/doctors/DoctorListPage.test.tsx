@@ -31,7 +31,7 @@ async function renderPage(path = '/lab/doctors') {
 }
 
 describe('DoctorListPage', () => {
-  it('rows are in name order and offer no sorting', async () => {
+  it('renders rows in the order the API sends, with no sort controls', async () => {
     await renderPage()
     const table = screen.getByRole('table')
     const names = within(table)

@@ -104,7 +104,7 @@ export type Estimate = Pick<
 /** `90d`: cases scanned in the last 90 days; `all`: every case. */
 export type DoctorPeriod = DoctorDetail['period']
 
-/** Every dentist, in name order, with the period's figures. */
+/** Every dentist, in surname order, with the period's figures. */
 export function useDoctors(period: DoctorPeriod) {
   return useQuery({
     queryKey: ['doctors', 'list', period] as const,

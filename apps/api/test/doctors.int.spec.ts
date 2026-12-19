@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DOCTOR_METRICS } from '../src/doctors/doctor-metrics.config.js';
-import { DoctorsService } from '../src/doctors/doctors.service.js';
+import { DoctorsService, surname } from '../src/doctors/doctors.service.js';
 import type { DoctorDetailDto, DoctorRowDto } from '../src/doctors/dto.js';
 import { CaseStatus } from '../src/generated/prisma/enums.js';
 import { HISTORY_DOCTORS } from '../src/history/doctors.js';
@@ -48,13 +48,15 @@ describe('Dentists (integration)', () => {
     await lab.teardown();
   });
 
-  it('list has 30 dentists ordered by name', async () => {
+  it('list has 30 dentists in surname order', async () => {
     const res = await lab.http().get('/doctors').expect(200);
     const rows = res.body as DoctorRowDto[];
     expect(rows).toHaveLength(30);
-    const names = rows.map((r) => r.displayName);
+    const surnames = rows.map((r) => surname(r.displayName));
     const collator = new Intl.Collator('en', { sensitivity: 'base' });
-    expect(names).toEqual([...names].sort(collator.compare));
+    expect(surnames).toEqual([...surnames].sort(collator.compare));
+    // "Dr. A. Brennan" files under B, "Dr. A. Lee" under L.
+    expect(surnames.slice(0, 3)).toEqual(['Alvarez', 'Andersen', 'Brennan']);
     const haddad = rows.find((r) => r.id === HADDAD)!;
     // 12 cases in all, fewer of them in the last 90 days.
     expect(haddad.tooFew).toBe(true);
@@ -62,7 +64,7 @@ describe('Dentists (integration)', () => {
     expect(haddad.firstTimePass.adjusted).toBeNull();
   });
 
-  it('the list takes no sort parameter: name order whatever is asked', async () => {
+  it('the list takes no sort parameter: surname order whatever is asked', async () => {
     const plain = await lab.http().get('/doctors').expect(200);
     const asked = await lab
       .http()
