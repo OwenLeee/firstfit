@@ -135,7 +135,11 @@ export function ViewerPanel({
             />
           </ViewerErrorBoundary>
         ) : (
-          <p className="viewer-empty">No heatmap yet — it appears once QC has run.</p>
+          <p className="viewer-empty">
+            {c.minClearanceMm === null
+              ? 'No heatmap yet — it appears once QC has run.'
+              : 'No scan file is stored for this case.'}
+          </p>
         )}
       </div>
       <div className="control">

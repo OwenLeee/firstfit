@@ -328,6 +328,16 @@ describe('CaseDetailPage', () => {
       expect(m.queryByText('Flag')).toBeNull()
       expect(screen.getByText('No heatmap yet — it appears once QC has run.')).toBeTruthy()
     })
+
+    it('says a measured case with no stored scan has no scan view', async () => {
+      serveCase(() =>
+        json(200, caseWith({ minClearanceMm: 2.38, heatmapUrl: null, heatmapFileId: null })),
+      )
+      renderPage()
+      await measurement()
+      expect(screen.getByText('No scan file is stored for this case.')).toBeTruthy()
+      expect(screen.queryByText(/appears once QC has run/)).toBeNull()
+    })
   })
 
   it('previews another minimum on the slider and resets to the recorded one', async () => {
