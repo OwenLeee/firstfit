@@ -14,7 +14,7 @@ import {
   type PlannedTransition,
 } from '../cases/case-transitions.service.js';
 import type { Decision } from '../generated/prisma/client.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import {
   ApprovalMode,
   CaseStatus,
@@ -31,7 +31,7 @@ import {
   openFindings,
 } from './decision-router.service.js';
 import type {
-  AutoSentDto,
+  AutoSentPageDto,
   DentistLinkDto,
   SendDecisionRequestDto,
 } from './dto.js';
@@ -333,25 +333,60 @@ export class DecisionsService {
   }
 
   /** Requests sent by a pre-approved policy, newest first. */
-  async autoSent(): Promise<AutoSentDto[]> {
-    const rows = await this.prisma.decision.findMany({
-      where: { approvalMode: ApprovalMode.AUTO_POLICY, sentAt: { not: null } },
-      orderBy: { sentAt: 'desc' },
-      include: {
-        case: {
-          select: { toothFdi: true, doctor: { select: { displayName: true } } },
-        },
+  /**
+   * One page of the requests sent automatically, newest first with the id
+   * breaking ties; the count and the rows come from one repeatable-read
+   * snapshot, so they agree.
+   */
+  async autoSent({
+    page,
+    pageSize,
+  }: {
+    page: number;
+    pageSize: number;
+  }): Promise<AutoSentPageDto> {
+    const where = {
+      approvalMode: ApprovalMode.AUTO_POLICY,
+      sentAt: { not: null },
+    };
+    const skip = (page - 1) * pageSize;
+    const { rows, total, numberOf } = await this.prisma.$transaction(
+      async (tx) => {
+        const total = await tx.decision.count({ where });
+        // Past the last page there is nothing to read.
+        const rows =
+          skip >= total
+            ? []
+            : await tx.decision.findMany({
+                where,
+                orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+                skip,
+                take: pageSize,
+                include: {
+                  case: {
+                    select: {
+                      toothFdi: true,
+                      doctor: { select: { displayName: true } },
+                    },
+                  },
+                },
+              });
+        const policyIds = [
+          ...new Set(rows.flatMap((r) => (r.policyId ? [r.policyId] : []))),
+        ];
+        const policies = await tx.autoSendPolicy.findMany({
+          where: { id: { in: policyIds } },
+          select: { id: true, number: true },
+        });
+        return {
+          rows,
+          total,
+          numberOf: new Map(policies.map((p) => [p.id, p.number])),
+        };
       },
-    });
-    const policyIds = [
-      ...new Set(rows.flatMap((r) => (r.policyId ? [r.policyId] : []))),
-    ];
-    const policies = await this.prisma.autoSendPolicy.findMany({
-      where: { id: { in: policyIds } },
-      select: { id: true, number: true },
-    });
-    const numberOf = new Map(policies.map((p) => [p.id, p.number]));
-    return rows.map((r) => ({
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    const items = rows.map((r) => ({
       caseId: r.caseId,
       toothFdi: r.case.toothFdi,
       doctorName: r.case.doctor.displayName,
@@ -360,5 +395,6 @@ export class DecisionsService {
       status: r.status,
       choice: r.choice,
     }));
+    return { items, total, page, pageSize };
   }
 }

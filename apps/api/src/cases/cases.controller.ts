@@ -53,9 +53,9 @@ export class CasesController {
   @ApiQuery({
     name: 'view',
     required: false,
-    schema: { type: 'string', enum: [...CASE_LIST_VIEWS], default: 'all' },
+    schema: { type: 'string', enum: [...CASE_LIST_VIEWS], default: 'open' },
     description:
-      '`all` lists every case; `review` only the cases that need review',
+      '`open` (default): every case not shipped yet, and remakes waiting for a decision; `review`: the cases waiting for the lab; `shipped`: shipped cases without a remake; `all`: every case. Items are newest first by creation time, except `shipped`, newest first by ship time; the id breaks ties',
   })
   @ApiQuery({
     name: 'status',

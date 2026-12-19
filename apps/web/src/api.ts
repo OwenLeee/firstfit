@@ -6,7 +6,11 @@ import { formatStatus } from './format'
 
 export type CaseSummary = components['schemas']['CaseSummaryDto']
 export type CasePage = components['schemas']['CasePageDto']
-/** `all` lists every case; `review` only the cases that need the lab's review. */
+/**
+ * `open`: every case not shipped yet, and remakes waiting for a decision;
+ * `review`: the cases waiting for the lab; `shipped`: shipped cases without a
+ * remake; `all`: every case.
+ */
 export type CaseListView = NonNullable<
   NonNullable<paths['/cases']['get']['parameters']['query']>['view']
 >
@@ -414,14 +418,21 @@ export function useDentistLink(caseId: string) {
   })
 }
 
-export function useAutoSent() {
+/**
+ * One page of the requests sent automatically. While another page loads, the
+ * page shown before stays as placeholder data.
+ */
+export function useAutoSent(page: number) {
   return useQuery({
-    queryKey: ['decisions', 'auto-sent'],
+    queryKey: ['decisions', 'auto-sent', page] as const,
     queryFn: async () => {
-      const { data, response } = await api.GET('/decisions/auto-sent')
+      const { data, response } = await api.GET('/decisions/auto-sent', {
+        params: { query: { page, pageSize: CASE_PAGE_SIZE } },
+      })
       if (!data) throw failed('Loading auto-sent cases', response)
       return data
     },
+    placeholderData: (previous) => previous,
   })
 }
 

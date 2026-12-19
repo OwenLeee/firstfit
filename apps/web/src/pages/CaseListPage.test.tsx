@@ -60,18 +60,35 @@ const cases: CaseSummary[] = [
   },
 ]
 
+type AutoSent = {
+  caseId: string
+  toothFdi: number
+  doctorName: string
+  policyNumber: number | null
+  sentAt: string
+  status: string
+  choice: string | null
+}
+
 /**
- * The API at the fetch boundary: `all` and `review` are the two views' cases,
- * newest first, sliced into the requested page as the API does. Each list
- * request is recorded, and `hold` keeps list answers waiting until released.
+ * The API at the fetch boundary: each view's cases (and the auto-sent
+ * requests), newest first, sliced into the requested page as the API does.
+ * Each case-list request is recorded, and `hold` keeps list answers waiting
+ * until released.
  */
 const net = {
   status: 200,
+  open: cases,
   all: cases,
+  shipped: [] as CaseSummary[],
   review: [cases[4]],
+  auto: [] as AutoSent[],
   requests: [] as URLSearchParams[],
+  autoRequests: [] as URLSearchParams[],
   hold: null as Promise<void> | null,
 }
+
+const VIEWS = ['open', 'all', 'shipped', 'review'] as const
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -81,15 +98,23 @@ const json = (body: unknown, status = 200) =>
 
 globalThis.fetch = (async (input: Request) => {
   const url = new URL(input.url)
-  if (url.pathname === '/api/decisions/auto-sent') return json([])
   if (url.pathname === '/api/policies') return json([])
   const q = url.searchParams
+  const page = Number(q.get('page') ?? 1)
+  const pageSize = Number(q.get('pageSize') ?? 20)
+  if (url.pathname === '/api/decisions/auto-sent') {
+    net.autoRequests.push(q)
+    return json({
+      items: net.auto.slice((page - 1) * pageSize, page * pageSize),
+      total: net.auto.length,
+      page,
+      pageSize,
+    })
+  }
   net.requests.push(q)
   if (net.hold) await net.hold
   if (net.status !== 200) return json({}, net.status)
-  const page = Number(q.get('page'))
-  const pageSize = Number(q.get('pageSize'))
-  const list = q.get('view') === 'review' ? net.review : net.all
+  const list = net[VIEWS.find((v) => v === q.get('view')) ?? 'open']
   return json({
     items: list.slice((page - 1) * pageSize, page * pageSize),
     total: list.length,
@@ -101,9 +126,13 @@ globalThis.fetch = (async (input: Request) => {
 
 beforeEach(() => {
   net.status = 200
+  net.open = cases
   net.all = cases
+  net.shipped = []
   net.review = [cases[4]]
+  net.auto = []
   net.requests = []
+  net.autoRequests = []
   net.hold = null
 })
 
@@ -323,16 +352,17 @@ const reviewTab = () => screen.getByRole('tab', { name: /^Needs review/ })
 
 describe('CaseListPage pages', () => {
   beforeEach(() => {
+    net.open = manyCases(45)
     net.all = manyCases(45)
   })
 
-  it('asks for the first page of every case on first load', async () => {
+  it('asks for the first page of open cases on first load', async () => {
     renderAt('/lab/cases')
     await screen.findByText('case0001')
 
     expect(net.requests).toHaveLength(1)
     expect(Object.fromEntries(net.requests[0])).toEqual({
-      view: 'all',
+      view: 'open',
       page: '1',
       pageSize: '20',
     })
@@ -396,7 +426,7 @@ describe('CaseListPage pages', () => {
   })
 
   it('has no page control when every case fits on one page', async () => {
-    net.all = manyCases(20)
+    net.open = manyCases(20)
     renderAt('/lab/cases')
     await screen.findByText('case0020')
 
@@ -429,19 +459,21 @@ describe('CaseListPage pages', () => {
     expect(lastRequest()?.get('view')).toBe('review')
     expect(lastRequest()?.get('page')).toBe('1')
 
-    fireEvent.click(screen.getByRole('tab', { name: 'All' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Open' }))
 
     expect(await screen.findByText('case0001')).toBeTruthy()
     expect(location()).toBe('/lab/cases')
   })
 
-  it('keeps the Auto-sent tab in the URL, without a page', async () => {
+  it('keeps the Auto-sent tab in the URL, from its first page', async () => {
     renderAt('/lab/cases?page=2')
     await screen.findByText('case0021')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Auto-sent' }))
 
-    expect(await screen.findByText('Nothing was sent automatically yet.')).toBeTruthy()
+    expect(
+      await screen.findByText('No requests have been sent automatically yet.'),
+    ).toBeTruthy()
     expect(location()).toBe('/lab/cases?view=auto')
     expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull()
   })
@@ -464,16 +496,16 @@ describe('CaseListPage pages', () => {
     expect(location()).toBe('/lab/cases?view=review')
   })
 
-  it('falls back to the first page of every case for a page or view it does not know', async () => {
+  it('falls back to the first page of open cases for a page or view it does not know', async () => {
     renderAt('/lab/cases?view=everything&page=two')
 
     expect(await screen.findByText('case0001')).toBeTruthy()
     expect(Object.fromEntries(net.requests[0])).toEqual({
-      view: 'all',
+      view: 'open',
       page: '1',
       pageSize: '20',
     })
-    expect(screen.getByRole('tab', { name: 'All' }).getAttribute('aria-selected')).toBe(
+    expect(screen.getByRole('tab', { name: 'Open' }).getAttribute('aria-selected')).toBe(
       'true',
     )
     expect(screen.queryByRole('alert')).toBeNull()
@@ -534,7 +566,150 @@ describe('CaseListPage pages', () => {
     expect(reviewTab().textContent).toBe('Needs review (3)')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Auto-sent' }))
-    await screen.findByText('Nothing was sent automatically yet.')
+    await screen.findByText('No requests have been sent automatically yet.')
     expect(reviewTab().textContent).toBe('Needs review (3)')
+  })
+})
+
+/** Shipped cases, newest shipped first, one day apart from 1 Dec 2026. */
+function shippedCases(n: number, from = 501): CaseSummary[] {
+  return manyCases(n, from).map((c, i) => ({
+    ...c,
+    status: 'SHIPPED',
+    shippedAt: new Date(Date.UTC(2026, 11, 1) - i * 86_400_000).toISOString(),
+  }))
+}
+
+function autoSent(n: number): AutoSent[] {
+  return Array.from({ length: n }, (_, i) => ({
+    caseId: `auto${String(i + 1).padStart(4, '0')}-0000-4000-8000-000000000000`,
+    toothFdi: 36,
+    doctorName: 'Dr. A. Lee',
+    policyNumber: 3,
+    sentAt: new Date(Date.UTC(2026, 11, 1) - i * 60_000).toISOString(),
+    status: 'SENT',
+    choice: null,
+  }))
+}
+
+describe('CaseListPage tabs', () => {
+  const tab = (name: string | RegExp) => screen.getByRole('tab', { name })
+
+  it('opens on the Open tab with no view in the URL', async () => {
+    net.open = manyCases(2, 301)
+    renderAt('/lab/cases')
+
+    expect(await screen.findByText('case0301')).toBeTruthy()
+    expect(lastRequest()?.get('view')).toBe('open')
+    expect(location()).toBe('/lab/cases')
+    expect(tab('Open').getAttribute('aria-selected')).toBe('true')
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Open',
+      'Needs review (1)',
+      'Shipped',
+      'All',
+      'Auto-sent',
+    ])
+  })
+
+  it('the All tab is ?view=all', async () => {
+    net.open = manyCases(1, 301)
+    net.all = manyCases(3, 401)
+    renderAt('/lab/cases')
+    await screen.findByText('case0301')
+
+    fireEvent.click(tab('All'))
+
+    expect(await screen.findByText('case0403')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=all')
+    expect(lastRequest()?.get('view')).toBe('all')
+    expect(tab('All').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('the Shipped tab lists by ship date and shows the date', async () => {
+    net.shipped = shippedCases(2)
+    renderAt('/lab/cases')
+    await screen.findByText('abcdef12')
+
+    fireEvent.click(tab('Shipped'))
+
+    expect(await screen.findByText('case0501')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=shipped')
+    expect(lastRequest()?.get('view')).toBe('shipped')
+    const table = screen.getByRole('table')
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent)
+    expect(headers).toContain('Shipped')
+    const shippedAt = net.shipped[0].shippedAt!
+    const time = rowOf('case0501').querySelector(`time[datetime="${shippedAt}"]`)
+    expect(time).not.toBeNull()
+    // Rows in the order the API gives: newest shipped first.
+    const ids = within(table)
+      .getAllByRole('link')
+      .map((a) => a.textContent)
+    expect(ids).toEqual(['case0501', 'case0502'])
+  })
+
+  it('says when nothing has shipped yet', async () => {
+    renderAt('/lab/cases?view=shipped')
+    expect(await screen.findByText('No shipped cases yet.')).toBeTruthy()
+  })
+
+  it('says when no case is open', async () => {
+    net.open = []
+    renderAt('/lab/cases')
+    expect(await screen.findByText('No open cases.')).toBeTruthy()
+  })
+
+  it('Next on Shipped moves to page 2 and keeps the tab in the URL', async () => {
+    net.shipped = shippedCases(25)
+    renderAt('/lab/cases?view=shipped')
+    await screen.findByText('case0501')
+
+    fireEvent.click(nextButton())
+
+    expect(await screen.findByText('case0521')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=shipped&page=2')
+    expect(lastRequest()?.get('view')).toBe('shipped')
+    expect(lastRequest()?.get('page')).toBe('2')
+    expect(tab('Shipped').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('the Auto-sent tab pages and keeps the review count', async () => {
+    net.review = manyCases(4, 101)
+    net.auto = autoSent(25)
+    renderAt('/lab/cases?view=auto')
+
+    expect(await screen.findByText('auto0001')).toBeTruthy()
+    expect(within(pager()).getByText('Requests 1–20 of 25')).toBeTruthy()
+    expect(reviewTab().textContent).toBe('Needs review (4)')
+    // The review count comes from the first page of open cases.
+    expect(Object.fromEntries(net.requests[0])).toEqual({
+      view: 'open',
+      page: '1',
+      pageSize: '20',
+    })
+
+    fireEvent.click(nextButton())
+
+    expect(await screen.findByText('auto0021')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=auto&page=2')
+    expect(net.autoRequests.at(-1)?.get('page')).toBe('2')
+    expect(within(pager()).getByText('Requests 21–25 of 25')).toBeTruthy()
+    expect(reviewTab().textContent).toBe('Needs review (4)')
+  })
+
+  it('a case opened from Shipped page 2 links back to Shipped page 2', async () => {
+    net.shipped = shippedCases(25)
+    renderAt('/lab/cases?view=shipped&page=2')
+    await screen.findByText('case0521')
+
+    fireEvent.click(screen.getByRole('link', { name: 'case0521' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'All cases' }))
+
+    expect(await screen.findByText('case0521')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=shipped&page=2')
+    expect(tab('Shipped').getAttribute('aria-selected')).toBe('true')
   })
 })

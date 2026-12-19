@@ -1061,6 +1061,131 @@ describe('CasesController (integration)', () => {
       });
     });
 
+    const SHIPPED_OR_LATER = new Set<CaseStatus>([
+      CaseStatus.SHIPPED,
+      CaseStatus.REMAKE_REVIEW,
+      CaseStatus.REMAKE_IN_PROGRESS,
+    ]);
+
+    /** Cases whose shipped ones get the given ship times (minutes after T0). */
+    async function shippedCases(
+      statuses: CaseStatus[],
+      shippedMinutes: number[],
+    ): Promise<string[]> {
+      const ids = await listedCases(statuses);
+      for (const [i, id] of ids.entries()) {
+        if (!SHIPPED_OR_LATER.has(statuses[i])) continue;
+        await prisma.case.update({
+          where: { id },
+          data: { shippedAt: new Date(T0 + shippedMinutes[i] * 60_000) },
+        });
+      }
+      return ids;
+    }
+
+    it('the default view is open and leaves out shipped and remade cases', async () => {
+      const [received1, , ready, , review] = await listedCases([
+        CaseStatus.RECEIVED,
+        CaseStatus.SHIPPED,
+        CaseStatus.READY_FOR_DESIGN,
+        CaseStatus.REMAKE_IN_PROGRESS,
+        CaseStatus.PENDING_REVIEW,
+      ]);
+
+      const open = await list('');
+      expect(idsOf(open)).toEqual([review, ready, received1]);
+      expect(open).toMatchObject({ total: 3, reviewTotal: 1 });
+      expect(await list('?view=open')).toEqual(open);
+    });
+
+    it('open keeps a case in REMAKE_REVIEW', async () => {
+      const [remake] = await listedCases([
+        CaseStatus.REMAKE_REVIEW,
+        CaseStatus.SHIPPED,
+      ]);
+
+      const open = await list('?view=open');
+      expect(idsOf(open)).toEqual([remake]);
+      expect(open).toMatchObject({ total: 1, reviewTotal: 1 });
+    });
+
+    it('shipped view is newest shipped first, then by id', async () => {
+      // Created a, b, c, d; shipped c first, then a and d at the same time.
+      const [a, b, c, d] = await shippedCases(
+        [
+          CaseStatus.SHIPPED,
+          CaseStatus.REMAKE_IN_PROGRESS,
+          CaseStatus.SHIPPED,
+          CaseStatus.SHIPPED,
+        ],
+        [100, 50, 10, 100],
+      );
+      await listedCases([CaseStatus.READY_FOR_DESIGN]);
+
+      const shipped = await list('?view=shipped');
+      const [first, second] = [a, d].toSorted().toReversed();
+      expect(idsOf(shipped)).toEqual([first, second, c]);
+      expect(shipped.total).toBe(3);
+      expect(idsOf(shipped)).not.toContain(b);
+    });
+
+    it('all still lists every case', async () => {
+      const ids = await listedCases([
+        CaseStatus.RECEIVED,
+        CaseStatus.SHIPPED,
+        CaseStatus.REMAKE_REVIEW,
+        CaseStatus.REMAKE_IN_PROGRESS,
+      ]);
+
+      const all = await list('?view=all');
+      expect(idsOf(all)).toEqual(ids.toReversed());
+      expect(all.total).toBe(4);
+    });
+
+    it('status narrows the shipped view to nothing for ON_HOLD', async () => {
+      await shippedCases([CaseStatus.SHIPPED], [5]);
+      await listedCases([CaseStatus.ON_HOLD]);
+
+      expect(await list('?view=shipped&status=ON_HOLD')).toMatchObject({
+        items: [],
+        total: 0,
+      });
+      expect((await list('?view=shipped&status=SHIPPED')).total).toBe(1);
+    });
+
+    it('pages and totals add up in each view', async () => {
+      const statuses = [
+        CaseStatus.RECEIVED,
+        CaseStatus.SHIPPED,
+        CaseStatus.PENDING_REVIEW,
+        CaseStatus.SHIPPED,
+        CaseStatus.REMAKE_IN_PROGRESS,
+        CaseStatus.FOLLOW_UP,
+        CaseStatus.SHIPPED,
+      ];
+      await shippedCases(
+        statuses,
+        statuses.map((_, i) => 10 + i),
+      );
+
+      const expected = { open: 3, review: 2, shipped: 3, all: 7 };
+      for (const [view, total] of Object.entries(expected)) {
+        const seen: string[] = [];
+        for (const n of [1, 2, 3, 4]) {
+          const page = await list(`?view=${view}&page=${n}&pageSize=2`);
+          expect(page).toMatchObject({ total, reviewTotal: 2 });
+          seen.push(...idsOf(page));
+        }
+        expect(seen).toHaveLength(total);
+        expect(new Set(seen).size).toBe(total);
+      }
+    });
+
+    it('unknown view is 400', async () => {
+      await http().get('/cases?view=closed').expect(400);
+      await http().get('/cases?view=auto').expect(400);
+    });
+
     it.each([
       ['page=0', 'page'],
       ['page=-1', 'page'],

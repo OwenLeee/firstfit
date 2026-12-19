@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PAGE_SIZE_MAX } from '../paging.js';
 import {
   ApprovalMode,
   DecidedBy,
@@ -216,4 +217,36 @@ export class AutoSentDto {
     nullable: true,
   })
   choice: DecisionChoice | null;
+}
+
+/** One page of the requests sent automatically under a policy. */
+export class AutoSentPageDto {
+  @ApiProperty({
+    type: [AutoSentDto],
+    description:
+      'The requests on this page, newest sent first, then by decision id; empty past the last page',
+  })
+  items: AutoSentDto[];
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of requests sent automatically',
+  })
+  total: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    description: 'This page, from 1',
+  })
+  page: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    maximum: PAGE_SIZE_MAX,
+    description: 'Requests per page',
+  })
+  pageSize: number;
 }

@@ -37,7 +37,7 @@ import { thresholdRange } from '../qc/decide.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
 import { verifyCaseLog } from './case-log.js';
-import type { CaseListQuery } from './case-list-query.js';
+import { CASE_VIEW_FILTER, type CaseListQuery } from './case-list-query.js';
 import { REVIEW_STATUSES } from './case-state.js';
 import { runFiles } from './run-files.js';
 import { buildTimeline } from './timeline.js';
@@ -167,8 +167,9 @@ export class CasesService {
 
   /**
    * One page of the case list and its counts, read in one repeatable-read
-   * snapshot so that the page, `total` and `reviewTotal` agree. Newest first,
-   * with the id breaking ties so that every case is on exactly one page.
+   * snapshot so that the page, `total` and `reviewTotal` agree. Newest first
+   * (by ship time in the shipped view), with the id breaking ties so that
+   * every case is on exactly one page.
    */
   async list({
     page,
@@ -177,12 +178,19 @@ export class CasesService {
     status,
   }: CaseListQuery): Promise<CasePageDto> {
     const needsReview = { status: { in: [...REVIEW_STATUSES] } };
+    const filter = CASE_VIEW_FILTER[view];
     const where = {
       AND: [
-        view === 'review' ? needsReview : {},
+        filter.statuses === null
+          ? {}
+          : { status: { in: [...filter.statuses] } },
         status === undefined ? {} : { status },
       ],
     };
+    const orderBy =
+      filter.order === 'shipped'
+        ? [{ shippedAt: 'desc' as const }, { id: 'desc' as const }]
+        : [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
     const skip = (page - 1) * pageSize;
     const { cases, total, reviewTotal } = await this.prisma.$transaction(
       async (tx) => {
@@ -194,7 +202,7 @@ export class CasesService {
             ? []
             : await tx.case.findMany({
                 where,
-                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                orderBy,
                 skip,
                 take: pageSize,
                 include: {

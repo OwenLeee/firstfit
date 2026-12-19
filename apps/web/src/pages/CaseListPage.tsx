@@ -27,15 +27,22 @@ import { type ListReturnState, listReturnState } from './list-return'
 
 type Tab = CaseListView | 'auto'
 
-const TABS: readonly Tab[] = ['all', 'review', 'auto']
+const TABS: readonly Tab[] = ['open', 'review', 'shipped', 'all', 'auto']
+
+const EMPTY: Record<CaseListView, string> = {
+  open: 'No open cases.',
+  review: 'Nothing needs review.',
+  shipped: 'No shipped cases yet.',
+  all: 'No cases yet.',
+}
 
 /**
  * The tab and page in the URL (`?view=review&page=2`). A value the page does
- * not know falls back to the default: every case, page 1.
+ * not know falls back to the default: open cases, page 1.
  */
 function readListUrl(params: URLSearchParams): { tab: Tab; page: number } {
   const view = params.get('view')
-  const tab = TABS.find((t) => t === view) ?? 'all'
+  const tab = TABS.find((t) => t === view) ?? 'open'
   const raw = params.get('page') ?? ''
   const page = /^[1-9]\d{0,8}$/.test(raw) ? Number(raw) : 1
   return { tab, page }
@@ -44,8 +51,8 @@ function readListUrl(params: URLSearchParams): { tab: Tab; page: number } {
 /** The URL for a tab and page, leaving out the defaults. */
 function listUrl(tab: Tab, page: number): URLSearchParams {
   const params = new URLSearchParams()
-  if (tab !== 'all') params.set('view', tab)
-  if (tab !== 'auto' && page > 1) params.set('page', String(page))
+  if (tab !== 'open') params.set('view', tab)
+  if (page > 1) params.set('page', String(page))
   return params
 }
 
@@ -56,8 +63,8 @@ export function CaseListPage() {
   const here = listUrl(tab, page).toString()
   const linkState = listReturnState(here ? `?${here}` : '')
   // The Auto-sent tab still needs the review count, so it reads the first
-  // page of every case, the one the All tab opens on.
-  const list = useCases(tab === 'auto' ? { view: 'all', page: 1 } : { view: tab, page })
+  // page of open cases, the one the list opens on.
+  const list = useCases(tab === 'auto' ? { view: 'open', page: 1 } : { view: tab, page })
   const { data, error, isPending, isFetching, isPlaceholderData, refetch } = list
   // The same number on every view, so the last one known stays in the tab's
   // label while a view with nothing cached loads.
@@ -85,11 +92,13 @@ export function CaseListPage() {
   }
 
   const tabs: { key: Tab; label: string }[] = [
-    { key: 'all', label: 'All' },
+    { key: 'open', label: 'Open' },
     {
       key: 'review',
       label: `Needs review${reviewTotal ? ` (${reviewTotal})` : ''}`,
     },
+    { key: 'shipped', label: 'Shipped' },
+    { key: 'all', label: 'All' },
     { key: 'auto', label: 'Auto-sent' },
   ]
 
@@ -133,7 +142,8 @@ export function CaseListPage() {
                 label={pageRange('Cases', data)}
                 tableRef={table}
                 linkState={linkState}
-                empty={tab === 'all' ? 'No cases yet.' : 'Nothing needs review.'}
+                empty={EMPTY[tab]}
+                shipped={tab === 'shipped'}
               />
               <Pagination
                 noun="Cases"
@@ -146,7 +156,13 @@ export function CaseListPage() {
           )}
         </>
       )}
-      {tab === 'auto' && <AutoSentTab linkState={linkState} />}
+      {tab === 'auto' && (
+        <AutoSentTab
+          page={page}
+          linkState={linkState}
+          onPage={(next, replace) => setParams(listUrl('auto', next), { replace })}
+        />
+      )}
     </main>
   )
 }
@@ -157,12 +173,15 @@ function CaseTable({
   tableRef,
   linkState,
   empty,
+  shipped,
 }: {
   cases: CaseSummary[]
   label: string
   tableRef: Ref<HTMLTableElement>
   linkState: ListReturnState
   empty: string
+  /** Adds the date each case shipped. */
+  shipped: boolean
 }) {
   if (cases.length === 0) return <p className="state">{empty}</p>
   return (
@@ -190,6 +209,7 @@ function CaseTable({
               </div>
             </th>
             <th className="col-opt">Threshold</th>
+            {shipped && <th className="when">Shipped</th>}
             <th className="when col-opt">Created</th>
             <th className="when col-opt">Updated</th>
           </tr>
@@ -227,6 +247,15 @@ function CaseTable({
               <td className={openRange(c) ? 'thr col-opt' : 'thr nowrap col-opt'}>
                 {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}
               </td>
+              {shipped && (
+                <td className="when nowrap">
+                  {c.shippedAt ? (
+                    <time dateTime={c.shippedAt}>{formatDateTime(c.shippedAt)}</time>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              )}
               <td className="when nowrap col-opt">
                 <ShortTime iso={c.createdAt} />
               </td>
@@ -288,11 +317,35 @@ function ShortTime({ iso }: { iso: string }) {
   )
 }
 
-function AutoSentTab({ linkState }: { linkState: ListReturnState }) {
-  const autoSent = useAutoSent()
+function AutoSentTab({
+  page,
+  linkState,
+  onPage,
+}: {
+  page: number
+  linkState: ListReturnState
+  onPage: (page: number, replace: boolean) => void
+}) {
+  const autoSent = useAutoSent(page)
+  const data = autoSent.data
+  const pastEnd =
+    data !== undefined &&
+    !autoSent.isPlaceholderData &&
+    data.page > lastPage(data.total, data.pageSize)
+  useEffect(() => {
+    if (pastEnd && data) onPage(lastPage(data.total, data.pageSize), true)
+  }, [pastEnd, data, onPage])
+  const table = useRef<HTMLTableElement>(null)
+  const goToPage = (next: number) => {
+    onPage(next, false)
+    const el = table.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
+  }
   return (
     <>
-      {autoSent.isPending && (
+      {(autoSent.isPending || pastEnd) && (
         <p className="state" role="status">
           Loading…
         </p>
@@ -302,44 +355,59 @@ function AutoSentTab({ linkState }: { linkState: ListReturnState }) {
           {autoSent.error.message}
         </p>
       )}
-      {autoSent.data && autoSent.data.length === 0 && (
-        <p className="state">Nothing was sent automatically yet.</p>
+      {data && !pastEnd && data.items.length === 0 && (
+        <p className="state">No requests have been sent automatically yet.</p>
       )}
-      {autoSent.data && autoSent.data.length > 0 && (
-        <div className="table-scroll">
-        <table className="cases register">
-          <thead>
-            <tr>
-              <th>Case</th>
-              <th>Doctor</th>
-              <th title="FDI tooth number">Tooth</th>
-              <th>Policy</th>
-              <th className="when">Sent</th>
-              <th>Outcome</th>
-            </tr>
-          </thead>
-          <tbody>
-            {autoSent.data.map((a) => (
-              <tr key={a.caseId}>
-                <td className="case-id">
-                  <Link to={`/lab/cases/${a.caseId}`} state={linkState}>
-                    {shortId(a.caseId)}
-                  </Link>
-                </td>
-                <td className="nowrap">{a.doctorName}</td>
-                <td className="tooth num">{a.toothFdi}</td>
-                <td className="num">{a.policyNumber === null ? '—' : `#${a.policyNumber}`}</td>
-                <td className="when nowrap">
-                  <ShortTime iso={a.sentAt} />
-                </td>
-                <td>
-                  {a.choice ? formatStatus(a.choice) : formatStatus(a.status)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
+      {data && !pastEnd && data.items.length > 0 && (
+        <>
+          <div className="table-scroll">
+            {/* Focused after a page change; not a tab stop. */}
+            <table
+              ref={table}
+              tabIndex={-1}
+              aria-label={pageRange('Requests', data)}
+              className="cases register"
+            >
+              <thead>
+                <tr>
+                  <th>Case</th>
+                  <th>Doctor</th>
+                  <th title="FDI tooth number">Tooth</th>
+                  <th>Policy</th>
+                  <th className="when">Sent</th>
+                  <th>Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((a) => (
+                  <tr key={a.caseId}>
+                    <td className="case-id">
+                      <Link to={`/lab/cases/${a.caseId}`} state={linkState}>
+                        {shortId(a.caseId)}
+                      </Link>
+                    </td>
+                    <td className="nowrap">{a.doctorName}</td>
+                    <td className="tooth num">{a.toothFdi}</td>
+                    <td className="num">
+                      {a.policyNumber === null ? '—' : `#${a.policyNumber}`}
+                    </td>
+                    <td className="when nowrap">
+                      <ShortTime iso={a.sentAt} />
+                    </td>
+                    <td>{a.choice ? formatStatus(a.choice) : formatStatus(a.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            noun="Requests"
+            page={data.page}
+            pageSize={data.pageSize}
+            total={data.total}
+            onPage={goToPage}
+          />
+        </>
       )}
       <PoliciesList />
     </>

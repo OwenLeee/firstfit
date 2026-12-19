@@ -615,31 +615,59 @@ describe('Decisions (integration)', () => {
     }
   });
 
-  it('auto-sent list shows policy number newest first', async () => {
+  it('auto-sent is paged newest first with a total', async () => {
     const first = await flagged('storyline');
     await expect(router.route(first)).resolves.toBe('auto');
     const second = await flagged('storyline');
     await expect(router.route(second)).resolves.toBe('auto');
+    const third = await flagged('storyline');
+    await expect(router.route(third)).resolves.toBe('auto');
     // A technician send is not in the list.
     const { id } = await reviewable();
     await post(id, 'send', sendBody()).expect(200);
 
-    const res = await http().get('/decisions/auto-sent').expect(200);
+    const res = await http().get('/decisions/auto-sent?pageSize=2').expect(200);
 
-    expect(res.body.map((r: { caseId: string }) => r.caseId)).toEqual([
-      second,
-      first,
-    ]);
-    expect(res.body[0]).toMatchObject({
+    expect(res.body).toMatchObject({ total: 3, page: 1, pageSize: 2 });
+    const caseIds = (body: { items: { caseId: string }[] }) =>
+      body.items.map((r) => r.caseId);
+    expect(caseIds(res.body)).toEqual([third, second]);
+    expect(res.body.items[0]).toMatchObject({
       toothFdi: 36,
       policyNumber: 3,
       status: 'SENT',
       choice: null,
     });
-    expect(typeof res.body[0].doctorName).toBe('string');
-    expect(typeof res.body[0].sentAt).toBe('string');
+    expect(typeof res.body.items[0].doctorName).toBe('string');
+    expect(typeof res.body.items[0].sentAt).toBe('string');
+    const page2 = await http()
+      .get('/decisions/auto-sent?page=2&pageSize=2')
+      .expect(200);
+    expect(caseIds(page2.body)).toEqual([first]);
+    expect(page2.body).toMatchObject({ total: 3, page: 2, pageSize: 2 });
+    // Twenty a page by default.
+    const all = await http().get('/decisions/auto-sent').expect(200);
+    expect(all.body).toMatchObject({ total: 3, page: 1, pageSize: 20 });
+    expect(caseIds(all.body)).toEqual([third, second, first]);
     const detail = await http().get(`/cases/${first}`).expect(200);
     expect(detail.body.decision.policy).toMatchObject({ number: 3 });
     expect(detail.body.approvalMode).toBe('AUTO_POLICY');
+  });
+
+  it('a page past the end is empty with the true total', async () => {
+    const one = await flagged('storyline');
+    await expect(router.route(one)).resolves.toBe('auto');
+
+    const res = await http()
+      .get('/decisions/auto-sent?page=3&pageSize=1')
+      .expect(200);
+
+    expect(res.body).toEqual({ items: [], total: 1, page: 3, pageSize: 1 });
+  });
+
+  it('page 0 and pageSize 101 are 400', async () => {
+    await http().get('/decisions/auto-sent?page=0').expect(400);
+    await http().get('/decisions/auto-sent?pageSize=101').expect(400);
+    await http().get('/decisions/auto-sent?page=1&page=2').expect(400);
   });
 });

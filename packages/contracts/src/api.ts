@@ -356,7 +356,7 @@ export interface components {
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
         };
         CasePageDto: {
-            /** @description The cases on this page, newest first (by creation time, then by id); empty past the last page */
+            /** @description The cases on this page, newest first: by creation time, or by ship time in the shipped view, then by id; empty past the last page */
             items: components["schemas"]["CaseSummaryDto"][];
             /** @description Number of cases in the requested view and status */
             total: number;
@@ -820,6 +820,16 @@ export interface components {
             status: components["schemas"]["DecisionStatus"];
             choice: components["schemas"]["DecisionChoice"] | null;
         };
+        AutoSentPageDto: {
+            /** @description The requests on this page, newest sent first, then by decision id; empty past the last page */
+            items: components["schemas"]["AutoSentDto"][];
+            /** @description Number of requests sent automatically */
+            total: number;
+            /** @description This page, from 1 */
+            page: number;
+            /** @description Requests per page */
+            pageSize: number;
+        };
         ConfirmRxDto: {
             /** @description The confirmed material. Given only when the material has an open question, or in RX_REVIEW, where it is required */
             material?: components["schemas"]["Material"];
@@ -1000,8 +1010,8 @@ export interface operations {
             query?: {
                 /** @description Only the cases in this status; combines with view. reviewTotal still counts the whole list */
                 status?: components["schemas"]["CaseStatus"];
-                /** @description `all` lists every case; `review` only the cases that need review */
-                view?: "all" | "review";
+                /** @description `open` (default): every case not shipped yet, and remakes waiting for a decision; `review`: the cases waiting for the lab; `shipped`: shipped cases without a remake; `all`: every case. Items are newest first by creation time, except `shipped`, newest first by ship time; the id breaks ties */
+                view?: "open" | "review" | "shipped" | "all";
                 pageSize?: number;
                 /** @description Page number, from 1; a page past the last one is empty */
                 page?: number;
@@ -1282,7 +1292,11 @@ export interface operations {
     };
     DecisionsController_autoSent: {
         parameters: {
-            query?: never;
+            query?: {
+                pageSize?: number;
+                /** @description Page number, from 1; a page past the last one is empty */
+                page?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1294,8 +1308,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AutoSentDto"][];
+                    "application/json": components["schemas"]["AutoSentPageDto"];
                 };
+            };
+            /** @description page or pageSize is not a whole number in range, or is given more than once */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

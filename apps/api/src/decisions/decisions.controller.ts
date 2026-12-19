@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBody,
@@ -17,17 +18,19 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiParam,
+  ApiQuery,
   ApiResponse,
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import {
-  AutoSentDto,
+  AutoSentPageDto,
   DentistLinkDto,
   GuardrailViolationsDto,
   SendDecisionRequestDto,
 } from './dto.js';
 import { DecisionsService } from './decisions.service.js';
+import { PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, parsePaging } from '../paging.js';
 
 /** Technician actions on a case's decision request. */
 @ApiTags('decisions')
@@ -79,8 +82,28 @@ export class DecisionsController {
   }
 
   @Get('decisions/auto-sent')
-  @ApiOkResponse({ type: [AutoSentDto] })
-  autoSent(): Promise<AutoSentDto[]> {
-    return this.decisions.autoSent();
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    schema: { type: 'integer', minimum: 1, default: 1 },
+    description: 'Page number, from 1; a page past the last one is empty',
+  })
+  @ApiQuery({
+    name: 'pageSize',
+    required: false,
+    schema: {
+      type: 'integer',
+      minimum: 1,
+      maximum: PAGE_SIZE_MAX,
+      default: PAGE_SIZE_DEFAULT,
+    },
+  })
+  @ApiOkResponse({ type: AutoSentPageDto })
+  @ApiBadRequestResponse({
+    description:
+      'page or pageSize is not a whole number in range, or is given more than once',
+  })
+  autoSent(@Query() query: Record<string, unknown>): Promise<AutoSentPageDto> {
+    return this.decisions.autoSent(parsePaging(query));
   }
 }

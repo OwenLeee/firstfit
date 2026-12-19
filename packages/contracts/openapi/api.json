@@ -21,12 +21,14 @@
             "schema": {
               "type": "string",
               "enum": [
-                "all",
-                "review"
+                "open",
+                "review",
+                "shipped",
+                "all"
               ],
-              "default": "all"
+              "default": "open"
             },
-            "description": "`all` lists every case; `review` only the cases that need review"
+            "description": "`open` (default): every case not shipped yet, and remakes waiting for a decision; `review`: the cases waiting for the lab; `shipped`: shipped cases without a remake; `all`: every case. Items are newest first by creation time, except `shipped`, newest first by ship time; the id breaks ties"
           },
           {
             "name": "pageSize",
@@ -339,20 +341,43 @@
     "/decisions/auto-sent": {
       "get": {
         "operationId": "DecisionsController_autoSent",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1; a page past the last one is empty"
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AutoSentDto"
-                  }
+                  "$ref": "#/components/schemas/AutoSentPageDto"
                 }
               }
             }
+          },
+          "400": {
+            "description": "page or pageSize is not a whole number in range, or is given more than once"
           }
         },
         "tags": [
@@ -1091,7 +1116,7 @@
         "type": "object",
         "properties": {
           "items": {
-            "description": "The cases on this page, newest first (by creation time, then by id); empty past the last page",
+            "description": "The cases on this page, newest first: by creation time, or by ship time in the shipped view, then by id; empty past the last page",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CaseSummaryDto"
@@ -2881,6 +2906,40 @@
           "sentAt",
           "status",
           "choice"
+        ]
+      },
+      "AutoSentPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "The requests on this page, newest sent first, then by decision id; empty past the last page",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutoSentDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of requests sent automatically"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "This page, from 1"
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Requests per page"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "ConfirmRxDto": {

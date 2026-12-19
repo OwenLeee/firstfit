@@ -113,7 +113,7 @@ export class CasePageDto {
   @ApiProperty({
     type: [CaseSummaryDto],
     description:
-      'The cases on this page, newest first (by creation time, then by id); empty past the last page',
+      'The cases on this page, newest first: by creation time, or by ship time in the shipped view, then by id; empty past the last page',
   })
   items: CaseSummaryDto[];
 
