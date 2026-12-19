@@ -12,7 +12,7 @@ export class FollowUpRequestDto {
     enum: FOLLOW_UP_OUTCOMES,
     enumName: 'FollowUpOutcome',
     description:
-      'RESCAN puts the case on hold for a rescan from the portal; PROCEED releases it to design and excludes the guarantee for the clearance finding, as a dentist\'s own Proceed does',
+      "RESCAN puts the case on hold for a rescan from the portal; PROCEED releases it to design and excludes the guarantee for the clearance finding, as a dentist's own Proceed does",
   })
   outcome: FollowUpOutcome;
 

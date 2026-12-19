@@ -116,9 +116,7 @@ export class LabApp {
 
   /** The dentist's answer through the magic link. */
   decide(token: string, choice: string, decidedBy = 'DENTIST') {
-    return this.http()
-      .post(`/d/${token}/decision`)
-      .send({ choice, decidedBy });
+    return this.http().post(`/d/${token}/decision`).send({ choice, decidedBy });
   }
 
   /** The case with its events (in order) and decisions. */
