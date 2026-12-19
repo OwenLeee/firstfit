@@ -17,10 +17,18 @@ import type { Point3 } from '../viewer/HeatmapViewer'
 import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
 import { useStableFileUrl } from '../viewer/stable-url'
 
+/** Set once the viewer's code has failed to load; only a page reload fetches it again. */
+let viewerCodeFailed = false
+
 // three.js is large: the measurement and the options must not wait for it.
-const HeatmapViewer = lazy(async () => ({
-  default: (await import('../viewer/HeatmapViewer')).HeatmapViewer,
-}))
+const HeatmapViewer = lazy(async () => {
+  try {
+    return { default: (await import('../viewer/HeatmapViewer')).HeatmapViewer }
+  } catch (error) {
+    viewerCodeFailed = true
+    throw error
+  }
+})
 
 const CHOICE_BY_KEY: Record<string, DentistChoice> = {
   rescan: 'RESCAN',
@@ -273,9 +281,15 @@ function Viewer({
     return <p className="viewer-empty">The scan view is not available.</p>
   }
 
-  // Drop the loaders' cached (possibly rejected) entries and refetch the
-  // link. The viewer remounts when a fresh URL arrives (the boundary's resetKeys).
+  // A failed scan download: drop the loaders' cached (rejected) entries and
+  // refetch the link. The viewer remounts when a fresh URL arrives (the
+  // boundary's resetKeys).
   const reload = async () => {
+    // React keeps a failed import of the viewer's code, so reload the page.
+    if (viewerCodeFailed) {
+      window.location.reload()
+      return
+    }
     const { forgetLoaded } = await import('../viewer/forget-loaded')
     forgetLoaded({ heatmapUrl, opposingUrl: view.opposingUrl })
     setFailed(heatmapUrl)

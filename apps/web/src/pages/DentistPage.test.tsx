@@ -329,6 +329,8 @@ describe('DentistPage', () => {
 
   it('loads a fresh scan link when the view is reloaded after a failure', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    const reloadPage = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload: reloadPage })
     let url = 'https://files/heatmap.glb?sig=broken'
     serve(() => json(200, view({ heatmapUrl: url })))
     renderPage()
@@ -337,7 +339,9 @@ describe('DentistPage', () => {
     fireEvent.click(reload)
     const viewer = await screen.findByTestId('viewer')
     expect(viewer.dataset.url).toBe('https://files/heatmap.glb?sig=fresh')
+    expect(reloadPage).not.toHaveBeenCalled()
     vi.mocked(console.error).mockRestore()
+    vi.unstubAllGlobals()
   })
 
   it('offers to try again when the request fails to load', async () => {
