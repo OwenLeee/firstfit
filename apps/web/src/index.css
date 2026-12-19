@@ -3321,6 +3321,17 @@ input[type='radio'] {
     flex-shrink: 0;
   }
 
+  /* Tab labels stay on one line; the row scrolls sideways if it must. */
+  .tabs {
+    gap: var(--ff-s-4);
+    overflow-x: auto;
+  }
+
+  .tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
   /* Case page touch targets: the way back, the slider and the arch toggle. */
   .crumbs,
   .range,
