@@ -55,6 +55,7 @@ export function DoctorPage() {
               linkState={NO_RETURN}
               empty="No cases in this period."
               shipped={false}
+              neutral
             />
           </Section>
         </>

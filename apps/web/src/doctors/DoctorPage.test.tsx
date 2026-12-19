@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DoctorDetail } from '../api'
-import { detail, LEE_ID, tooFewDetail } from './fixtures'
+import { detail, LEE_ID, recentCases, tooFewDetail } from './fixtures'
 
 const net = { body: detail() as DoctorDetail, requests: [] as URL[] }
 
@@ -79,6 +79,26 @@ describe('DoctorPage', () => {
       .reduce((a, b) => a * b, 1)
     const shown = Number(prevented.querySelector('.estimate-usd')?.firstChild?.textContent?.replace('$', ''))
     expect(Math.round(product * 100) / 100).toBe(shown)
+  })
+
+  it('recent cases carry no ruler and no verdict colour', async () => {
+    net.body = detail({ recentCases })
+    await renderPage()
+    const table = screen.getByRole('table', { name: 'Dr. A. Lee: recent cases' })
+    expect(table.querySelector('svg')).toBeNull()
+    const verdict = table.querySelector(
+      '.s-pass, .s-flag, .s-hold, .v-pass, .v-flag, .v-hold, .badge, .tol, .is-short, .error',
+    )
+    expect(verdict).toBeNull()
+    expect(within(table).queryByText('Doctor')).toBeNull()
+    expect(table.textContent).toContain('QC flagged')
+    expect(table.textContent).toContain('0.60 mm')
+    expect(table.textContent).toContain('Excluded')
+    expect(table.textContent).toContain('Guaranteed')
+    expect(within(table).getAllByText('Synthetic')).toHaveLength(2)
+    expect(within(table).getByRole('link', { name: '7d3a91c4' }).getAttribute('href')).toBe(
+      `/lab/cases/${recentCases[1].id}`,
+    )
   })
 
   it('an assumed rate says assumed', async () => {

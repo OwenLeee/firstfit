@@ -1,4 +1,4 @@
-import type { DoctorDetail, DoctorRow } from '../api'
+import type { CaseSummary, DoctorDetail, DoctorRow } from '../api'
 
 export const LEE_ID = '00000000-0000-4000-8000-00000000d001'
 
@@ -124,6 +124,31 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
     ...over,
   }
 }
+
+const caseBase: CaseSummary = {
+  id: '7d3a91c4-0000-4000-8000-000000000001',
+  status: 'SHIPPED',
+  toothFdi: 36,
+  doctorName: 'Dr. A. Lee',
+  doctorId: LEE_ID,
+  guaranteeStatus: 'EXCLUDED',
+  minClearanceMm: 0.6,
+  thresholdMm: 1,
+  qcError: null,
+  approvalMode: 'AUTO_POLICY',
+  createdAt: '2026-11-20T17:38:00.000Z',
+  updatedAt: '2026-11-28T16:30:00.000Z',
+  shippedAt: '2026-11-28T16:30:00.000Z',
+  thresholdRangeMm: null,
+  synthetic: true,
+}
+
+/** A flagged-then-shipped case, a passed one and a live case still waiting. */
+export const recentCases: CaseSummary[] = [
+  { ...caseBase, id: '758a8860-0000-4000-8000-000000000002', status: 'QC_FLAGGED', guaranteeStatus: 'NOT_APPLICABLE', shippedAt: null, synthetic: false },
+  caseBase,
+  { ...caseBase, id: '1342f26d-0000-4000-8000-000000000003', guaranteeStatus: 'ELIGIBLE', minClearanceMm: 1.65 },
+]
 
 /** A dentist under the minimum: counts only. */
 export function tooFewDetail(): DoctorDetail {
