@@ -449,3 +449,66 @@ def test_mock_reads_the_tooth_from_plain_issue_text():
     assert "could not read the tooth number on the prescription clearly" in unclear
     conflict = _mock_body([f("rx_conflict", "The form and the notes disagree on the tooth.")])
     assert "The tooth number on the form differs from the case" in conflict
+
+
+def test_guardrail_rejects_proceed_saying_the_guarantee_still_applies():
+    r = check_message(_draft(proceed="Our clearance guarantee still applies."), [_finding()])
+    assert r.violations == ["proceed_consequence_missing_guarantee"]
+
+
+def test_guardrail_rejects_proceed_saying_both_ways():
+    proceed = "The clearance guarantee won't apply to the margin. The clearance guarantee covers tooth 36."
+    r = check_message(_draft(proceed=proceed), [_finding()])
+    assert r.violations == ["proceed_consequence_claims_guarantee"]
+
+
+def test_guardrail_accepts_the_ways_of_saying_the_guarantee_does_not_apply():
+    for proceed in (
+        "The occlusal clearance guarantee won't apply to tooth 36.",
+        "Our occlusal clearance guarantee will not apply to tooth 36.",
+        "The clearance guarantee does not cover tooth 36.",
+        "The clearance guarantee no longer applies to tooth 36.",
+        "Tooth 36 is not covered by the clearance guarantee.",
+    ):
+        assert check_message(_draft(proceed=proceed), [_finding()]).passed, proceed
+
+
+def test_guardrail_rejects_duplicate_option_keys():
+    r = check_message(_draft(keys=("rescan", "proceed", "proceed")), [_finding()])
+    assert r.violations == ["duplicate_option:proceed"]
+
+
+def test_guardrail_rejects_a_millimetre_value_not_in_the_findings():
+    r = check_message(_draft(body="The scan shows 0.60 mm; aim for 2.0 mm."), [_finding()])
+    assert r.violations == ["unknown_mm_value:2.0 mm"]
+    r = check_message(_draft(subject="Tooth 36: 0.55 mm"), [_finding()])
+    assert r.violations == ["unknown_mm_value:0.55 mm"]
+    proceed = "The clearance guarantee won't apply below 1.2 mm."
+    r = check_message(_draft(proceed=proceed), [_finding()])
+    assert r.violations == ["unknown_mm_value:1.2 mm"]
+    # Neither 0.6004 nor 1.5 is "1 mm": a whole number stands only for a whole value.
+    f = _finding().model_copy(update={"threshold_mm": 1.5})
+    r = check_message(_draft(body="The scan shows 0.60 mm, about 1 mm."), [f])
+    assert r.violations == ["unknown_mm_value:1 mm"]
+
+
+def test_guardrail_accepts_measured_and_threshold_values_at_any_stated_precision():
+    body = "The scan shows 0.60 mm (0.6 mm) and zirconia needs at least 1.0 mm, or 1.00 mm, or 1 mm."
+    assert check_message(_draft(body=body, subject="Below 1.0 mm"), [_finding()]).passed
+
+
+def test_guardrail_accepts_a_negative_measurement_as_its_size():
+    f = _finding(-0.20)
+    assert check_message(_draft(body="Clearance is -0.20 mm, an overlap of 0.20 mm."), [f]).passed
+    assert not check_message(_draft(body="Clearance is -0.20 mm, an overlap of 0.30 mm."), [f]).passed
+
+
+def test_draft_falls_back_to_a_template_that_reports_its_own_guardrail_result(monkeypatch):
+    import engine.messages.drafter as drafter_mod
+
+    bad = _draft(body="This is a mistake.")
+    monkeypatch.setattr(drafter_mod, "fallback_draft", lambda findings: bad)
+    resp = draft_message(DraftRequest(findings=[_finding()], language="en"), FailingDrafter())
+    assert resp.source == "template"
+    assert resp.draft == bad
+    assert not resp.guardrail.passed

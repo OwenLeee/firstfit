@@ -29,6 +29,7 @@ DRAFT_SYSTEM_PROMPT = (
     "has checked before starting work.\n"
     "- Offer two clear options, rescan and proceed, plus a \"call me\" option.\n"
     "- Quote every measured value exactly as 0.00 mm (two decimals), for example 0.60 mm.\n"
+    "- Give no millimetre value other than the measured values and thresholds in the findings.\n"
     "- Say plainly that proceeding means the lab's occlusal clearance guarantee won't apply to "
     "that tooth. Never describe the guarantee as covering the whole fit.\n"
     "- Proceeding means the lab starts with the current scan. Never say the lab waits for, or "
