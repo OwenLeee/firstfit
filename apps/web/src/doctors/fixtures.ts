@@ -41,7 +41,7 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
     id: LEE_ID,
     displayName: 'Dr. A. Lee',
     period: '90d',
-    synthetic: true,
+    liveCases: 1,
     minCases: 20,
     labRates: { firstTimePass: 0.85, clearanceFlag: 0.15 },
     cases: 41,

@@ -3991,13 +3991,6 @@
               "all"
             ]
           },
-          "synthetic": {
-            "type": "boolean",
-            "enum": [
-              true
-            ],
-            "description": "Every dentist and the case history are synthetic"
-          },
           "minCases": {
             "type": "integer",
             "description": "Cases needed to compare"
@@ -4009,6 +4002,11 @@
             "type": "integer",
             "minimum": 0,
             "description": "Cases in the period"
+          },
+          "liveCases": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Of the cases in the period, how many are live (sent in through the scanner portal); the rest are generated history. Every dentist is synthetic"
           },
           "tooFew": {
             "type": "boolean"
@@ -4078,10 +4076,10 @@
           "id",
           "displayName",
           "period",
-          "synthetic",
           "minCases",
           "labRates",
           "cases",
+          "liveCases",
           "tooFew",
           "firstTimePass",
           "clearanceFlag",

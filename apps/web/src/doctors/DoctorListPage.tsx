@@ -21,7 +21,10 @@ export function DoctorListPage() {
       <div className="page-head">
         <div>
           <h1>Dentists</h1>
-          <p>All dentists and case history here are synthetic.</p>
+          <p>
+            All dentists are synthetic; their case history is generated, apart from cases
+            sent in through the scanner portal.
+          </p>
         </div>
       </div>
       <PeriodTabs

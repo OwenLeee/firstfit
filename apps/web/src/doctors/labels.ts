@@ -38,3 +38,19 @@ export function readPeriod(params: URLSearchParams): DoctorPeriod {
 export function periodSearch(period: DoctorPeriod): string {
   return period === 'all' ? '?period=all' : ''
 }
+
+/**
+ * Every dentist is synthetic; their cases are generated history apart from
+ * any sent in live through the scanner portal, which the count says.
+ */
+export function provenance(cases: number, live: number): string {
+  if (cases === 0) return 'Synthetic dentist. No cases in the period.'
+  const noun = cases === 1 ? 'case' : 'cases'
+  if (live === 0) {
+    return cases === 1
+      ? 'Synthetic dentist. The 1 case in the period is generated history.'
+      : `Synthetic dentist. All ${cases} ${noun} in the period are generated history.`
+  }
+  const generated = cases - live
+  return `Synthetic dentist. ${generated} of ${cases} ${noun} in the period ${generated === 1 ? 'is' : 'are'} generated history; ${live} ${live === 1 ? 'is' : 'are'} live.`
+}

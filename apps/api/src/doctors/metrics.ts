@@ -49,6 +49,8 @@ export function median(values: number[]): number | null {
 /** What the metrics need to know about one case. */
 export type CaseFacts = {
   scanSubmittedAt: Date;
+  /** Generated history; false for a case sent in through the scanner portal. */
+  synthetic: boolean;
   material: Material | null;
   /** Whether the first completed QC run raised any finding; null = no completed first run. */
   firstRunFlagged: boolean | null;
@@ -95,6 +97,8 @@ export type FlagMix = {
 
 export type DoctorMetrics = {
   cases: number;
+  /** Of `cases`, how many are live (sent in through the scanner portal), not generated history. */
+  liveCases: number;
   tooFew: boolean;
   firstTimePass: Rate;
   clearanceFlag: Rate;
@@ -284,6 +288,7 @@ export function computeDoctorMetrics(i: {
 
   return {
     cases,
+    liveCases: i.doctor.filter((c) => !c.synthetic).length,
     tooFew,
     firstTimePass: adjust('firstTimePass'),
     clearanceFlag,

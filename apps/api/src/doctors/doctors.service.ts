@@ -30,6 +30,7 @@ const RECENT_CASES = 10;
 const FACT_SELECT = {
   doctorId: true,
   scanSubmittedAt: true,
+  synthetic: true,
   material: true,
   guaranteeStatus: true,
   shippedAt: true,
@@ -197,6 +198,7 @@ export class DoctorsService {
           : null;
       const f: CaseFacts = {
         scanSubmittedAt: c.scanSubmittedAt,
+        synthetic: c.synthetic,
         material: c.material,
         firstRunFlagged: completed ? types.length > 0 : null,
         firstRunFindingTypes: types,
@@ -296,13 +298,13 @@ export class DoctorsService {
       id: doctor.id,
       displayName: doctor.displayName,
       period,
-      synthetic: true,
       minCases: DOCTOR_METRICS.minCases,
       labRates: {
         firstTimePass: labRate((c) => !clearance(c)),
         clearanceFlag: labRate(clearance),
       },
       cases: m.cases,
+      liveCases: m.liveCases,
       tooFew: m.tooFew,
       firstTimePass: m.firstTimePass,
       clearanceFlag: m.clearanceFlag,

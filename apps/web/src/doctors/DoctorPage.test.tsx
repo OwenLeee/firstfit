@@ -120,10 +120,26 @@ describe('DoctorPage', () => {
     expect(screen.getByTestId('next-step').textContent).toContain('Agree a callback window')
   })
 
-  it('names the dentist as synthetic and shows the lab rate as context', async () => {
+  it('says how many of the cases are live when one was sent in through the portal', async () => {
+    await renderPage()
+    expect(
+      screen.getByText(
+        'Synthetic dentist. 40 of 41 cases in the period are generated history; 1 is live.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('says every case is generated history when none is live', async () => {
+    net.body = detail({ liveCases: 0 })
+    await renderPage()
+    expect(
+      screen.getByText('Synthetic dentist. All 41 cases in the period are generated history.'),
+    ).toBeTruthy()
+  })
+
+  it('names the dentist and shows the lab rate as context', async () => {
     await renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dr. A. Lee')
-    expect(screen.getByText('Synthetic')).toBeTruthy()
     expect(screen.getByText(/Lab-wide 85%/)).toBeTruthy()
     expect(screen.getByText('25 of 41 · adjusted 69%')).toBeTruthy()
     expect(screen.getByText(/6 min 30 s/)).toBeTruthy()

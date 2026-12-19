@@ -7,7 +7,7 @@ import { listReturnState } from '../pages/list-return'
 import { Icon } from '../ui/Glyph'
 import { LoadError } from '../ui/LoadError'
 import { EstimateBlock } from './EstimateBlock'
-import { formatPct, materialLabel, periodSearch, readPeriod } from './labels'
+import { formatPct, materialLabel, periodSearch, provenance, readPeriod } from './labels'
 import { PeriodTabs } from './PeriodTabs'
 import { RateCell } from './RateCell'
 
@@ -39,10 +39,7 @@ export function DoctorPage() {
           <div className="page-head">
             <div>
               <h1>{data.displayName}</h1>
-              <p>
-                <span className="doctor-tag">Synthetic</span> Generated dentist and case history.{' '}
-                {data.cases} {data.cases === 1 ? 'case' : 'cases'} in the period.
-              </p>
+              <p>{provenance(data.cases, data.liveCases)}</p>
             </div>
           </div>
           <PeriodTabs

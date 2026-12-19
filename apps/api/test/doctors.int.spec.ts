@@ -82,7 +82,8 @@ describe('Dentists (integration)', () => {
       url: DOCTOR_METRICS.prepReference.url,
       reason: null,
     });
-    expect(d.synthetic).toBe(true);
+    // Only generated history so far: no live case.
+    expect(d.liveCases).toBe(0);
     expect(d.recentCases.length).toBe(10);
     expect(d.recentCases.every((c) => c.doctorId === LEE)).toBe(true);
   });
@@ -199,7 +200,7 @@ describe('Dentists (integration)', () => {
     await lab.http().get(`/doctors/${LEE}?period=30d`).expect(400);
   });
 
-  // The one test that writes: it runs last.
+  // The tests that write run last.
   it("recording a goodwill decision on Lee's remake raises Lee's guarantee cost by 70", async () => {
     const before = await doctors.detail(LEE, 'all', now);
     const shipped = await lab.prisma.case.findFirstOrThrow({
@@ -228,5 +229,13 @@ describe('Dentists (integration)', () => {
     );
     expect(after.guaranteeCost.usd).toBe(before.guaranteeCost.usd + 70);
     expect(after.openRemakes).toBe(before.openRemakes);
+  });
+
+  it('a case sent in live counts as live beside the generated history', async () => {
+    const before = await doctors.detail(LEE, '90d', new Date());
+    await lab.sentCase(0.6);
+    const after = await doctors.detail(LEE, '90d', new Date());
+    expect(after.cases).toBe(before.cases + 1);
+    expect(after.liveCases).toBe(before.liveCases + 1);
   });
 });

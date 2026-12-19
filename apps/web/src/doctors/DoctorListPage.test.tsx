@@ -44,7 +44,11 @@ describe('DoctorListPage', () => {
       expect(within(th).queryByRole('button')).toBeNull()
     }
     expect(screen.queryByText(/rank|best|worst|top/i)).toBeNull()
-    expect(screen.getByText('All dentists and case history here are synthetic.')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'All dentists are synthetic; their case history is generated, apart from cases sent in through the scanner portal.',
+      ),
+    ).toBeTruthy()
   })
 
   it('a low-n row says too few cases', async () => {

@@ -17,6 +17,7 @@ const T0 = new Date('2026-10-01T09:00:00Z');
 /** A completed, unflagged, unshipped case; override what a test needs. */
 const fact = (over: Partial<CaseFacts> = {}): CaseFacts => ({
   scanSubmittedAt: T0,
+  synthetic: true,
   material: Material.ZIRCONIA,
   firstRunFlagged: false,
   firstRunFindingTypes: [],
