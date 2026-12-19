@@ -81,6 +81,17 @@ describe('FollowUpForm', () => {
   })
   afterEach(cleanup)
 
+  it('says the note is required and what to write in it', () => {
+    renderForm(caseWith(calledBack))
+    fireEvent.click(screen.getByRole('radio', { name: 'Proceed as is' }))
+    expect((submit() as HTMLButtonElement).disabled).toBe(true)
+    const note = screen.getByLabelText('What was agreed') as HTMLTextAreaElement
+    expect(note.required).toBe(true)
+    // The line is the note's description, so a screen reader hears it too.
+    const hint = screen.getByText('Say what was agreed on the call')
+    expect(note.getAttribute('aria-describedby')).toBe(hint.id)
+  })
+
   it('the note is required', async () => {
     renderForm(caseWith(calledBack))
     expect(screen.getByText('The dentist asked for a call')).toBeTruthy()

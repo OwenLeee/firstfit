@@ -39,7 +39,7 @@ function proceedConsequence(c: CaseDetail): string {
  * agreed, written down, and who recorded it.
  */
 export function FollowUpForm({ c }: { c: CaseDetail }) {
-  const ids = { note: useId(), by: useId(), consequence: useId() }
+  const ids = { note: useId(), hint: useId(), by: useId(), consequence: useId() }
   const followUp = useFollowUp(c.id)
   const [outcome, setOutcome] = useState<FollowUpOutcome | null>(null)
   const [note, setNote] = useState('')
@@ -92,9 +92,14 @@ export function FollowUpForm({ c }: { c: CaseDetail }) {
           )}
         </fieldset>
         <label htmlFor={ids.note}>What was agreed</label>
+        {/* The note is required; say so, so a disabled button is not a puzzle. */}
+        <p className="follow-up-hint" id={ids.hint}>
+          Say what was agreed on the call
+        </p>
         <textarea
           id={ids.note}
           required
+          aria-describedby={ids.hint}
           rows={3}
           maxLength={NOTE_MAX_LENGTH}
           value={note}
