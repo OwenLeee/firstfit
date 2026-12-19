@@ -46,14 +46,16 @@ export function EventLog({
           <tbody>
             {events.map((e) => (
               <tr key={e.seq}>
-                <td className="num">{e.seq}</td>
-                <td>{formatEvent(e)}</td>
-                <td>{e.actor}</td>
-                <td className="t num">{new Date(e.createdAt).toLocaleString()}</td>
-                <td>
+                <td className="num seq">{e.seq}</td>
+                <td className="what">{formatEvent(e)}</td>
+                <td data-label="Actor">{e.actor}</td>
+                <td className="t num" data-label="Time">
+                  {new Date(e.createdAt).toLocaleString()}
+                </td>
+                <td data-label="Prev hash">
                   <code title={e.prevHash}>{e.prevHash.slice(0, HASH_CHARS)}</code>
                 </td>
-                <td>
+                <td data-label="Hash">
                   <code title={e.hash}>{e.hash.slice(0, HASH_CHARS)}</code>
                 </td>
               </tr>

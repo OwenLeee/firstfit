@@ -48,4 +48,13 @@ describe('EventLog', () => {
     expect(bad).toContain('Chain broken at event #2')
     expect(bad).not.toContain('Chain verified')
   })
+
+  it('names every field after the transition, for the phone card', () => {
+    const html = renderToStaticMarkup(
+      <EventLog events={[rxConfirmed]} chain={{ valid: true, brokenAtSeq: null }} />,
+    )
+    const labels = [...html.matchAll(/data-label="([^"]+)"/g)].map((m) => m[1])
+    expect(labels).toEqual(['Actor', 'Time', 'Prev hash', 'Hash'])
+    expect(html).toContain('<td data-label="Actor">Lab technician</td>')
+  })
 })

@@ -3285,8 +3285,41 @@ input[type='radio'] {
     height: 300px;
   }
 
-  .events {
-    min-width: 720px;
+  /* The event log: one card per event, its number and transition first,
+     then each field with its name, nothing cut off. */
+  .events,
+  .events tbody {
+    display: block;
+  }
+
+  .events thead {
+    display: none;
+  }
+
+  .events tr {
+    display: grid;
+    grid-template-columns: 3ch minmax(0, 1fr);
+    gap: var(--ff-s-1) var(--ff-s-2);
+    padding: var(--ff-s-3) 0;
+    border-bottom: 1px solid var(--ff-rule-faint);
+  }
+
+  .events td,
+  .events td:first-child,
+  .events td:last-child {
+    padding: 0;
+    border: 0;
+    width: auto;
+  }
+
+  .events td[data-label] {
+    grid-column: 2;
+  }
+
+  .events td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--ff-ink-3);
+    font-size: var(--ff-t-cap);
   }
 
   .chrome nav a {
