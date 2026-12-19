@@ -36,11 +36,16 @@
  *   as goodwill 10%, chooses another outcome with a note 5%; where the
  *   technician judges, the four outcomes are equally likely, always with a
  *   note. Every remake is decided, so no history case waits for the lab.
- * - 2% of remakes (at least one) are on cases with no QC run at all.
+ * - At least one clearance remake is on a proceed the lab recorded after a
+ *   call (the technician judges it).
+ * - 2% of remakes (at least one) are on cases with no QC run at all, checked
+ *   by hand outside FirstFit (QC_OUTSIDE_FIRSTFIT); at least one of them is
+ *   remade for a clearance reason.
  * - Every case passes `verifyCaseLog`: the status is the last event's, and
  *   each sent decision's hash is the one its sending event recorded.
  */
 import { createHash } from 'node:crypto';
+import { QC_OUTSIDE_FIRSTFIT } from '../cases/timeline.js';
 import { localDate, toStoredDate } from '../dates.js';
 import type {
   Case,
@@ -93,6 +98,8 @@ import {
 } from './rng.js';
 
 export const HISTORY_SEED = 20261218;
+
+export { QC_OUTSIDE_FIRSTFIT };
 export const HISTORY_CASES = 2000;
 /**
  * Share of cases shipped after Proceed as is on a clearance flag that come
@@ -794,9 +801,14 @@ function buildCase(
 
   if (d.noRecord) {
     // Checked by hand outside FirstFit: no run, no finding, no guarantee.
+    // No endpoint writes these two events; only generated history has them.
     const by = d.shippedBy;
-    step(CaseStatus.QC_RUNNING, by, { qc_record: 'none' }, t + 2 * SECOND);
-    step(CaseStatus.QC_PASSED, by, { qc_record: 'none' }, t + 30 * MINUTE);
+    const outside = {
+      kind: QC_OUTSIDE_FIRSTFIT,
+      note: 'Checked by hand; no FirstFit QC run',
+    };
+    step(CaseStatus.QC_RUNNING, by, outside, t + 2 * SECOND);
+    step(CaseStatus.QC_PASSED, by, outside, t + 30 * MINUTE);
     caseRow.qcDoneAt = t;
   } else {
     const run1 = runQc(1, d.run1, t + 2 * SECOND);

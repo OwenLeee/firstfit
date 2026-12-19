@@ -15,6 +15,7 @@ import {
   generateHistory,
   type HistoryPlan,
   PROCEEDED_REMAKE_RATE,
+  QC_OUTSIDE_FIRSTFIT,
 } from './generate-history.js';
 
 const ANCHOR = new Date('2026-12-18T09:00:00Z');
@@ -434,6 +435,26 @@ describe('generateHistory', () => {
       );
       if (REASON_GROUP[r.reason] === 'clearance') {
         expect(r.suggestion).toBe(GuaranteeSuggestion.TECHNICIAN_JUDGES);
+      }
+    }
+  });
+
+  it('a case with no QC run says in its log that it was checked by hand', () => {
+    const noRun = plan.cases.filter((c) => !runsByCase.has(c.id));
+    expect(noRun.length).toBeGreaterThan(0);
+    for (const c of noRun) {
+      const qc = plan.events.filter(
+        (e) =>
+          e.caseId === c.id &&
+          (e.toStatus === CaseStatus.QC_RUNNING ||
+            e.toStatus === CaseStatus.QC_PASSED),
+      );
+      expect(qc).toHaveLength(2);
+      for (const e of qc) {
+        expect(e.payload).toMatchObject({
+          kind: QC_OUTSIDE_FIRSTFIT,
+          note: 'Checked by hand; no FirstFit QC run',
+        });
       }
     }
   });

@@ -136,7 +136,7 @@ export function ViewerPanel({
           </ViewerErrorBoundary>
         ) : (
           <p className="viewer-empty">
-            {c.minClearanceMm === null
+            {awaitsQc(c)
               ? 'No heatmap yet — it appears once QC has run.'
               : 'No scan file is stored for this case.'}
           </p>
@@ -228,5 +228,12 @@ export function ViewerPanel({
         </label>
       </div>
     </section>
+  )
+}
+
+/** Not measured yet and still on its way through QC. */
+function awaitsQc(c: CaseDetail): boolean {
+  return (
+    c.minClearanceMm === null && (c.status === 'RECEIVED' || c.status === 'QC_RUNNING')
   )
 }

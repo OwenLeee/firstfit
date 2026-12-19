@@ -387,6 +387,46 @@ describe('CaseDetailPage', () => {
     )
   })
 
+  it('does not claim a measured pass for a case checked by hand with no QC run', async () => {
+    serveCase(() =>
+      json(
+        200,
+        caseWith({
+          status: 'SHIPPED',
+          synthetic: true,
+          shippedAt: '2026-03-10T15:30:00.000Z',
+          guaranteeStatus: 'NOT_APPLICABLE',
+          minClearanceMm: null,
+          qcRun: null,
+          heatmapUrl: null,
+          heatmapFileId: null,
+          opposingUrl: null,
+          opposingFileId: null,
+          minPoint: null,
+          timeline: [
+            { key: 'scan-submitted', label: 'Scan submitted', at: '2026-03-04T09:14:00.000Z' },
+            { key: 'ingested', label: 'Ingested', at: '2026-03-04T09:15:00.000Z' },
+            {
+              key: 'qc-outside-3',
+              label: 'Checked by hand outside FirstFit',
+              at: '2026-03-04T09:45:00.000Z',
+              runNumber: 1,
+            },
+            { key: 'shipped-5', label: 'Shipped', at: '2026-03-10T15:30:00.000Z', runNumber: 1 },
+          ],
+        }),
+      ),
+    )
+    renderPage()
+    const m = within(await screen.findByRole('region', { name: 'Measurement' }))
+    expect(m.getByText('Not measured yet')).toBeTruthy()
+    expect(screen.queryByText('Recorded QC result')).toBeNull()
+    expect(screen.queryByText(/^pass$/i)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/0\.00\s*mm/)
+    expect(screen.getByText('Checked by hand outside FirstFit')).toBeTruthy()
+    expect(screen.queryByText(/appears once QC has run/)).toBeNull()
+  })
+
   describe('shipping and remakes', () => {
     /** Serves the case and answers each POST with the given reply, keeping its body. */
     function serve(c: CaseDetail, post: () => Response, after?: CaseDetail) {
