@@ -75,14 +75,14 @@ body.thumb, .thumb #fig { width: 480px; }
 .lane > .lt em { font: 400 13px/1 var(--ff-font); color: var(--ff-ink-3); font-style: normal; margin-left: 8px; }
 .boxes { display: grid; gap: 12px; }
 .box { border: 1.5px solid var(--ff-ink); padding: 10px 12px 11px; font-size: 13px; line-height: 1.4; color: var(--ff-ink-2); background: var(--ff-sheet); }
-.box b { display: flex; align-items: center; font-size: 15px; line-height: 1.3; color: var(--ff-ink); margin-bottom: 3px; }
+.box b { display: flex; align-items: center; min-height: 24px; font-size: 15px; line-height: 1.3; color: var(--ff-ink); margin-bottom: 3px; }
 .box .num { width: 22px; height: 22px; font-size: 13px; margin-right: 7px; }
 .box code { font: 13px var(--ff-mono); color: var(--ff-ink); }
 .box.dashed { border-style: dashed; border-color: var(--ff-ink-3); }
 .wire { position: absolute; left: 0; right: 0; bottom: -25px; height: 20px; display: flex; justify-content: space-around; font: 13px/20px var(--ff-mono); color: var(--ff-ink-3); }
-.wire span::before { content: '↓ '; color: var(--ff-ink); font-weight: 700; }
-.wire span.up::before { content: '↑ '; }
+.wire i { font-style: normal; font-weight: 700; color: var(--ff-ink); margin-right: 6px; }
 .lanes2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.lanes2 { align-items: stretch; }
 .lanes2 .lane { margin-bottom: 0; }
-.outside { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.outside .box { grid-column: 2; }
+.outside { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.outside .box { background: transparent; }

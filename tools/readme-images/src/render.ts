@@ -3,10 +3,12 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium, type Page } from 'playwright'
 import sharp from 'sharp'
+import { architectureHtml } from '../templates/architecture.ts'
 import { bannerHtml } from '../templates/banner.ts'
 import { problemHtml } from '../templates/problem.ts'
 import { stepData, stepHtml } from '../templates/step.ts'
 import { thumbHtml } from '../templates/thumb.ts'
+import { LANES } from './arch.ts'
 import { readFacts, type Facts } from './facts.ts'
 import { FACTS_FILE, IMAGES, type ImageSpec, type RawShotId } from './manifest.ts'
 import { HTML_DIR, OUT_DIR, RAW_DIR } from './paths.ts'
@@ -22,8 +24,8 @@ function rawUrl(id: RawShotId): string {
   return pathToFileURL(rawPath(id)).href
 }
 
-/** The HTML document for one image, or undefined when its template is not available. */
-function documentFor(spec: ImageSpec, facts: Facts): string | undefined {
+/** The HTML document for one image. */
+function documentFor(spec: ImageSpec, facts: Facts): string {
   switch (spec.template) {
     case 'banner':
       return bannerHtml(facts, rawUrl)
@@ -34,7 +36,7 @@ function documentFor(spec: ImageSpec, facts: Facts): string | undefined {
     case 'thumb':
       return thumbHtml(rawUrl(spec.raw[0]!))
     case 'architecture':
-      return undefined
+      return architectureHtml(LANES)
   }
 }
 
@@ -95,10 +97,6 @@ export async function renderAll(): Promise<void> {
     const page = await context.newPage()
     for (const spec of IMAGES) {
       const html = documentFor(spec, facts)
-      if (html === undefined) {
-        console.log(`${spec.file}: skipped, no template yet`)
-        continue
-      }
       const htmlPath = join(HTML_DIR, `${spec.id}.html`)
       await writeFile(htmlPath, html)
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' })
