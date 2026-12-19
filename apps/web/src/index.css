@@ -3297,6 +3297,30 @@ input[type='radio'] {
     min-height: 44px;
   }
 
+  /* The top bar takes two rows: the wordmark and the live dot, then the
+     links, each on one line. */
+  .chrome {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: var(--ff-s-2);
+  }
+
+  .chrome nav {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: calc(-1 * var(--ff-s-2));
+  }
+
+  .chrome nav a {
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .live,
+  .live i {
+    flex-shrink: 0;
+  }
+
   /* Case page touch targets: the way back, the slider and the arch toggle. */
   .crumbs,
   .range,
