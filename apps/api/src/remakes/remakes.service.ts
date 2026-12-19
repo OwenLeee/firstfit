@@ -157,8 +157,7 @@ export class RemakesService {
         return {
           to: CaseStatus.READY_FOR_DESIGN,
           payload: { kind: 'released_to_design', released_by: req.shippedBy },
-          // oxlint-disable-next-line unicorn/no-thenable -- the chained step, not a promise; its value is never callable
-          then: { to: CaseStatus.SHIPPED, payload: shipped },
+          next: { to: CaseStatus.SHIPPED, payload: shipped },
           apply,
         };
       }),

@@ -296,8 +296,7 @@ describe('CaseTransitionsService (integration)', () => {
       const ev = await live.transitionWith(c.id, 'J. Park', async () => ({
         to: CaseStatus.READY_FOR_DESIGN,
         payload: { kind: 'released_to_design' },
-        // oxlint-disable-next-line unicorn/no-thenable -- the chained step, not a promise; its value is never callable
-        then: { to: CaseStatus.SHIPPED, payload: { kind: 'shipped' } },
+        next: { to: CaseStatus.SHIPPED, payload: { kind: 'shipped' } },
       }));
 
       const log = await events(c.id);
@@ -340,8 +339,7 @@ describe('CaseTransitionsService (integration)', () => {
         service.transitionWith(c.id, 'tech', async () => ({
           to: CaseStatus.READY_FOR_DESIGN,
           payload: {},
-          // oxlint-disable-next-line unicorn/no-thenable -- the chained step, not a promise; its value is never callable
-          then: { to: CaseStatus.REMAKE_REVIEW, payload: {} },
+          next: { to: CaseStatus.REMAKE_REVIEW, payload: {} },
           apply,
         })),
       ).rejects.toBeInstanceOf(IllegalTransitionError);
@@ -361,8 +359,7 @@ describe('CaseTransitionsService (integration)', () => {
         service.transitionWith(c.id, 'tech', async () => ({
           to: CaseStatus.READY_FOR_DESIGN,
           payload: {},
-          // oxlint-disable-next-line unicorn/no-thenable -- the chained step, not a promise; its value is never callable
-          then: { to: CaseStatus.SHIPPED, payload: {} },
+          next: { to: CaseStatus.SHIPPED, payload: {} },
           apply: async (tx) => {
             await tx.case.update({
               where: { id: c.id },
@@ -418,6 +415,31 @@ describe('CaseTransitionsService (integration)', () => {
         valid: true,
         brokenAtSeq: null,
       });
+    });
+
+    it('refuses a chained step after an in-place confirm and writes nothing', async () => {
+      const c = await passedCase(GuaranteeStatus.PENDING_RX);
+      const apply = vi.fn();
+
+      await expect(
+        service.transitionWith(
+          c.id,
+          'J. Park',
+          async () => ({
+            to: CaseStatus.QC_PASSED,
+            payload: { kind: 'rx_confirmed' },
+            next: { to: CaseStatus.READY_FOR_DESIGN, payload: {} },
+            apply,
+          }),
+          { allowRxConfirm: true },
+        ),
+      ).rejects.toThrow('An in-place Rx confirm has no chained step');
+
+      expect(apply).not.toHaveBeenCalled();
+      expect(await events(c.id)).toHaveLength(1);
+      expect(
+        (await prisma.case.findUniqueOrThrow({ where: { id: c.id } })).status,
+      ).toBe(CaseStatus.QC_PASSED);
     });
 
     it('rejects the same move without the option', async () => {
