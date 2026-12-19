@@ -70,6 +70,9 @@ export function suggestionReason(basis: SuggestionBasis, reasonLabel: string): s
     return `${reasonLabel} is outside the clearance guarantee`
   }
   const lead = 'Clearance-related remake; '
+  if (basis.logBrokenAtSeq !== null) {
+    return `${lead}the case's record fails verification at event #${basis.logBrokenAtSeq}, so the stored guarantee status is not relied on`
+  }
   if (!basis.hasQcRecord) return `${lead}there is no QC record for this case`
   if (basis.shippedGuaranteeStatus === 'ELIGIBLE') {
     const at =

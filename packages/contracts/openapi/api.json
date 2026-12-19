@@ -2120,6 +2120,11 @@
                 "$ref": "#/components/schemas/FollowUpRecordDto"
               }
             ]
+          },
+          "logBrokenAtSeq": {
+            "type": "number",
+            "nullable": true,
+            "description": "The event at which the case log failed verification when the remake was logged; null when it verified. A failed log leaves a clearance remake to the technician"
           }
         },
         "required": [
@@ -2130,7 +2135,8 @@
           "decidedBy",
           "decidedAt",
           "minClearanceMm",
-          "followUp"
+          "followUp",
+          "logBrokenAtSeq"
         ]
       },
       "RemakeSuggestionDto": {

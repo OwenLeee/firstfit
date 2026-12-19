@@ -61,6 +61,7 @@ function remakeWith(over: Partial<RemakeView> = {}): RemakeView {
         decidedAt: AT,
         minClearanceMm: 0.6,
         followUp: null,
+        logBrokenAtSeq: null,
       },
     },
     policyChargeRatePct: 50,
@@ -210,6 +211,30 @@ describe('RemakeSection', () => {
     expect(screen.queryByText('Suggested')).toBeNull()
     expect((noteBox() as HTMLTextAreaElement).required).toBe(true)
     expect((record() as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('a record that fails verification preselects nothing and says why', () => {
+    const base = remakeWith()
+    renderSection(
+      remakeWith({
+        suggestion: {
+          kind: 'TECHNICIAN_JUDGES',
+          chargeRatePct: null,
+          basis: { ...base.suggestion.basis, shippedGuaranteeStatus: 'ELIGIBLE', logBrokenAtSeq: 5 },
+        },
+        evidence: { ...base.evidence, chain: { valid: false, brokenAtSeq: 5 } },
+      }),
+    )
+    expect(
+      screen.getByText(
+        "Clearance-related remake; the case's record fails verification at event #5, so the stored guarantee status is not relied on",
+      ),
+    ).toBeTruthy()
+    for (const r of screen.getAllByRole('radio')) {
+      expect((r as HTMLInputElement).checked).toBe(false)
+    }
+    expect(screen.queryByText('Suggested')).toBeNull()
+    expect((noteBox() as HTMLTextAreaElement).required).toBe(true)
   })
 
   it('a lab-recorded proceed shows the call note as evidence and preselects nothing', () => {

@@ -14,6 +14,7 @@ const clearance: SuggestionBasis = {
   decidedAt: AT,
   minClearanceMm: 0.6,
   followUp: null,
+  logBrokenAtSeq: null,
 }
 
 describe('suggestionReason', () => {
@@ -64,6 +65,16 @@ describe('suggestionReason', () => {
     for (const status of ['PENDING_RX', 'NOT_APPLICABLE', null] as const) {
       expect(suggestionReason({ ...clearance, shippedGuaranteeStatus: status }, 'x')).toBe(
         'Clearance-related remake; the guarantee was not settled when the case shipped',
+      )
+    }
+  })
+
+  it('a record that fails verification comes before every other clearance line', () => {
+    for (const status of ['ELIGIBLE', 'EXCLUDED'] as const) {
+      expect(
+        suggestionReason({ ...clearance, shippedGuaranteeStatus: status, logBrokenAtSeq: 7 }, 'x'),
+      ).toBe(
+        "Clearance-related remake; the case's record fails verification at event #7, so the stored guarantee status is not relied on",
       )
     }
   })

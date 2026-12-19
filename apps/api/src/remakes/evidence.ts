@@ -44,7 +44,15 @@ export function buildRemakeView(i: {
   policyChargeRatePct: number;
 }): RemakeViewDto {
   const { remake: r, run, dentistDecision: d } = i;
-  const basis = r.suggestionBasis as unknown as SuggestionBasisDto;
+  const stored = r.suggestionBasis as unknown as Omit<
+    SuggestionBasisDto,
+    'logBrokenAtSeq'
+  > & { logBrokenAtSeq?: number | null };
+  // A basis stored before the log check was kept reads as a verified log.
+  const basis: SuggestionBasisDto = {
+    ...stored,
+    logBrokenAtSeq: stored.logBrokenAtSeq ?? null,
+  };
   const clearance = run?.findings.find(
     (f) => f.type === QcFindingType.CLEARANCE,
   );

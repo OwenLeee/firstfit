@@ -378,14 +378,20 @@ describe('Ship and log a remake (integration)', () => {
     expect(await lab.prisma.remake.count()).toBe(0);
   });
 
-  it('a remake logged on a case whose log was tampered with after shipping shows the broken chain', async () => {
+  it('a remake logged on a case whose log was tampered with after shipping leaves it to the technician', async () => {
     const id = await shippedExcluded();
     const shipped = (await lab.load(id)).events.at(-1)!;
     expect(kindOf(shipped)).toBe('shipped');
-    // Edited in place after the fact: the stored hash no longer matches.
+    // Edited in place after the fact, to a guarantee the case never had:
+    // the stored hash no longer matches.
     await lab.prisma.caseEvent.update({
       where: { id: shipped.id },
-      data: { actor: 'Someone else' },
+      data: {
+        payload: {
+          ...(shipped.payload as Record<string, unknown>),
+          guarantee_status: 'ELIGIBLE',
+        },
+      },
     });
 
     await logRemake(id).expect(201);
@@ -393,6 +399,13 @@ describe('Ship and log a remake (integration)', () => {
     const body = await detail(id);
     expect(body.chain).toEqual({ valid: false, brokenAtSeq: shipped.seq });
     expect(body.remake.evidence.chain).toEqual(body.chain);
+    expect(body.remake.suggestion).toMatchObject({
+      kind: 'TECHNICIAN_JUDGES',
+      chargeRatePct: null,
+    });
+    expect(body.remake.suggestion.basis.logBrokenAtSeq).toBe(
+      body.chain.brokenAtSeq,
+    );
   });
 
   it('a passed case shipped while its Rx was unsettled suggests technician judges', async () => {

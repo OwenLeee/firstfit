@@ -481,6 +481,7 @@ describe('CaseDetailPage', () => {
             decidedAt: null,
             minClearanceMm: 1.4,
             followUp: null,
+            logBrokenAtSeq: null,
           },
         },
         policyChargeRatePct: 50,
