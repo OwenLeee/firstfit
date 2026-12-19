@@ -196,6 +196,13 @@ describe('DoctorPage', () => {
     ).toBeTruthy()
   })
 
+  it('says every case is live when none is generated history', async () => {
+    net.body = detail({ cases: 3, liveCases: 3 })
+    await renderPage()
+    expect(screen.getByText('Synthetic dentist. All 3 cases in the period are live.')).toBeTruthy()
+    expect(screen.queryByText(/generated history/)).toBeNull()
+  })
+
   it('names the dentist and shows the lab rate as context', async () => {
     await renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dr. A. Lee')

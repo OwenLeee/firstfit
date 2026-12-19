@@ -56,6 +56,11 @@ export function provenance(cases: number, live: number): string {
       ? 'Synthetic dentist. The 1 case in the period is generated history.'
       : `Synthetic dentist. All ${cases} ${noun} in the period are generated history.`
   }
+  if (live === cases) {
+    return cases === 1
+      ? 'Synthetic dentist. The 1 case in the period is live.'
+      : `Synthetic dentist. All ${cases} ${noun} in the period are live.`
+  }
   const generated = cases - live
   return `Synthetic dentist. ${generated} of ${cases} ${noun} in the period ${generated === 1 ? 'is' : 'are'} generated history; ${live} ${live === 1 ? 'is' : 'are'} live.`
 }
