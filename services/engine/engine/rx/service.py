@@ -24,7 +24,7 @@ def run_rx_extraction(req: RxExtractRequest, extractor: RxExtractor) -> RxExtrac
         else:
             output, dropped = validate_llm_output(result.output, req.notes)
 
-    merge = merge_rx(req.structured, output, req.case_tooth_fdi, notes=req.notes)
+    merge = merge_rx(req.structured, output, req.case_tooth_fdi)
     if failed and merge.resolved_material is None:
         merge.issues.append(
             RxIssue(type="rx_low_confidence", field="material", detail=f"extraction failed: {error}")

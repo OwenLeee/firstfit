@@ -377,43 +377,9 @@ def test_fdi_span_with_that_tooth_is_kept(span):
     assert dropped == []
 
 
-def test_model_material_held_when_notes_name_two_materials():
-    notes = "PFM crown on 36, patient's 37 is zirconia"
-    res = merge_rx(
-        StructuredRx(),
-        llm(unit(fdi=sf("36", "36", 0.9), material=mf("zirconia", "zirconia", 0.9))),
-        36,
-        notes=notes,
-    )
-    assert res.resolved_material is None
-    assert res.material.source == "llm"
-    assert res.candidate_materials == ["zirconia"]
-    assert ("rx_low_confidence", "material") in issues(res)
-
-
-def test_model_material_resolves_when_notes_name_one_material():
-    notes = "zirc or ZR crown on 36"
-    res = merge_rx(
-        StructuredRx(),
-        llm(unit(material=mf("zirconia", "ZR", 0.9))),
-        36,
-        notes=notes,
-    )
-    assert res.resolved_material == "zirconia"
-    assert ("rx_low_confidence", "material") not in issues(res)
-
-
-def test_structured_material_resolves_even_when_notes_name_two_materials():
-    res = merge_rx(
-        StructuredRx(material="pfm"),
-        llm(unit(material=mf("pfm", "PFM", 0.9))),
-        36,
-        notes="PFM on 36, 37 is zirconia",
-    )
-    assert res.resolved_material == "pfm"
-
-
-def test_extraction_holds_a_material_read_from_notes_naming_two():
+def test_extraction_accepts_the_model_choice_between_named_materials():
+    # The evidence must name the material; which of several named materials is
+    # meant is the model's reading, accepted at CONFIDENCE_MIN or higher.
     from engine.rx.extractors import ExtractorResult
     from engine.rx.schema import RxExtractRequest
     from engine.rx.service import run_rx_extraction
@@ -425,10 +391,9 @@ def test_extraction_holds_a_material_read_from_notes_naming_two():
             out = llm(unit(fdi=sf("36", "36", 0.9), material=mf("zirconia", "zirconia", 0.9)))
             return ExtractorResult(out, "test", None, None, 1, None)
 
-    notes = "PFM crown on 36, patient's 37 is zirconia"
+    notes = "36 zirconia, 37 e.max, both shade A2"
     resp = run_rx_extraction(
         RxExtractRequest(structured=StructuredRx(), notes=notes, case_tooth_fdi=36), Fixed()
     )
-    assert resp.merge.resolved_material is None
-    assert resp.merge.candidate_materials == ["zirconia"]
-    assert ("rx_low_confidence", "material") in issues(resp.merge)
+    assert resp.merge.resolved_material == "zirconia"
+    assert ("rx_low_confidence", "material") not in issues(resp.merge)
