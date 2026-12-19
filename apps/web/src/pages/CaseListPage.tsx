@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useRef } from 'react'
+import { type Ref, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
   type CaseListView,
@@ -59,7 +59,12 @@ export function CaseListPage() {
   // page of every case, the one the All tab opens on.
   const list = useCases(tab === 'auto' ? { view: 'all', page: 1 } : { view: tab, page })
   const { data, error, isPending, isFetching, isPlaceholderData, refetch } = list
-  const reviewTotal = data?.reviewTotal
+  // The same number on every view, so the last one known stays in the tab's
+  // label while a view with nothing cached loads.
+  const [reviewTotal, setReviewTotal] = useState<number>()
+  if (data && !isPlaceholderData && data.reviewTotal !== reviewTotal) {
+    setReviewTotal(data.reviewTotal)
+  }
   // A page past the end, as after the list shrank or in a typed URL.
   const pastEnd = data !== undefined && data.page > lastPage(data.total, data.pageSize)
 

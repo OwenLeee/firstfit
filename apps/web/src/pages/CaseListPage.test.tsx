@@ -503,6 +503,23 @@ describe('CaseListPage pages', () => {
     expect(location()).toBe('/lab/cases?view=review&page=2')
   })
 
+  it('keeps the review count in its tab while another tab first loads', async () => {
+    net.review = manyCases(3, 101)
+    renderAt('/lab/cases')
+    await screen.findByText('case0001')
+    let release = () => {}
+    net.hold = new Promise((resolve) => (release = resolve))
+
+    fireEvent.click(reviewTab())
+
+    await waitFor(() => expect(lastRequest()?.get('view')).toBe('review'))
+    expect(screen.getByText('Loading cases…')).toBeTruthy()
+    expect(reviewTab().textContent).toBe('Needs review (3)')
+    release()
+    expect(await screen.findByText('case0101')).toBeTruthy()
+    expect(reviewTab().textContent).toBe('Needs review (3)')
+  })
+
   it("counts the cases needing review from the API's total on every tab and page", async () => {
     // None of them is on the first page of every case.
     net.review = manyCases(3, 101)
