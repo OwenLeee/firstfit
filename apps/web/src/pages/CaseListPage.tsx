@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useRef, useState } from 'react'
+import { type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
   type CaseListView,
@@ -91,6 +91,12 @@ export function CaseListPage() {
     if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
   }
 
+  // Stable, since the Auto-sent tab's effect depends on it.
+  const autoSentPage = useCallback(
+    (next: number, replace: boolean) => setParams(listUrl('auto', next), { replace }),
+    [setParams],
+  )
+
   const tabs: { key: Tab; label: string }[] = [
     { key: 'open', label: 'Open' },
     {
@@ -160,7 +166,7 @@ export function CaseListPage() {
         <AutoSentTab
           page={page}
           linkState={linkState}
-          onPage={(next, replace) => setParams(listUrl('auto', next), { replace })}
+          onPage={autoSentPage}
         />
       )}
     </main>
