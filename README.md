@@ -75,7 +75,7 @@ make eval-messages-live  # needs credentials
 | Rx extraction, live model claude-haiku-5-5 (n=30) | wrong but high confidence | 0 | 0 |
 | | conflict recall | 1.0 | 1.0 |
 | | material accuracy | 0.80 | 1.0 |
-| | tooth number (FDI) accuracy | 0.90 | 0.9667 |
+| | tooth number (FDI) accuracy | 0.90 | 1.0 |
 | | unresolved rate | 0.4667 | 0.2667 |
 | | mean latency | – | 1.3 s |
 | Dentist messages, live model claude-sonnet-5-5 (n=10) | guardrail pass | 10/10 | 10/10 |

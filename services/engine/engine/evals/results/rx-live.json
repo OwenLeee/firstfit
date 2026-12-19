@@ -3,11 +3,11 @@
   "model": "claude-haiku-5-5",
   "n": 30,
   "material_accuracy": 1.0,
-  "fdi_accuracy": 0.9667,
+  "fdi_accuracy": 1.0,
   "conflict_recall": 1.0,
   "wrong_high_confidence": 0,
   "unresolved_rate": 0.2667,
-  "mean_latency_ms": 1306.9,
+  "mean_latency_ms": 1325.0,
   "cases": [
     {
       "id": "abbr-zirc",
@@ -349,11 +349,10 @@
       },
       "resolved": {
         "material": "zirconia",
-        "fdi": null
+        "fdi": 36
       },
       "issues": [
-        "rx_missing:shade",
-        "rx_low_confidence:fdi"
+        "rx_missing:shade"
       ],
       "ok": true
     },
@@ -412,9 +411,7 @@
         "material": "zirconia",
         "fdi": 22
       },
-      "issues": [
-        "rx_low_confidence:shade"
-      ],
+      "issues": [],
       "ok": true
     },
     {
