@@ -497,6 +497,27 @@ describe('generateHistory', () => {
     for (const r of plan.runs) expect(r.minClearanceMm).toBeLessThanOrEqual(2);
   });
 
+  it('passing readings spread below 2.0 mm, with no pile-up at the top of the ruler', () => {
+    const passed = plan.runs.filter(
+      (r) =>
+        r.minClearanceMm !== null &&
+        !(findingsByRun.get(r.id) ?? []).some(
+          (f) => f.type === QcFindingType.CLEARANCE,
+        ),
+    );
+    expect(passed.length).toBeGreaterThan(1000);
+    const counts = new Map<number, number>();
+    for (const r of passed) {
+      counts.set(r.minClearanceMm!, (counts.get(r.minClearanceMm!) ?? 0) + 1);
+    }
+    expect(counts.get(2) ?? 0).toBeLessThanOrEqual(5);
+    // The highest reading is no commoner than a typical one.
+    const sorted = [...counts.values()].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const top = Math.max(...counts.keys());
+    expect(counts.get(top)!).toBeLessThanOrEqual(median);
+  });
+
   it('case short ids (first 8 chars) are unique', () => {
     expect(new Set(plan.cases.map((c) => c.id.slice(0, 8))).size).toBe(2000);
   });
