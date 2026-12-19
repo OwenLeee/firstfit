@@ -317,6 +317,11 @@ function Viewer({
             roi={{ center: view.roi.center as Point3, radius_mm: view.roi.radius_mm }}
             toothFdi={view.toothFdi}
             minClearanceMm={view.minClearanceMm}
+            minClearanceText={
+              view.minClearanceMm === null
+                ? undefined
+                : formatMeasured(view.minClearanceMm, view.thresholdMm)
+            }
           />
         </Suspense>
       </ViewerErrorBoundary>

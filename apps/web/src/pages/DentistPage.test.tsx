@@ -19,9 +19,17 @@ vi.mock('@react-three/fiber', () => ({ useLoader: { clear() {} } }))
 vi.mock('@react-three/drei', () => ({ useGLTF: { clear() {} } }))
 vi.mock('three/examples/jsm/loaders/STLLoader.js', () => ({ STLLoader: class {} }))
 vi.mock('../viewer/HeatmapViewer', () => ({
-  HeatmapViewer: ({ heatmapUrl }: { heatmapUrl: string }) => {
+  HeatmapViewer: ({
+    heatmapUrl,
+    minClearanceText,
+  }: {
+    heatmapUrl: string
+    minClearanceText?: string
+  }) => {
     if (heatmapUrl.includes('broken')) throw new Error('GLB failed')
-    return <div data-testid="viewer" data-url={heatmapUrl} />
+    return (
+      <div data-testid="viewer" data-url={heatmapUrl} data-pin={minClearanceText ?? ''} />
+    )
   },
 }))
 
@@ -373,5 +381,17 @@ describe('DentistPage', () => {
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
       '0.80 mm measured; required 0.50 mm',
     )
+  })
+
+  it('labels the pin with the text of the readout', async () => {
+    serve(() => json(200, view({ minClearanceMm: 0.996, thresholdMm: 1 })))
+    renderPage()
+    expect((await screen.findByTestId('viewer')).dataset.pin).toBe('0.996')
+  })
+
+  it('labels the pin of a passing value with two decimals', async () => {
+    serve(() => json(200, view({ minClearanceMm: 0.8, thresholdMm: 0.5 })))
+    renderPage()
+    expect((await screen.findByTestId('viewer')).dataset.pin).toBe('0.80')
   })
 })
