@@ -57,6 +57,37 @@ export class LogRemakeResultDto {
   remakeId: string;
 }
 
+export class RemakeDecisionRequestDto {
+  @ApiProperty({ enum: RemakeOutcome, enumName: 'RemakeOutcome' })
+  outcome: RemakeOutcome;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+    nullable: true,
+    description:
+      'Percent of the remake charged: required with CHARGED_PER_POLICY, absent or null with every other outcome. A rate other than the suggested one differs from the suggestion and needs a note',
+  })
+  chargeRatePct?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: NOTE_MAX_LENGTH,
+    description:
+      'Why; required when the decision differs from the suggestion or the suggestion is that the technician judges',
+  })
+  note?: string;
+
+  @ApiProperty({
+    type: String,
+    minLength: 1,
+    maxLength: NAME_MAX_LENGTH,
+    description: 'Who decided',
+  })
+  decidedBy: string;
+}
+
 /** The lab's record of a follow-up call that ended in Proceed as is. */
 export class FollowUpRecordDto {
   @ApiProperty({ type: String })

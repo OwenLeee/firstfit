@@ -15,9 +15,9 @@ import type {
 import type { RxExtractResponse } from '../qc/engine.client.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { CaseStatus } from '../generated/prisma/enums.js';
-import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { buildRemakeView } from '../remakes/evidence.js';
-import { policyChargeRatePct } from '../remakes/remakes.service.js';
+import { loadRemakeRows } from '../remakes/remakes.service.js';
 import {
   confirmedFieldsOf,
   confirmableFields,
@@ -251,7 +251,7 @@ export class CasesService {
         const sentDecisions = await tx.decision.findMany({
           where: { caseId: id, sentAt: { not: null } },
         });
-        const remake = c ? await this.remakeRows(tx, c) : null;
+        const remake = c ? await loadRemakeRows(tx, c) : null;
         return { c, sentDecisions, remake };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
@@ -372,33 +372,6 @@ export class CasesService {
           })
         : null,
     });
-  }
-
-  /**
-   * What the remake section reads, inside the detail's snapshot: the remake,
-   * the QC run and dentist decision it recorded, and the lab's policy rate.
-   * The run is the latest one: no QC runs after shipping.
-   */
-  private async remakeRows(tx: TxClient, c: Pick<Case, 'id' | 'labId'>) {
-    const remake = await tx.remake.findUnique({ where: { caseId: c.id } });
-    if (!remake) return null;
-    const run = remake.qcRunId
-      ? await tx.qcRun.findUnique({
-          where: { id: remake.qcRunId },
-          include: { findings: { orderBy: { createdAt: 'asc' } } },
-        })
-      : null;
-    const dentistDecision = remake.dentistDecisionId
-      ? await tx.decision.findUnique({
-          where: { id: remake.dentistDecisionId },
-        })
-      : null;
-    return {
-      remake,
-      run,
-      dentistDecision,
-      policyChargeRatePct: await policyChargeRatePct(tx, c.labId),
-    };
   }
 
   /**

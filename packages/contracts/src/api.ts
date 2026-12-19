@@ -292,6 +292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{id}/remake/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RemakesController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -958,6 +974,15 @@ export interface components {
         LogRemakeResultDto: {
             /** Format: uuid */
             remakeId: string;
+        };
+        RemakeDecisionRequestDto: {
+            outcome: components["schemas"]["RemakeOutcome"];
+            /** @description Percent of the remake charged: required with CHARGED_PER_POLICY, absent or null with every other outcome. A rate other than the suggested one differs from the suggestion and needs a note */
+            chargeRatePct?: number | null;
+            /** @description Why; required when the decision differs from the suggestion or the suggestion is that the technician judges */
+            note?: string;
+            /** @description Who decided */
+            decidedBy: string;
         };
     };
     responses: never;
@@ -1654,6 +1679,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WrongStatusDto"];
+                };
+            };
+        };
+    };
+    RemakesController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemakeDecisionRequestDto"];
+            };
+        };
+        responses: {
+            /** @description The decision is recorded in the event log and the case moves to REMAKE_IN_PROGRESS; the body is the remake as recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemakeViewDto"];
+                };
+            };
+            /** @description An unknown outcome; a charge rate that is not a whole percent from 1 to 100 with CHARGED_PER_POLICY, or any charge rate with another outcome; a note that is too long; a blank decidedBy; or no note when the decision differs from the suggestion or the technician judges ("A note is required when the decision differs from the suggestion") */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The remake is already decided (the body is the remake as recorded), or the case has no remake waiting (the body names its status) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemakeViewDto"] | components["schemas"]["WrongStatusDto"];
                 };
             };
         };

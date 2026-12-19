@@ -21,11 +21,13 @@ import {
 import {
   LogRemakeRequestDto,
   LogRemakeResultDto,
+  RemakeDecisionRequestDto,
+  RemakeViewDto,
   ShipRequestDto,
   ShipResultDto,
   WrongStatusDto,
 } from './dto.js';
-import { parseLogRemake, parseShip } from './parse.js';
+import { parseLogRemake, parseRemakeDecision, parseShip } from './parse.js';
 import { RemakesService } from './remakes.service.js';
 
 const ID = { name: 'id', type: String, format: 'uuid' };
@@ -83,5 +85,36 @@ export class RemakesController {
     @Body() body: LogRemakeRequestDto,
   ): Promise<LogRemakeResultDto> {
     return this.remakes.logRemake(id, parseLogRemake(body), new Date());
+  }
+
+  @Post(':id/remake/decision')
+  @HttpCode(HttpStatus.OK)
+  @ApiParam(ID)
+  @ApiBody({ type: RemakeDecisionRequestDto })
+  @ApiOkResponse({
+    type: RemakeViewDto,
+    description:
+      'The decision is recorded in the event log and the case moves to REMAKE_IN_PROGRESS; the body is the remake as recorded',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'An unknown outcome; a charge rate that is not a whole percent from 1 to 100 with CHARGED_PER_POLICY, or any charge rate with another outcome; a note that is too long; a blank decidedBy; or no note when the decision differs from the suggestion or the technician judges ("A note is required when the decision differs from the suggestion")',
+  })
+  @ApiNotFoundResponse({ description: 'No case with this id' })
+  @ApiConflictResponse({
+    schema: {
+      oneOf: [
+        { $ref: '#/components/schemas/RemakeViewDto' },
+        { $ref: '#/components/schemas/WrongStatusDto' },
+      ],
+    },
+    description:
+      'The remake is already decided (the body is the remake as recorded), or the case has no remake waiting (the body names its status)',
+  })
+  decide(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RemakeDecisionRequestDto,
+  ): Promise<RemakeViewDto> {
+    return this.remakes.decide(id, parseRemakeDecision(body));
   }
 }

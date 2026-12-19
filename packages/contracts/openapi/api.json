@@ -857,6 +857,70 @@
           "cases"
         ]
       }
+    },
+    "/cases/{id}/remake/decision": {
+      "post": {
+        "operationId": "RemakesController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemakeDecisionRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decision is recorded in the event log and the case moves to REMAKE_IN_PROGRESS; the body is the remake as recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemakeViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown outcome; a charge rate that is not a whole percent from 1 to 100 with CHARGED_PER_POLICY, or any charge rate with another outcome; a note that is too long; a blank decidedBy; or no note when the decision differs from the suggestion or the technician judges (\"A note is required when the decision differs from the suggestion\")"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The remake is already decided (the body is the remake as recorded), or the case has no remake waiting (the body names its status)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RemakeViewDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WrongStatusDto"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
     }
   },
   "info": {
@@ -3315,6 +3379,40 @@
         },
         "required": [
           "remakeId"
+        ]
+      },
+      "RemakeDecisionRequestDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemakeOutcome"
+              }
+            ]
+          },
+          "chargeRatePct": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "nullable": true,
+            "description": "Percent of the remake charged: required with CHARGED_PER_POLICY, absent or null with every other outcome. A rate other than the suggested one differs from the suggestion and needs a note"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why; required when the decision differs from the suggestion or the suggestion is that the technician judges"
+          },
+          "decidedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Who decided"
+          }
+        },
+        "required": [
+          "outcome",
+          "decidedBy"
         ]
       }
     }

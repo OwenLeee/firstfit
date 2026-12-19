@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import {
   CaseTransitionsService,
   IllegalTransitionError,
 } from '../cases/case-transitions.service.js';
 import { checkRequestedOn, toStoredDate } from '../dates.js';
-import type { CaseEvent, Prisma } from '../generated/prisma/client.js';
+import { verifyCaseLog } from '../cases/case-log.js';
+import {
+  type Case,
+  type CaseEvent,
+  Prisma,
+} from '../generated/prisma/client.js';
 import {
   CaseStatus,
   DecisionStatus,
@@ -16,14 +27,22 @@ import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import type {
   LogRemakeRequestDto,
   LogRemakeResultDto,
+  RemakeDecisionRequestDto,
+  RemakeViewDto,
   ShipRequestDto,
   ShipResultDto,
 } from './dto.js';
+import { buildRemakeView } from './evidence.js';
 import {
+  isOverride,
+  noteRequired,
   REASON_GROUP,
   type SuggestionBasis,
   suggestGuarantee,
 } from './remake-rules.js';
+
+export const NOTE_REQUIRED =
+  'A note is required when the decision differs from the suggestion';
 
 /** The policy rate when a lab has no guarantee policy row: the schema's default. */
 export const DEFAULT_EXCLUDED_CHARGE_RATE_PCT = 50;
@@ -53,6 +72,45 @@ export async function policyChargeRatePct(
   const policy = await db.guaranteePolicy.findUnique({ where: { labId } });
   return policy?.excludedChargeRatePct ?? DEFAULT_EXCLUDED_CHARGE_RATE_PCT;
 }
+
+/**
+ * What the remake section reads, inside the caller's snapshot: the remake,
+ * the QC run and dentist decision it recorded, and the lab's policy rate.
+ * Null when the case has no remake. No QC run follows shipping, so the
+ * recorded run is also the case's latest.
+ */
+export async function loadRemakeRows(
+  tx: TxClient,
+  c: Pick<Case, 'id' | 'labId'>,
+) {
+  const remake = await tx.remake.findUnique({ where: { caseId: c.id } });
+  if (!remake) return null;
+  const run = remake.qcRunId
+    ? await tx.qcRun.findUnique({
+        where: { id: remake.qcRunId },
+        include: { findings: { orderBy: { createdAt: 'asc' } } },
+      })
+    : null;
+  const dentistDecision = remake.dentistDecisionId
+    ? await tx.decision.findUnique({ where: { id: remake.dentistDecisionId } })
+    : null;
+  return {
+    remake,
+    run,
+    dentistDecision,
+    policyChargeRatePct: await policyChargeRatePct(tx, c.labId),
+  };
+}
+
+/** 409 whose body is the remake as recorded now. */
+class AlreadyDecided extends HttpException {
+  constructor(view: RemakeViewDto) {
+    super(view, HttpStatus.CONFLICT);
+  }
+}
+
+/** A plan's refusal for a case not waiting for a remake decision. */
+class NotDecidable extends Error {}
 
 /**
  * Shipping a case and logging a remake on it. Each step is one transitionWith
@@ -226,6 +284,132 @@ export class RemakesService {
       }),
     );
     return { remakeId };
+  }
+
+  /**
+   * Records the lab's decision on a logged remake: REMAKE_REVIEW ->
+   * REMAKE_IN_PROGRESS. A decision that differs from the suggestion, or any
+   * decision where the technician judges, needs a note (400 without one). A
+   * case not waiting for a decision is 409 with the remake as recorded, or
+   * with the case's status when it has no remake.
+   */
+  async decide(
+    caseId: string,
+    req: RemakeDecisionRequestDto & { note: string },
+  ): Promise<RemakeViewDto> {
+    const now = new Date();
+    try {
+      await this.transitions.transitionWith(
+        caseId,
+        req.decidedBy,
+        async (tx, c) => {
+          const remake = await tx.remake.findUnique({ where: { caseId } });
+          if (
+            c.status !== CaseStatus.REMAKE_REVIEW ||
+            !remake ||
+            remake.outcome !== null
+          ) {
+            throw new NotDecidable();
+          }
+          const chargeRatePct = req.chargeRatePct ?? null;
+          const decision = {
+            suggestion: {
+              kind: remake.suggestion,
+              chargeRatePct: remake.suggestedChargeRatePct,
+            },
+            outcome: req.outcome,
+            chargeRatePct,
+          };
+          if (noteRequired(decision) && req.note === '') {
+            throw new BadRequestException(NOTE_REQUIRED);
+          }
+          const override = isOverride(decision);
+          const note = req.note === '' ? null : req.note;
+          return {
+            to: CaseStatus.REMAKE_IN_PROGRESS,
+            payload: {
+              kind: 'remake_decided',
+              remake_id: remake.id,
+              outcome: req.outcome,
+              charge_rate_pct: chargeRatePct,
+              suggestion: remake.suggestion,
+              suggested_charge_rate_pct: remake.suggestedChargeRatePct,
+              override,
+              note,
+              decided_by: req.decidedBy,
+            },
+            apply: async (t) => {
+              const { count } = await t.remake.updateMany({
+                where: { id: remake.id, outcome: null },
+                data: {
+                  outcome: req.outcome,
+                  chargeRatePct,
+                  override,
+                  decisionNote: note,
+                  decidedBy: req.decidedBy,
+                  decidedAt: now,
+                },
+              });
+              if (count === 0) throw new NotDecidable();
+            },
+          };
+        },
+      );
+    } catch (err) {
+      if (
+        err instanceof NotDecidable ||
+        err instanceof IllegalTransitionError
+      ) {
+        const view = await this.view(caseId);
+        if (view) throw new AlreadyDecided(view);
+        const c = await this.prisma.case.findUniqueOrThrow({
+          where: { id: caseId },
+          select: { status: true },
+        });
+        throw new WrongStatus(
+          'There is no logged remake waiting for a decision.',
+          c.status,
+        );
+      }
+      throw err;
+    }
+    const view = await this.view(caseId);
+    if (!view) throw new Error(`remake on case ${caseId} disappeared`);
+    return view;
+  }
+
+  /**
+   * The remake as the case page shows it, read in one repeatable-read
+   * snapshot with the log it is checked against; null when none is logged.
+   */
+  async view(caseId: string): Promise<RemakeViewDto | null> {
+    const read = await this.prisma.$transaction(
+      async (tx) => {
+        const c = await tx.case.findUnique({
+          where: { id: caseId },
+          include: { events: { orderBy: { seq: 'asc' } } },
+        });
+        if (!c) return null;
+        const rows = await loadRemakeRows(tx, c);
+        if (!rows) return null;
+        const sent = await tx.decision.findMany({
+          where: { caseId, sentAt: { not: null } },
+        });
+        return { c, rows, sent };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+    if (!read) return null;
+    const { c, rows, sent } = read;
+    return buildRemakeView({
+      ...rows,
+      thresholdMm: c.thresholdMm,
+      chain: verifyCaseLog(
+        c.events,
+        c.status,
+        sent.map((d) => ({ ...d, sentAt: d.sentAt! })),
+      ),
+    });
   }
 
   /**
