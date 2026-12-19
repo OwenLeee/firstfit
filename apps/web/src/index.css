@@ -3296,6 +3296,17 @@ input[type='radio'] {
   .btn {
     min-height: 44px;
   }
+
+  /* Case page touch targets: the way back, the slider and the arch toggle. */
+  .crumbs,
+  .range,
+  .check-row {
+    min-height: 44px;
+  }
+
+  .range {
+    height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
