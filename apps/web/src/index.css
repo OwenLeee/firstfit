@@ -3073,6 +3073,41 @@ input[type='radio'] {
     font-size: var(--ff-t-lead);
   }
 
+  /* The Auto-sent register: one card per request, each field with its name. */
+  .auto-register,
+  .auto-register tbody {
+    display: block;
+  }
+
+  .auto-register thead {
+    display: none;
+  }
+
+  .auto-register .case-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ff-s-1) var(--ff-s-4);
+    padding: var(--ff-s-4) 0;
+    border-bottom: var(--ff-hair);
+    min-height: 44px;
+  }
+
+  .auto-register td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .auto-register td.case-id {
+    grid-column: 1 / -1;
+  }
+
+  .auto-register td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--ff-ink-3);
+    font-size: var(--ff-t-cap);
+  }
+
   .doctor-grid,
   .doctor-grid--two {
     grid-template-columns: 1fr;

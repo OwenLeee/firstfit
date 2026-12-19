@@ -472,7 +472,7 @@ function AutoSentTab({
               ref={table}
               tabIndex={-1}
               aria-label={pageRange('Requests', data)}
-              className="cases register"
+              className="cases register auto-register"
             >
               <thead>
                 <tr>
@@ -487,22 +487,29 @@ function AutoSentTab({
               <tbody>
                 {data.items.map((a) => (
                   // A rescanned case can be sent automatically twice.
-                  <tr key={`${a.caseId}-${a.sentAt}`}>
+                  <tr key={`${a.caseId}-${a.sentAt}`} className="case-row">
                     <td className="case-id">
-                      <Link to={`/lab/cases/${a.caseId}`} state={linkState}>
+                      {/* Stretched over the whole row by CSS, so the row is one link. */}
+                      <Link to={`/lab/cases/${a.caseId}`} state={linkState} className="row-link">
                         {shortId(a.caseId)}
                       </Link>
                       {a.synthetic && <SyntheticMark />}
                     </td>
-                    <td className="nowrap">{a.doctorName}</td>
-                    <td className="tooth num">{a.toothFdi}</td>
-                    <td className="num">
+                    <td className="nowrap" data-label="Doctor">
+                      {a.doctorName}
+                    </td>
+                    <td className="tooth num" data-label="Tooth">
+                      {a.toothFdi}
+                    </td>
+                    <td className="num" data-label="Policy">
                       {a.policyNumber === null ? '—' : `#${a.policyNumber}`}
                     </td>
-                    <td className="when nowrap">
+                    <td className="when nowrap" data-label="Sent">
                       <ShortTime iso={a.sentAt} />
                     </td>
-                    <td>{a.choice ? formatStatus(a.choice) : formatStatus(a.status)}</td>
+                    <td className="outcome" data-label="Outcome">
+                      {a.choice ? formatStatus(a.choice) : formatStatus(a.status)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -758,6 +758,29 @@ describe('CaseListPage tabs', () => {
     ).toBeTruthy()
   })
 
+  it('lays each Auto-sent request out as a card: the whole row a link, every field named', async () => {
+    net.auto = autoSent(1)
+    renderAt('/lab/cases?view=auto')
+    await screen.findByText('auto0001')
+
+    const row = rowOf('auto0001')
+    expect(row.className).toContain('case-row')
+    expect(row.closest('table')?.className).toContain('auto-register')
+    // The link's hit area is stretched over the card by the row-link rule.
+    expect(within(row).getByRole('link', { name: 'auto0001' }).className).toBe('row-link')
+    const labelled = [...row.querySelectorAll('td[data-label]')].map((td) => [
+      td.getAttribute('data-label'),
+      td.textContent,
+    ])
+    expect(labelled).toEqual([
+      ['Doctor', 'Dr. A. Lee'],
+      ['Tooth', '36'],
+      ['Policy', '#3'],
+      ['Sent', expect.any(String)],
+      ['Outcome', 'Sent'],
+    ])
+  })
+
   it('a case opened from Shipped page 2 links back to Shipped page 2', async () => {
     net.shipped = shippedCases(25)
     renderAt('/lab/cases?view=shipped&page=2')
