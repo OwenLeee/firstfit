@@ -100,13 +100,50 @@ enum IntakeKind {
   RESCAN
 }
 
+enum RemakeReason {
+  TOO_THIN_OR_PERFORATED
+  HIGH_OCCLUSION
+  MARGIN_OR_SEATING
+  CONTACTS
+  SHADE
+  FRACTURE
+  OTHER
+}
+
+/// What the lab's guarantee policy suggests for a remake.
+enum GuaranteeSuggestion {
+  COVERED
+  CHARGE_PER_POLICY
+  TECHNICIAN_JUDGES
+  OUTSIDE_GUARANTEE
+}
+
+/// The lab's decision on a remake.
+enum RemakeOutcome {
+  COVERED_BY_GUARANTEE
+  CHARGED_PER_POLICY
+  WAIVED_GOODWILL
+  NORMAL_REMAKE
+}
+
 model Lab {
-  id         String           @id @default(uuid()) @db.Uuid
-  name       String
-  thresholds LabThreshold[]
-  doctors    Doctor[]
-  policies   AutoSendPolicy[]
-  cases      Case[]
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String
+  thresholds      LabThreshold[]
+  doctors         Doctor[]
+  policies        AutoSendPolicy[]
+  cases           Case[]
+  guaranteePolicy GuaranteePolicy?
+}
+
+/// The lab's guarantee terms for remakes.
+model GuaranteePolicy {
+  id                    String   @id @default(uuid()) @db.Uuid
+  labId                 String   @unique @db.Uuid
+  lab                   Lab      @relation(fields: [labId], references: [id], onDelete: Cascade)
+  /// What the lab charges, in percent, for a remake the guarantee excludes.
+  excludedChargeRatePct Int      @default(50)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(3)
 }
 
 model LabThreshold {
@@ -180,6 +217,9 @@ model Case {
   qcDoneAt                   DateTime?       @db.Timestamptz(3)
   notifiedAt                 DateTime?       @db.Timestamptz(3)
   decidedAt                  DateTime?       @db.Timestamptz(3)
+  shippedAt                  DateTime?       @db.Timestamptz(3)
+  /// Generated history, not a real case.
+  synthetic                  Boolean         @default(false)
   createdAt                  DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt                  DateTime        @updatedAt @db.Timestamptz(3)
   files                      CaseFile[]
@@ -188,6 +228,9 @@ model Case {
   qcRuns                     QcRun[]
   rxExtraction               RxExtraction?
   decisions                  Decision[]
+  remake                     Remake?
+
+  @@index([status, shippedAt])
 }
 
 model CaseFile {
@@ -295,6 +338,33 @@ model Decision {
   createdAt        DateTime        @default(now()) @db.Timestamptz(3)
 
   @@index([caseId])
+}
+
+/// A shipped case that came back. One per case: REMAKE_IN_PROGRESS is terminal.
+model Remake {
+  id                     String              @id @default(uuid()) @db.Uuid
+  caseId                 String              @unique @db.Uuid
+  case                   Case                @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  reason                 RemakeReason
+  requestedOn            DateTime            @db.Date
+  note                   String              @default("")
+  loggedBy               String
+  loggedAt               DateTime            @default(now()) @db.Timestamptz(3)
+  suggestion             GuaranteeSuggestion
+  suggestedChargeRatePct Int?
+  /// SuggestionBasis: what the suggestion was computed from.
+  suggestionBasis        Json
+  shippedGuaranteeStatus GuaranteeStatus?
+  qcRunId                String?             @db.Uuid
+  dentistDecisionId      String?             @db.Uuid
+  outcome                RemakeOutcome?
+  chargeRatePct          Int?
+  override               Boolean?
+  decisionNote           String?
+  decidedBy              String?
+  decidedAt              DateTime?           @db.Timestamptz(3)
+
+  @@index([outcome])
 }
 
 /// Append-only, hash-chained audit log of status transitions.

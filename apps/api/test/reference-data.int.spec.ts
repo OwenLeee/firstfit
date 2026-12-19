@@ -66,6 +66,50 @@ describe('reference data (integration)', () => {
     expect(await prisma.autoSendPolicy.count()).toBe(1);
   });
 
+  it('seedReferenceData twice leaves one guarantee policy at 50%', async () => {
+    await seedReferenceData(prisma);
+    await seedReferenceData(prisma);
+
+    expect(await prisma.guaranteePolicy.count()).toBe(1);
+    const policy = await prisma.guaranteePolicy.findFirstOrThrow();
+    expect(policy).toMatchObject({
+      id: REFERENCE_IDS.guaranteePolicy,
+      labId: REFERENCE_IDS.lab,
+      excludedChargeRatePct: 50,
+    });
+  });
+
+  it('resetCaseData removes remakes and keeps the guarantee policy', async () => {
+    await seedReferenceData(prisma);
+    const transitions = new CaseTransitionsService(prisma);
+    const c = await transitions.createCase({
+      labId: REFERENCE_IDS.lab,
+      doctorId: REFERENCE_IDS.doctorLee,
+      toothFdi: 36,
+      roi: { center: [0, 0, 0], radius_mm: 4 },
+      rxStructured: {},
+      rxNotes: '',
+      scanSubmittedAt: new Date(),
+      actor: 'tech',
+    });
+    await prisma.remake.create({
+      data: {
+        caseId: c.id,
+        reason: 'SHADE',
+        requestedOn: new Date('2026-12-18'),
+        loggedBy: 'tech',
+        suggestion: 'OUTSIDE_GUARANTEE',
+        suggestionBasis: {},
+      },
+    });
+
+    await resetCaseData(prisma);
+
+    expect(await prisma.remake.count()).toBe(0);
+    expect(await prisma.case.count()).toBe(0);
+    expect(await prisma.guaranteePolicy.count()).toBe(1);
+  });
+
   describe('with pg-boss running', () => {
     let boss: BossService;
     // Every queue the app uses, plus the old draft queue an existing

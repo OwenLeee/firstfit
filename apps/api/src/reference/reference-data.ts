@@ -12,7 +12,11 @@ export const REFERENCE_IDS = {
   doctorLee: '00000000-0000-4000-8000-00000000d001',
   doctorNovak: '00000000-0000-4000-8000-00000000d002',
   policy3: '00000000-0000-4000-8000-00000000b003',
+  guaranteePolicy: '00000000-0000-4000-8000-00000000e001',
 } as const;
+
+/** What the lab charges, in percent, for a remake its guarantee excludes. */
+const EXCLUDED_CHARGE_RATE_PCT = 50;
 
 /** Reference values for the seeded lab, not clinical advice. */
 const THRESHOLDS: ReadonlyArray<[Material, number]> = [
@@ -22,7 +26,10 @@ const THRESHOLDS: ReadonlyArray<[Material, number]> = [
   [Material.FULL_METAL, 1.0],
 ];
 
-/** Upserts the synthetic lab, thresholds, doctors and auto-send policy. */
+/**
+ * Upserts the synthetic lab, thresholds, doctors, auto-send policy and
+ * guarantee policy.
+ */
 export async function seedReferenceData(prisma: PrismaService): Promise<void> {
   const labId = REFERENCE_IDS.lab;
   await prisma.lab.upsert({
@@ -70,6 +77,15 @@ export async function seedReferenceData(prisma: PrismaService): Promise<void> {
     update: policy,
     create: { id: REFERENCE_IDS.policy3, labId, number: 3, ...policy },
   });
+  await prisma.guaranteePolicy.upsert({
+    where: { labId },
+    update: { excludedChargeRatePct: EXCLUDED_CHARGE_RATE_PCT },
+    create: {
+      id: REFERENCE_IDS.guaranteePolicy,
+      labId,
+      excludedChargeRatePct: EXCLUDED_CHARGE_RATE_PCT,
+    },
+  });
 }
 
 /** pg-boss's default schema, which BossService uses. */
@@ -101,7 +117,7 @@ export async function clearQueuedJobs(prisma: PrismaService): Promise<void> {
  */
 export async function resetCaseData(prisma: PrismaService): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "Decision", "RxExtraction", "QcFinding", "QcRun", "CaseFile", "CaseEvent", "IntakeSubmission", "Case" CASCADE',
+    'TRUNCATE TABLE "Remake", "Decision", "RxExtraction", "QcFinding", "QcRun", "CaseFile", "CaseEvent", "IntakeSubmission", "Case" CASCADE',
   );
   await clearQueuedJobs(prisma);
 }
