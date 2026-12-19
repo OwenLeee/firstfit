@@ -41,25 +41,30 @@ export const CASE_PAGE_SIZE = 20
  */
 export function useCases({
   view,
+  status,
   page,
   pageSize = CASE_PAGE_SIZE,
 }: {
   view: CaseListView
+  /** Only the cases in this status. */
+  status?: CaseSummary['status']
   page: number
   pageSize?: number
 }) {
   return useQuery({
-    queryKey: ['cases', 'list', { view, page, pageSize }] as const,
+    queryKey: ['cases', 'list', { view, status, page, pageSize }] as const,
     queryFn: async () => {
       const { data, response } = await api.GET('/cases', {
-        params: { query: { view, page, pageSize } },
+        params: { query: { view, status, page, pageSize } },
       })
       if (!data) throw failed('Loading cases', response)
       return data
     },
     placeholderData: (previous, previousQuery) => {
       const before = previousQuery?.queryKey[2]
-      return before?.view === view && before.pageSize === pageSize
+      return before?.view === view &&
+        before.status === status &&
+        before.pageSize === pageSize
         ? previous
         : undefined
     },

@@ -287,7 +287,7 @@ export interface components {
         CasePageDto: {
             /** @description The cases on this page, newest first (by creation time, then by id); empty past the last page */
             items: components["schemas"]["CaseSummaryDto"][];
-            /** @description Number of cases in the requested view */
+            /** @description Number of cases in the requested view and status */
             total: number;
             /** @description This page, from 1 */
             page: number;
@@ -767,6 +767,8 @@ export interface operations {
     CasesController_list: {
         parameters: {
             query?: {
+                /** @description Only the cases in this status; combines with view. reviewTotal still counts the whole list */
+                status?: components["schemas"]["CaseStatus"];
                 /** @description `all` lists every case; `review` only the cases that need review */
                 view?: "all" | "review";
                 pageSize?: number;
@@ -787,7 +789,7 @@ export interface operations {
                     "application/json": components["schemas"]["CasePageDto"];
                 };
             };
-            /** @description page, pageSize or view is not one of its allowed values, or is given more than once */
+            /** @description page, pageSize, view or status is not one of its allowed values, or is given more than once */
             400: {
                 headers: {
                     [name: string]: unknown;

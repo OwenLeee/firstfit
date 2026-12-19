@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { CaseStatus } from '../generated/prisma/enums.js';
 
 export const PAGE_SIZE_DEFAULT = 20;
 export const PAGE_SIZE_MAX = 100;
@@ -11,7 +12,11 @@ export interface CaseListQuery {
   page: number;
   pageSize: number;
   view: CaseListView;
+  /** Only cases in this status; every status when absent. */
+  status?: CaseStatus;
 }
+
+const STATUSES = new Set<string>(Object.values(CaseStatus));
 
 /** A whole number written in plain digits, or undefined when absent. */
 function wholeNumber(
@@ -32,8 +37,8 @@ function wholeNumber(
 
 /**
  * The case list's query string: `page` from 1 (default 1), `pageSize` 1 to
- * 100 (default 20) and `view` (default `all`). A value given more than once
- * or in any other form is refused.
+ * 100 (default 20), `view` (default `all`) and an optional `status`. A value
+ * given more than once or in any other form is refused.
  */
 export function parseCaseListQuery(query: unknown): CaseListQuery {
   const q = (query ?? {}) as Record<string, unknown>;
@@ -49,5 +54,11 @@ export function parseCaseListQuery(query: unknown): CaseListQuery {
     }
     view = q.view as CaseListView;
   }
-  return { page, pageSize, view };
+  if (q.status === undefined) return { page, pageSize, view };
+  if (typeof q.status !== 'string' || !STATUSES.has(q.status)) {
+    throw new BadRequestException(
+      `status must be one of ${[...STATUSES].join(', ')}`,
+    );
+  }
+  return { page, pageSize, view, status: q.status as CaseStatus };
 }

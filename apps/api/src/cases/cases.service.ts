@@ -171,17 +171,24 @@ export class CasesService {
    * snapshot so that the page, `total` and `reviewTotal` agree. Newest first,
    * with the id breaking ties so that every case is on exactly one page.
    */
-  async list({ page, pageSize, view }: CaseListQuery): Promise<CasePageDto> {
+  async list({
+    page,
+    pageSize,
+    view,
+    status,
+  }: CaseListQuery): Promise<CasePageDto> {
     const needsReview = { status: { in: [...REVIEW_STATUSES] } };
-    const where = view === 'review' ? needsReview : {};
+    const where = {
+      AND: [
+        view === 'review' ? needsReview : {},
+        status === undefined ? {} : { status },
+      ],
+    };
     const skip = (page - 1) * pageSize;
     const { cases, total, reviewTotal } = await this.prisma.$transaction(
       async (tx) => {
         const total = await tx.case.count({ where });
-        const reviewTotal =
-          view === 'review'
-            ? total
-            : await tx.case.count({ where: needsReview });
+        const reviewTotal = await tx.case.count({ where: needsReview });
         // Past the last page there is nothing to read.
         const cases =
           skip >= total

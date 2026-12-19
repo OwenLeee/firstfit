@@ -108,7 +108,7 @@ export class CasePageDto {
   @ApiProperty({
     type: 'integer',
     minimum: 0,
-    description: 'Number of cases in the requested view',
+    description: 'Number of cases in the requested view and status',
   })
   total: number;
 

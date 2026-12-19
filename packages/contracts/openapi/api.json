@@ -6,6 +6,15 @@
         "operationId": "CasesController_list",
         "parameters": [
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Only the cases in this status; combines with view. reviewTotal still counts the whole list",
+            "schema": {
+              "$ref": "#/components/schemas/CaseStatus"
+            }
+          },
+          {
             "name": "view",
             "required": false,
             "in": "query",
@@ -54,7 +63,7 @@
             }
           },
           "400": {
-            "description": "page, pageSize or view is not one of its allowed values, or is given more than once"
+            "description": "page, pageSize, view or status is not one of its allowed values, or is given more than once"
           }
         },
         "tags": [
@@ -844,7 +853,7 @@
           "total": {
             "type": "integer",
             "minimum": 0,
-            "description": "Number of cases in the requested view"
+            "description": "Number of cases in the requested view and status"
           },
           "page": {
             "type": "integer",

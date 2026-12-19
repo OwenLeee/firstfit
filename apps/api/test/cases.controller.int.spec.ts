@@ -1020,6 +1020,45 @@ describe('CasesController (integration)', () => {
       });
     });
 
+    it('lists only the cases in the status asked for, newest first', async () => {
+      const [held1, , held2] = await listedCases([
+        CaseStatus.ON_HOLD,
+        CaseStatus.PENDING_REVIEW,
+        CaseStatus.ON_HOLD,
+        CaseStatus.QC_PASSED,
+      ]);
+
+      expect(await list('?status=ON_HOLD')).toMatchObject({
+        total: 2,
+        reviewTotal: 1,
+      });
+      expect(idsOf(await list('?status=ON_HOLD'))).toEqual([held2, held1]);
+      const page2 = await list('?status=ON_HOLD&page=2&pageSize=1');
+      expect(idsOf(page2)).toEqual([held1]);
+      expect(page2.total).toBe(2);
+    });
+
+    it('combines a status with the review view', async () => {
+      const [, followUp] = await listedCases([
+        CaseStatus.PENDING_REVIEW,
+        CaseStatus.FOLLOW_UP,
+        CaseStatus.ON_HOLD,
+        CaseStatus.FOLLOW_UP,
+      ]);
+
+      const both = await list('?view=review&status=FOLLOW_UP&pageSize=1');
+      expect(both).toMatchObject({ total: 2, reviewTotal: 3 });
+      expect(
+        idsOf(await list('?view=review&status=FOLLOW_UP&page=2&pageSize=1')),
+      ).toEqual([followUp]);
+      // On hold never needs review, so asking for both finds nothing.
+      expect(await list('?view=review&status=ON_HOLD')).toMatchObject({
+        items: [],
+        total: 0,
+        reviewTotal: 3,
+      });
+    });
+
     it.each([
       ['page=0', 'page'],
       ['page=-1', 'page'],
@@ -1036,6 +1075,10 @@ describe('CasesController (integration)', () => {
       ['view=auto', 'view'],
       ['view=REVIEW', 'view'],
       ['view=', 'view'],
+      ['status=on_hold', 'status'],
+      ['status=PAUSED', 'status'],
+      ['status=', 'status'],
+      ['status=ON_HOLD&status=ON_HOLD', 'status'],
     ])('refuses %s with 400 naming %s', async (query, param) => {
       const res = await http().get(`/cases?${query}`).expect(400);
 

@@ -96,11 +96,12 @@ describe('PortalPage on-hold rows', () => {
     expect(rows[0].textContent).not.toBe(rows[1].textContent)
   })
 
-  it('looks for cases on hold among the newest 100 cases', async () => {
+  it('asks the API for the cases on hold', async () => {
     renderPage()
     await screen.findAllByRole('listitem')
     expect(Object.fromEntries(new URLSearchParams(net.listQuery))).toEqual({
       view: 'all',
+      status: 'ON_HOLD',
       page: '1',
       pageSize: '100',
     })

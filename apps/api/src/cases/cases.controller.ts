@@ -18,6 +18,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
+import { CaseStatus } from '../generated/prisma/enums.js';
 import { CasesService } from './cases.service.js';
 import {
   CASE_LIST_VIEWS,
@@ -56,10 +57,18 @@ export class CasesController {
     description:
       '`all` lists every case; `review` only the cases that need review',
   })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: CaseStatus,
+    enumName: 'CaseStatus',
+    description:
+      'Only the cases in this status; combines with view. reviewTotal still counts the whole list',
+  })
   @ApiOkResponse({ type: CasePageDto })
   @ApiBadRequestResponse({
     description:
-      'page, pageSize or view is not one of its allowed values, or is given more than once',
+      'page, pageSize, view or status is not one of its allowed values, or is given more than once',
   })
   list(@Query() query: Record<string, unknown>): Promise<CasePageDto> {
     return this.cases.list(parseCaseListQuery(query));
