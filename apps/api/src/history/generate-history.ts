@@ -89,7 +89,7 @@ import {
   suggestGuarantee,
 } from '../remakes/remake-rules.js';
 import { HISTORY_DOCTORS, type HistoryDoctor } from './doctors.js';
-import { atLocalTime } from './local-time.js';
+import { atLocalTime, nextLocalDay } from './local-time.js';
 import {
   between,
   chance,
@@ -877,9 +877,9 @@ function buildCase(
   // Ship 4-10 days after the last QC, after whatever came last, at an
   // office-hours time no earlier than the drawn one: a day later when the
   // time on the drawn day falls before it.
-  let shipAt =
-    officeHours(new Date(scan + drawnShipAt), `${d.id}:ship`).getTime() - scan;
-  while (shipAt < drawnShipAt) shipAt += DAY;
+  let ship = officeHours(new Date(scan + drawnShipAt), `${d.id}:ship`);
+  while (ship.getTime() - scan < drawnShipAt) ship = nextLocalDay(ship);
+  const shipAt = ship.getTime() - scan;
   const shipped = {
     kind: 'shipped',
     shipped_by: d.shippedBy,

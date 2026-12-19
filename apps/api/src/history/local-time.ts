@@ -16,3 +16,13 @@ export function localTimeBefore(
   d.setDate(d.getDate() - days);
   return atLocalTime(d, hours, minutes);
 }
+
+/**
+ * The same local time on the next calendar day. Across a daylight-saving
+ * change that is 23 or 25 hours later, not 24.
+ */
+export function nextLocalDay(d: Date): Date {
+  const next = new Date(d);
+  next.setDate(next.getDate() + 1);
+  return next;
+}
