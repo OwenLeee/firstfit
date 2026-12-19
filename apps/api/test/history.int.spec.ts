@@ -106,13 +106,8 @@ beforeAll(async () => {
 }, WRITE_TIMEOUT);
 
 afterAll(async () => {
-  // The test database is shared: leave only the reference doctors behind.
-  await resetCaseData(lab.prisma);
-  await lab.prisma.doctor.deleteMany({
-    where: {
-      id: { notIn: [REFERENCE_IDS.doctorLee, REFERENCE_IDS.doctorNovak] },
-    },
-  });
+  // The shared reset leaves only the reference doctors behind.
+  await lab.reset();
   await lab.teardown();
 }, WRITE_TIMEOUT);
 
