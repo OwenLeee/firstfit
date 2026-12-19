@@ -376,4 +376,142 @@ describe('CaseDetailPage', () => {
       expect(net.requests).toContain(`POST /api/cases/${ID}/qc/retry`),
     )
   })
+
+  describe('shipping and remakes', () => {
+    /** Serves the case and answers each POST with the given reply, keeping its body. */
+    function serve(c: CaseDetail, post: () => Response, after?: CaseDetail) {
+      const posts: { path: string; body: unknown }[] = []
+      let gets = 0
+      net.handler = async (req) => {
+        if (req.method === 'POST') {
+          posts.push({ path: new URL(req.url).pathname, body: await req.json() })
+          return post()
+        }
+        gets += 1
+        return json(200, gets > 1 && after ? after : c)
+      }
+      return posts
+    }
+
+    it('marks a passed case shipped by the name given', async () => {
+      const posts = serve(caseWith(), () => json(200, { shippedAt: '2026-03-05T09:00:00.000Z' }))
+      renderPage()
+      const shipping = within(await screen.findByRole('region', { name: 'Shipping' }))
+      expect(shipping.queryByText(/open questions/)).toBeNull()
+      fireEvent.change(shipping.getByLabelText('Shipped by'), { target: { value: 'R. Diaz' } })
+      fireEvent.click(shipping.getByRole('button', { name: 'Mark shipped' }))
+      await waitFor(() => expect(posts).toHaveLength(1))
+      expect(posts[0]).toEqual({
+        path: `/api/cases/${ID}/ship`,
+        body: { shippedBy: 'R. Diaz' },
+      })
+    })
+
+    it('says the guarantee is not settled when a passed case still has Rx questions', async () => {
+      serve(caseWith({ guaranteeStatus: 'PENDING_RX' }), () => json(200, {}))
+      renderPage()
+      const shipping = within(await screen.findByRole('region', { name: 'Shipping' }))
+      expect(shipping.getByText(/The Rx still has open questions/).textContent).toContain(
+        'the clearance guarantee is not settled',
+      )
+      const button = shipping.getByRole('button', { name: 'Mark shipped' }) as HTMLButtonElement
+      expect(button.disabled).toBe(false)
+    })
+
+    it('shows a ship conflict as the page notice', async () => {
+      const c = caseWith()
+      serve(
+        c,
+        () => json(409, { message: 'Not passed', status: 'QC_FLAGGED' }),
+        { ...c, status: 'QC_FLAGGED' },
+      )
+      renderPage()
+      fireEvent.click(await screen.findByRole('button', { name: 'Mark shipped' }))
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'Not recorded: the case is now QC flagged.',
+      )
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Shipping' })).toBeNull())
+      expect(screen.getByRole('alert')).toBeTruthy()
+    })
+
+    it('logs a remake and leaves the date out when it is cleared', async () => {
+      const posts = serve(
+        caseWith({ status: 'SHIPPED', shippedAt: '2026-03-05T09:00:00.000Z' }),
+        () => json(201, { remakeId: 'r-1' }),
+      )
+      renderPage()
+      expect(await screen.findByText(/^Shipped at/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Log remake' }))
+      const form = within(screen.getByRole('form', { name: 'Log remake' }))
+      const reason = form.getByLabelText('Reason') as HTMLSelectElement
+      expect(
+        Array.from(reason.querySelectorAll('optgroup')).map((g) => g.label),
+      ).toEqual(['Clearance-related', 'Other', 'Cause not determinable from the record'])
+      const date = form.getByLabelText('Requested on') as HTMLInputElement
+      expect(date.value).toBe(date.max)
+      fireEvent.change(reason, { target: { value: 'FRACTURE' } })
+      fireEvent.change(date, { target: { value: '' } })
+      fireEvent.click(form.getByRole('button', { name: 'Log remake' }))
+      await waitFor(() => expect(posts).toHaveLength(1))
+      expect(posts[0]).toEqual({
+        path: `/api/cases/${ID}/remake`,
+        body: { reason: 'FRACTURE', loggedBy: 'Lab technician' },
+      })
+    })
+
+    it('shows one scan on a remake: the evidence, at the threshold used', async () => {
+      const remake = {
+        id: 'r-1',
+        reason: 'SHADE',
+        reasonLabel: 'Shade',
+        reasonGroup: 'other',
+        requestedOn: '2026-03-06',
+        note: '',
+        loggedBy: 'Lab technician',
+        loggedAt: '2026-03-06T09:00:00.000Z',
+        suggestion: {
+          kind: 'OUTSIDE_GUARANTEE',
+          chargeRatePct: null,
+          basis: {
+            reasonGroup: 'other',
+            shippedGuaranteeStatus: 'ELIGIBLE',
+            hasQcRecord: true,
+            dentistChoice: null,
+            decidedBy: null,
+            decidedAt: null,
+            minClearanceMm: 1.4,
+            followUp: null,
+          },
+        },
+        policyChargeRatePct: 50,
+        decision: null,
+        evidence: {
+          qcRun: { id: 'run-1', attempt: 1, minClearanceMm: 1.4, thresholdMm: 1 },
+          findings: [],
+          dentistDecision: null,
+          followUp: null,
+          shippedGuaranteeStatus: 'ELIGIBLE',
+          chain: { valid: true, brokenAtSeq: null },
+        },
+      } satisfies CaseDetail['remake']
+      serveCase(() => json(200, caseWith({ status: 'REMAKE_REVIEW', remake })))
+      renderPage()
+      const evidence = await screen.findByRole('region', {
+        name: 'Evidence from the original case',
+      })
+      expect(screen.getAllByTestId('viewer')).toHaveLength(1)
+      expect(within(evidence).getByTestId('viewer')).toBeTruthy()
+      expect(screen.queryByRole('slider')).toBeNull()
+      expect(screen.getByText('Shade is outside the clearance guarantee')).toBeTruthy()
+      expect(
+        (screen.getByRole('radio', { name: /Normal remake/ }) as HTMLInputElement).checked,
+      ).toBe(true)
+    })
+
+    it('captions a synthetic case', async () => {
+      serveCase(() => json(200, caseWith({ synthetic: true })))
+      renderPage()
+      expect(await screen.findByText('Synthetic case')).toBeTruthy()
+    })
+  })
 })

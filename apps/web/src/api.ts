@@ -256,6 +256,96 @@ export function useFollowUp(caseId: string) {
   })
 }
 
+export type RemakeView = components['schemas']['RemakeViewDto']
+export type RemakeReason = components['schemas']['RemakeReason']
+export type RemakeOutcome = components['schemas']['RemakeOutcome']
+export type GuaranteeSuggestion = components['schemas']['GuaranteeSuggestion']
+export type SuggestionBasis = components['schemas']['SuggestionBasisDto']
+export type LogRemakeRequest = components['schemas']['LogRemakeRequestDto']
+export type RemakeDecisionRequest = components['schemas']['RemakeDecisionRequestDto']
+
+/** Marks a passed case as shipped. A 409 names the status the case has now. */
+export function useShipCase(caseId: string) {
+  const queryClient = useQueryClient()
+  const notice = useCaseNotice()
+  return useMutation({
+    mutationFn: async (shippedBy: string) => {
+      const { data, error, response } = await api.POST('/cases/{id}/ship', {
+        params: { path: { id: caseId } },
+        body: { shippedBy },
+      })
+      if (response.status === 409) {
+        throw statusConflict(error, 'the case can no longer be shipped.')
+      }
+      if (response.status === 400) {
+        throw new Error(apiMessage(error, 'The case could not be marked shipped.'))
+      }
+      if (!data) throw failed('Marking the case shipped', response)
+      return data
+    },
+    ...reportsConflicts(notice),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
+  })
+}
+
+/** Logs a remake on a shipped case. A 409 names the status the case has now. */
+export function useLogRemake(caseId: string) {
+  const queryClient = useQueryClient()
+  const notice = useCaseNotice()
+  return useMutation({
+    mutationFn: async (body: LogRemakeRequest) => {
+      const { data, error, response } = await api.POST('/cases/{id}/remake', {
+        params: { path: { id: caseId } },
+        body,
+      })
+      if (response.status === 409) {
+        throw statusConflict(error, 'a remake can no longer be logged on this case.')
+      }
+      if (response.status === 400) {
+        throw new Error(apiMessage(error, 'The remake could not be logged.'))
+      }
+      if (!data) throw failed('Logging the remake', response)
+      return data
+    },
+    ...reportsConflicts(notice),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
+  })
+}
+
+/**
+ * Records the lab's decision on a remake. A 409 means a decision is already
+ * recorded (the body is the remake with it) or the case has moved on; the
+ * refetch then shows what the case has now.
+ */
+export function useRemakeDecision(caseId: string) {
+  const queryClient = useQueryClient()
+  const notice = useCaseNotice()
+  return useMutation({
+    mutationFn: async (body: RemakeDecisionRequest) => {
+      const { data, error, response } = await api.POST(
+        '/cases/{id}/remake/decision',
+        { params: { path: { id: caseId } }, body },
+      )
+      if (response.status === 409) {
+        const recorded = (error as { decision?: unknown } | undefined)?.decision
+        if (recorded) {
+          throw new ConflictError(
+            'Not recorded: a decision on this remake was already recorded. It is shown below.',
+          )
+        }
+        throw statusConflict(error, 'the remake can no longer be decided.')
+      }
+      if (response.status === 400) {
+        throw new Error(apiMessage(error, 'The decision could not be recorded.'))
+      }
+      if (!data) throw failed('Recording the decision', response)
+      return data
+    },
+    ...reportsConflicts(notice),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
+  })
+}
+
 export function useSendDecision(caseId: string) {
   const queryClient = useQueryClient()
   const notice = useCaseNotice()

@@ -153,3 +153,23 @@ export function formatShortDateTime(iso: string): string {
   const d = new Date(iso)
   return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
+
+const dayTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** A day and time in local time, for a record: "18 Dec 2026, 17:04". */
+export function formatDayTime(iso: string): string {
+  return dayTimeFormat.format(new Date(iso))
+}
+
+/** The range the material could still take, when it is still open. */
+export function openRange(c: { thresholdRangeMm: { min: number; max: number } | null }) {
+  const r = c.thresholdRangeMm
+  return r && r.min !== r.max ? r : null
+}

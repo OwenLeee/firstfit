@@ -416,7 +416,12 @@ code,
 .confirm-rx select,
 .confirm-rx input[type='text'],
 .follow-up-form textarea,
-.follow-up-form input[type='text'] {
+.follow-up-form input[type='text'],
+.remake-form textarea,
+.remake-form select,
+.remake-form input[type='text'],
+.remake-form input[type='date'],
+.remake-form input[type='number'] {
   min-height: 40px;
   padding: var(--ff-s-2) var(--ff-s-3);
   border: 1px solid var(--ff-rule-strong);
@@ -432,7 +437,12 @@ code,
 .confirm-rx select:hover,
 .confirm-rx input[type='text']:hover,
 .follow-up-form textarea:hover,
-.follow-up-form input[type='text']:hover {
+.follow-up-form input[type='text']:hover,
+.remake-form textarea:hover,
+.remake-form select:hover,
+.remake-form input[type='text']:hover,
+.remake-form input[type='date']:hover,
+.remake-form input[type='number']:hover {
   border-color: var(--ff-ink-2);
 }
 
@@ -441,7 +451,12 @@ code,
 .confirm-rx select:focus-visible,
 .confirm-rx input[type='text']:focus-visible,
 .follow-up-form textarea:focus-visible,
-.follow-up-form input[type='text']:focus-visible {
+.follow-up-form input[type='text']:focus-visible,
+.remake-form textarea:focus-visible,
+.remake-form select:focus-visible,
+.remake-form input[type='text']:focus-visible,
+.remake-form input[type='date']:focus-visible,
+.remake-form input[type='number']:focus-visible {
   outline: 2px solid var(--ff-brass);
   outline-offset: 0;
   border-color: var(--ff-brass);
@@ -1834,6 +1849,252 @@ input[type='radio'] {
   color: var(--ff-ink-2);
 }
 
+/* Shipping, and a remake with the evidence from the original case */
+.shipping {
+  margin-top: var(--ff-s-5);
+}
+
+.ship-note {
+  margin: 0 0 var(--ff-s-2);
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-2);
+}
+
+.ship-note .glyph,
+.remake-decided .glyph {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+.remake-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-s-2);
+  margin-top: var(--ff-s-4);
+}
+
+.remake-form > label,
+.remake-form legend,
+.remake-rate label {
+  font-size: var(--ff-t-sm);
+  font-weight: 600;
+  color: var(--ff-ink-2);
+  padding: 0;
+}
+
+.remake-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.remake-form textarea {
+  resize: vertical;
+  field-sizing: content;
+  min-height: 3.5lh;
+}
+
+.remake-choices {
+  display: grid;
+}
+
+.remake-choices label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--ff-s-2);
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.remake-choices .tag {
+  padding: 0 var(--ff-s-2);
+  border: 1px solid var(--ff-rule-strong);
+  border-radius: var(--ff-radius);
+  font-size: var(--ff-t-cap);
+  font-weight: 600;
+  color: var(--ff-ink-2);
+}
+
+.remake-rate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-s-2);
+}
+
+.with-unit {
+  display: inline-flex;
+  gap: var(--ff-s-2);
+  align-items: center;
+}
+
+.with-unit input {
+  width: 6em;
+}
+
+.with-unit .unit {
+  font-size: var(--ff-t-body);
+}
+
+.remake-hint {
+  margin: 0;
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-2);
+}
+
+.remake {
+  margin-top: var(--ff-s-5);
+  padding-bottom: var(--ff-s-6);
+  border-bottom: var(--ff-hair);
+}
+
+.remake-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--ff-s-6);
+  align-items: start;
+}
+
+.remake-fields {
+  display: grid;
+  gap: var(--ff-s-3);
+  margin: 0;
+}
+
+.remake-fields dt,
+.evidence-fields dt {
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-3);
+}
+
+.remake-fields dd,
+.evidence-fields dd {
+  margin: 2px 0 0;
+}
+
+.remake-why {
+  margin: var(--ff-s-1) 0 0;
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-2);
+  max-width: 60ch;
+}
+
+.remake-note,
+.evidence-body {
+  white-space: pre-wrap;
+}
+
+.remake-decided {
+  margin-top: var(--ff-s-4);
+  padding-top: var(--ff-s-4);
+  border-top: var(--ff-hair);
+}
+
+.remake-by {
+  margin: var(--ff-s-3) 0 var(--ff-s-2);
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-2);
+}
+
+.evidence {
+  display: grid;
+  gap: var(--ff-s-4);
+}
+
+.evidence h3 {
+  font-size: var(--ff-t-body);
+}
+
+.evidence-none {
+  margin: 0;
+  color: var(--ff-ink-2);
+}
+
+.evidence-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--ff-s-5);
+  align-items: start;
+}
+
+.ev-scan {
+  min-width: 0;
+}
+
+.evidence .fact h4 {
+  font-size: var(--ff-t-sm);
+  font-weight: 600;
+  color: var(--ff-ink-2);
+  margin: 0 0 var(--ff-s-2);
+}
+
+.evidence-list {
+  margin: 0;
+  padding-left: var(--ff-s-4);
+}
+
+.evidence-record {
+  padding: var(--ff-s-3) var(--ff-s-4);
+  border: var(--ff-hair);
+  border-radius: var(--ff-radius);
+}
+
+.evidence-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ff-s-2) var(--ff-s-5);
+  margin: 0;
+}
+
+.evidence-message {
+  margin: var(--ff-s-3) 0 0;
+  padding: var(--ff-s-2) var(--ff-s-3);
+  border-left: 3px solid var(--ff-rule-strong);
+  background: var(--ff-sheet-alt);
+}
+
+.evidence-message p {
+  margin: 0;
+}
+
+.evidence-subject {
+  font-weight: 600;
+}
+
+.evidence-body {
+  margin: var(--ff-s-2) 0 0;
+}
+
+.evidence-hash {
+  margin: var(--ff-s-2) 0 0;
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-3);
+  overflow-wrap: anywhere;
+}
+
+.evidence-chain {
+  margin: 0;
+}
+
+.synthetic-cap {
+  margin: var(--ff-s-1) 0 0;
+  font-size: var(--ff-t-cap);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ff-ink-3);
+}
+
+/* A remake shows the scan in its evidence; the sheet has no scan column. */
+.sheet-grid--no-scan {
+  grid-template-areas:
+    'meas meas dispo'
+    'rx rx log'
+    'events events events';
+}
+
 /* Review editor */
 .review-editor {
   display: flex;
@@ -2491,6 +2752,17 @@ input[type='radio'] {
       'rx log'
       'events events';
   }
+
+  .sheet-grid--no-scan {
+    grid-template-areas:
+      'meas dispo'
+      'rx log'
+      'events events';
+  }
+
+  .remake-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 900px) {
@@ -2506,6 +2778,19 @@ input[type='radio'] {
     gap: var(--ff-s-7);
   }
 
+  .sheet-grid--no-scan {
+    grid-template-areas:
+      'meas'
+      'dispo'
+      'rx'
+      'log'
+      'events';
+  }
+
+  .evidence-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .viewer {
     height: 360px;
   }
@@ -2516,7 +2801,11 @@ input[type='radio'] {
   .review-editor input,
   .confirm-rx select,
   .confirm-rx input[type='text'],
-  .follow-up-form input[type='text'] {
+  .follow-up-form input[type='text'],
+  .remake-form select,
+  .remake-form input[type='text'],
+  .remake-form input[type='date'],
+  .remake-form input[type='number'] {
     min-height: 44px;
   }
 
