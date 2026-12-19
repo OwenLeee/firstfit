@@ -229,6 +229,14 @@ describe('generateHistory', () => {
     }
   });
 
+  it('every case ships 4 to 11 days after its last QC', () => {
+    const days = plan.cases.map(
+      (c) => (c.shippedAt!.getTime() - c.qcDoneAt!.getTime()) / DAY,
+    );
+    expect(Math.min(...days)).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...days)).toBeLessThanOrEqual(11);
+  });
+
   it('the walkthrough case ships after every history case', () => {
     const walkthrough = walkthroughTimes(ANCHOR).shippedAt.getTime();
     for (const c of plan.cases) {

@@ -26,7 +26,8 @@
  *   rescan or proceed, half each. A rescan brings a second run that passes
  *   90% of the time; otherwise the dentist proceeds. Proceed as is excludes
  *   the clearance guarantee for that finding; a pass makes the case eligible.
- * - Every case ships 4-10 days after its last QC and before anchor - 22 d
+ * - Every case ships 4-11 days after its last QC (drawn 4-10, then moved
+ *   to an office-hours time up to a day later) and before anchor - 22 d
  *   (the walkthrough case ships at anchor - 21 d and stays the newest).
  *   Scans arrive and cases ship between 08:00 and 18:00 local time; the
  *   steps in between keep their drawn offsets.
@@ -873,10 +874,12 @@ function buildCase(
     new Date(Math.round(earliest + d.scanAt * (latest - earliest))),
     `${d.id}:scan`,
   ).getTime();
-  // Ship 4-10 days after the last QC, after whatever came last.
+  // Ship 4-10 days after the last QC, after whatever came last, at an
+  // office-hours time no earlier than the drawn one: a day later when the
+  // time on the drawn day falls before it.
   let shipAt =
     officeHours(new Date(scan + drawnShipAt), `${d.id}:ship`).getTime() - scan;
-  while (shipAt < t + HOUR) shipAt += DAY;
+  while (shipAt < drawnShipAt) shipAt += DAY;
   const shipped = {
     kind: 'shipped',
     shipped_by: d.shippedBy,
