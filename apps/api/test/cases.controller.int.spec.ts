@@ -715,6 +715,58 @@ describe('CasesController (integration)', () => {
     expect(res.body.chain).toEqual({ valid: false, brokenAtSeq: 2 });
   });
 
+  it('GET /cases/:id checks the log against one snapshot of the case', async () => {
+    const id = await runningCase();
+    const run = await prisma.qcRun.findFirstOrThrow({ where: { caseId: id } });
+    // Another connection commits a sent decision after the case and its events
+    // were read but before the sent decisions are. Seen from the later read,
+    // it would have no send event and the log would look tampered with.
+    let injected = false;
+    const original = prisma.$transaction.bind(prisma);
+    const spy = vi.spyOn(prisma, '$transaction').mockImplementation(((
+      fn: (tx: unknown) => unknown,
+      opts: unknown,
+    ) =>
+      original(
+        ((tx: Record<string, unknown>) =>
+          fn(
+            new Proxy(tx, {
+              get(target, prop, receiver) {
+                const value = Reflect.get(target, prop, receiver) as unknown;
+                if (prop !== 'decision') return value;
+                const decision = value as { findMany: (a: unknown) => unknown };
+                return {
+                  ...decision,
+                  findMany: async (args: unknown) => {
+                    await prisma.decision.create({
+                      data: {
+                        caseId: id,
+                        qcRunId: run.id,
+                        status: 'SENT',
+                        approvalMode: 'TECHNICIAN',
+                        findingIds: [],
+                        language: 'en',
+                        sentAt: new Date(),
+                        hash: 'f'.repeat(64),
+                      },
+                    });
+                    injected = true;
+                    return decision.findMany(args);
+                  },
+                };
+              },
+            }),
+          )) as never,
+        opts as never,
+      )) as never);
+
+    const res = await http().get(`/cases/${id}`).expect(200);
+    spy.mockRestore();
+
+    expect(injected).toBe(true);
+    expect(res.body.chain).toEqual({ valid: true, brokenAtSeq: null });
+  });
+
   it('GET /cases/:id reports removed newest events', async () => {
     const id = await runningCase();
     await prisma.$executeRaw`DELETE FROM "CaseEvent" WHERE "caseId" = ${id}::uuid AND seq = 2`;

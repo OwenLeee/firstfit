@@ -13,6 +13,7 @@ import type {
   QcRun,
 } from '../generated/prisma/client.js';
 import type { RxExtractResponse } from '../qc/engine.client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   confirmedFieldsOf,
@@ -186,20 +187,34 @@ export class CasesService {
   }
 
   async get(id: string): Promise<CaseDetailDto> {
-    const c = await this.prisma.case.findUnique({
-      where: { id },
-      include: {
-        ...doctorName,
-        decisions: latestDecision,
-        rxExtraction: true,
-        files: { orderBy: { createdAt: 'desc' } },
-        qcRuns: {
-          ...latestRun,
-          include: { findings: { orderBy: { createdAt: 'asc' } } },
-        },
-        events: { orderBy: { seq: 'asc' } },
+    // One repeatable-read snapshot for the case, its events and its sent
+    // decisions: the log check compares them, and transitions land tens of
+    // milliseconds apart (flagged then auto-sent), so reads taken at
+    // different moments could disagree on an untampered case. The case's
+    // relations are separate queries, so they need the snapshot too.
+    const { c, sentDecisions } = await this.prisma.$transaction(
+      async (tx) => {
+        const c = await tx.case.findUnique({
+          where: { id },
+          include: {
+            ...doctorName,
+            decisions: latestDecision,
+            rxExtraction: true,
+            files: { orderBy: { createdAt: 'desc' } },
+            qcRuns: {
+              ...latestRun,
+              include: { findings: { orderBy: { createdAt: 'asc' } } },
+            },
+            events: { orderBy: { seq: 'asc' } },
+          },
+        });
+        const sentDecisions = await tx.decision.findMany({
+          where: { caseId: id, sentAt: { not: null } },
+        });
+        return { c, sentDecisions };
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     if (!c) throw new NotFoundException(`Case ${id} not found`);
 
     const run = c.qcRuns.at(0);
@@ -208,9 +223,6 @@ export class CasesService {
 
     const rx = c.rxExtraction;
     const decision = c.decisions.at(0);
-    const sentDecisions = await this.prisma.decision.findMany({
-      where: { caseId: id, sentAt: { not: null } },
-    });
     const policy = decision?.policyId
       ? await this.prisma.autoSendPolicy.findUnique({
           where: { id: decision.policyId },
