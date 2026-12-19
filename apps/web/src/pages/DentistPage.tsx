@@ -10,7 +10,7 @@ import {
   useDentistDecision,
   useDentistView,
 } from '../api'
-import { formatMm } from '../format'
+import { formatMeasured, formatMm } from '../format'
 import { Glyph, Icon, type IconName } from '../ui/Glyph'
 import { ToleranceBar } from '../ui/ToleranceBar'
 import type { Point3 } from '../viewer/HeatmapViewer'
@@ -230,10 +230,11 @@ function SlipHead({ view }: { view: { labName: string; caseRef: string } }) {
 function Readout({ view }: { view: DentistRequestView }) {
   const m = view.minClearanceMm
   if (m === null) return null
+  const measured = formatMeasured(m, view.thresholdMm)
   return (
     <div className="readout">
       <p className="hero num">
-        {m.toFixed(2)}
+        {measured}
         <span className="unit">mm</span>
       </p>
       <p className="need">
@@ -242,7 +243,7 @@ function Readout({ view }: { view: DentistRequestView }) {
       <ToleranceBar
         measuredMm={m}
         requiredMm={view.thresholdMm}
-        label={`${formatMm(m)} measured; required ${formatMm(view.thresholdMm)}`}
+        label={`${measured} mm measured; required ${formatMm(view.thresholdMm)}`}
       />
     </div>
   )

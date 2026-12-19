@@ -48,6 +48,14 @@ const cases: CaseSummary[] = [
     thresholdMm: 1,
     thresholdRangeMm: { min: 1, max: 1.5 },
   },
+  {
+    ...base,
+    id: 'eeeeffff-0000-4000-8000-000000000006',
+    status: 'QC_FLAGGED',
+    guaranteeStatus: 'NOT_APPLICABLE',
+    minClearanceMm: 0.996,
+    thresholdMm: 1,
+  },
 ]
 
 const net = { status: 200 }
@@ -165,6 +173,24 @@ describe('CaseListPage rows', () => {
     expect(
       within(cells[5]).getByRole('img').getAttribute('aria-label'),
     ).toBe('1.20 mm measured; required 1.00 to 1.50 mm, depends on material')
+  })
+
+  it('shows a clearance just under the minimum as under it', async () => {
+    await renderPage()
+    const cell = within(rowOf('eeeeffff')).getAllByRole('cell')[5]
+    expect(cell.textContent).toBe('0.996 mm')
+    expect(within(cell).getByRole('img').getAttribute('aria-label')).toBe(
+      '0.996 mm measured; required 1.00 mm',
+    )
+  })
+
+  it('shows a passing clearance with two decimals', async () => {
+    await renderPage()
+    const cell = within(rowOf('abcdef12')).getAllByRole('cell')[5]
+    expect(cell.textContent).toBe('0.80 mm')
+    expect(within(cell).getByRole('img').getAttribute('aria-label')).toBe(
+      '0.80 mm measured; required 0.50 mm',
+    )
   })
 
   it('marks each status with its word and a shape', async () => {

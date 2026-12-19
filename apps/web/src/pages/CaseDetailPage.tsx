@@ -9,6 +9,7 @@ import { DraftEditsProvider } from '../decisions/DraftEditsProvider'
 import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
 import {
   formatDeviation,
+  formatMeasured,
   formatMm,
   formatShortfall,
   formatThreshold,
@@ -414,6 +415,13 @@ function ViewerPanel({
     failed.opposing,
   )
 
+  // The pin reads as the hero number does against the recorded minimum, and
+  // stays put while the slider previews another.
+  const pinText =
+    c.minClearanceMm === null
+      ? undefined
+      : formatMeasured(c.minClearanceMm, openRange(c)?.min ?? c.thresholdMm)
+
   // Drop the loaders' cached (possibly rejected) entries and refetch the case.
   // The viewer remounts when fresh URLs arrive (the boundary's resetKeys).
   const reload = async () => {
@@ -450,6 +458,7 @@ function ViewerPanel({
               roi={{ center: c.roi.center as Point3, radius_mm: c.roi.radius_mm }}
               toothFdi={c.toothFdi}
               minClearanceMm={c.minClearanceMm}
+              minClearanceText={pinText}
               onRetryOpposing={() => void retryOpposing()}
             />
           </ViewerErrorBoundary>

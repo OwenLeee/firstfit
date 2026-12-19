@@ -22,7 +22,12 @@ vi.mock('three/examples/jsm/loaders/STLLoader.js', () => ({ STLLoader: class {} 
 // The viewer shows the URLs it is given and offers the opposing arch's retry.
 vi.mock('../viewer/HeatmapViewer', () => ({
   HeatmapViewer: (p: HeatmapViewerProps) => (
-    <div data-testid="viewer" data-heatmap={p.heatmapUrl} data-opposing={p.opposingUrl ?? ''}>
+    <div
+      data-testid="viewer"
+      data-heatmap={p.heatmapUrl}
+      data-opposing={p.opposingUrl ?? ''}
+      data-pin={p.minClearanceText ?? ''}
+    >
       <button type="button" onClick={p.onRetryOpposing}>
         Try the opposing arch again
       </button>
@@ -180,6 +185,18 @@ describe('CaseDetailPage', () => {
     )
     expect(m.queryByText(/\+0\.00/)).toBeNull()
     expect(m.queryByText(/0\.00 mm short/)).toBeNull()
+    expect(screen.getByTestId('viewer').dataset.pin).toBe('0.996')
+  })
+
+  it('labels the pin against the recorded minimum, whatever the slider previews', async () => {
+    serveCase(() => json(200, caseWith({ minClearanceMm: 1.496, thresholdMm: 1 })))
+    renderPage()
+    const viewer = await screen.findByTestId('viewer')
+    expect(viewer.dataset.pin).toBe('1.50')
+    fireEvent.change(screen.getByRole('slider', { name: 'Required minimum' }), {
+      target: { value: '1.5' },
+    })
+    expect(screen.getByTestId('viewer').dataset.pin).toBe('1.50')
   })
 
   describe('measurement', () => {

@@ -98,6 +98,12 @@ describe('HeatmapViewer opposing arch', () => {
     expect(onRetryOpposing).toHaveBeenCalledOnce()
   })
 
+  it('labels the pin with the measured text it is given', () => {
+    render(<HeatmapViewer {...props} showOpposing={false} minClearanceText="0.306" />)
+    expect(screen.getByText('0.306 mm')).toBeTruthy()
+    expect(screen.queryByText('0.31 mm')).toBeNull()
+  })
+
   it('does not try the opposing arch while it is hidden', () => {
     loader.fail = true
     render(<HeatmapViewer {...props} showOpposing={false} />)

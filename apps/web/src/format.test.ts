@@ -4,6 +4,7 @@ import {
   formatElapsed,
   formatEvent,
   formatFinding,
+  formatMeasured,
   formatShortDateTime,
   formatShortfall,
   formatThreshold,
@@ -152,5 +153,16 @@ describe('formatShortDateTime', () => {
     expect(formatShortDateTime(new Date(2026, 2, 4, 9, 5).toISOString())).toBe(
       '04/03, 09:05',
     )
+  })
+})
+
+describe('formatMeasured', () => {
+  it('shows a passing or clearly failing value with two decimals', () => {
+    expect(formatMeasured(1.4, 1)).toBe('1.40')
+    expect(formatMeasured(1.004, 1)).toBe('1.00')
+    expect(formatMeasured(0.6, 1)).toBe('0.60')
+  })
+  it('shows a value just under the minimum with the decimals that keep it under', () => {
+    expect(formatMeasured(0.996, 1)).toBe('0.996')
   })
 })

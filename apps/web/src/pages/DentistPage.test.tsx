@@ -351,4 +351,23 @@ describe('DentistPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Margin check')).toBeTruthy()
   })
+
+  it('shows a measurement just under the minimum as under it', async () => {
+    serve(() => json(200, view({ minClearanceMm: 0.996, thresholdMm: 1 })))
+    renderPage()
+    expect((await screen.findByText(/^0\.996/)).textContent).toBe('0.996mm')
+    expect(screen.getByText('1.00 mm required')).toBeTruthy()
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
+      '0.996 mm measured; required 1.00 mm',
+    )
+  })
+
+  it('shows a measurement that passes with two decimals', async () => {
+    serve(() => json(200, view({ minClearanceMm: 0.8, thresholdMm: 0.5 })))
+    renderPage()
+    expect((await screen.findByText(/^0\.80/)).textContent).toBe('0.80mm')
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
+      '0.80 mm measured; required 0.50 mm',
+    )
+  })
 })

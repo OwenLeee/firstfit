@@ -10,7 +10,7 @@ import {
 import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
 import {
   formatDateTime,
-  formatMm,
+  formatMeasured,
   formatShortDateTime,
   formatStatus,
   formatThreshold,
@@ -181,7 +181,7 @@ function Reading({ c }: { c: CaseSummary }) {
         </span>
       ) : (
         <span className="val num">
-          {m.toFixed(2)}
+          {formatMeasured(m, required)}
           <span className="unit"> mm</span>
         </span>
       )}
@@ -192,7 +192,7 @@ function Reading({ c }: { c: CaseSummary }) {
         label={
           m === null
             ? `Not measured yet; required ${requiredText}`
-            : `${formatMm(m)} measured; required ${requiredText}`
+            : `${formatMeasured(m, required)} mm measured; required ${requiredText}`
         }
       />
     </div>

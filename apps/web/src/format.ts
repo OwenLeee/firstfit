@@ -60,6 +60,12 @@ export function shownMm(
   }
 }
 
+/** A measurement as shown next to its minimum, without the unit: "0.80", or "0.996" just under 1.00. */
+export function formatMeasured(measuredMm: number, requiredMm: number): string {
+  const { measured, decimals } = shownMm(measuredMm, requiredMm)
+  return measured.toFixed(decimals)
+}
+
 /** Measured minus required as shown, signed, e.g. "−0.40 mm" or "+0.20 mm". */
 export function formatDeviation(measuredMm: number, requiredMm: number): string {
   const { measured, required, decimals } = shownMm(measuredMm, requiredMm)

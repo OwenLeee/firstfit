@@ -21,7 +21,6 @@ export function keepUrlWhileSameFile(
   return sameFile || unchanged ? prev : next
 }
 
-/** The URL to load for a file, stable for as long as the file id is. */
 /**
  * Like keepUrlWhileSameFile, except that a URL which has failed to load is
  * never kept: while `kept` is that URL, the first different URL replaces it

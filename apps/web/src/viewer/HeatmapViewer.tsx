@@ -28,6 +28,8 @@ export interface HeatmapViewerProps {
   toothFdi: number
   /** Minimum clearance from the API; labels the pin. */
   minClearanceMm: number | null
+  /** The pin's value as the page shows it (e.g. "0.996"); two decimals otherwise. */
+  minClearanceText?: string
   /** Offered when the opposing arch fails, e.g. to fetch a fresh URL for it. */
   onRetryOpposing?: () => void
 }
@@ -155,6 +157,7 @@ function Scene({
   roi,
   toothFdi,
   minClearanceMm,
+  minClearanceText,
   onOpposingError,
   onReady,
 }: HeatmapViewerProps & {
@@ -227,7 +230,11 @@ function Scene({
       {minPoint && (
         <Pin
           point={minPoint}
-          label={minClearanceMm === null ? '' : `${minClearanceMm.toFixed(2)} mm`}
+          label={
+            minClearanceMm === null
+              ? ''
+              : `${minClearanceText ?? minClearanceMm.toFixed(2)} mm`
+          }
         />
       )}
       <AimCamera roi={roi} toothFdi={toothFdi} />
