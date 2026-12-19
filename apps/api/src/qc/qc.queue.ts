@@ -105,7 +105,8 @@ export class QcQueue {
    * Re-sends the latest run's job for a QC_RUNNING case whose job failed for
    * good or was swept as stuck (qcError set), and the Rx extraction job when
    * the case has none (that job may be the one lost) or only the stand-in (see
-   * prepareRx). No transition; the case lock keeps a decision that is
+   * prepareRx). The run's startedAt is reset to now, since the sweep's stuck
+   * check reads it. No transition; the case lock keeps a decision that is
    * finishing from reading an extraction this deletes.
    */
   async resend(caseId: string): Promise<void> {
@@ -133,6 +134,12 @@ export class QcQueue {
           `Case ${caseId} is not QC_RUNNING with a recorded QC error`,
         );
       }
+      // The run starts again now, so the sweep gives the re-sent job its full
+      // time before treating it as stuck.
+      await tx.qcRun.update({
+        where: { id: run.id },
+        data: { startedAt: new Date() },
+      });
       return { run, rx: await prepareRx(tx, caseId) };
     });
     await this.transitions.publishCurrentStatus(caseId);

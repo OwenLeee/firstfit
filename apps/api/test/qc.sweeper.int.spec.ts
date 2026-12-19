@@ -165,6 +165,25 @@ describe('Sweeper (integration)', () => {
 
     expect((await load(id)).qcError).toBeNull();
   });
+  it('a retried run is not marked stuck again while its job runs', async () => {
+    const id = await runningCase();
+    // The run started long ago and was swept as stuck.
+    await prisma.qcRun.updateMany({
+      where: { caseId: id },
+      data: { startedAt: new Date(Date.now() - QC_STUCK_AFTER_MS - 1_000) },
+    });
+    await expect(sweeper.sweep()).resolves.toMatchObject({ stuckQc: 1 });
+
+    await queue.resend(id);
+
+    await expect(sweeper.sweep()).resolves.toMatchObject({ stuckQc: 0 });
+    expect((await load(id)).qcError).toBeNull();
+    // Still stuck after another full wait: marked again.
+    await expect(
+      sweeper.sweep(new Date(Date.now() + QC_STUCK_AFTER_MS + 1_000)),
+    ).resolves.toMatchObject({ stuckQc: 1 });
+  });
+
   it('a swept run that still finishes clears qcError', async () => {
     const id = await runningCase();
     await sweeper.sweep(new Date(Date.now() + QC_STUCK_AFTER_MS + 1_000));
