@@ -105,7 +105,7 @@ The first live Rx run scored 0.9333 on material: the model did not know that Kat
 - The minimum is the single lowest vertex in the region, so scan noise at one vertex moves it.
 - A region whose median distance is inside the opposing arch is treated as having inverted normals, and its sign is flipped.
 - Prep vertices whose nearest opposing point is on the open border of the opposing scan have no opposing surface above them and are left out of the measurement, with a warning.
-- The event-log check proves that no recorded event was edited, removed from the middle or reordered, that the case's status agrees with the last event (so removing the newest events also shows), and that each sent message still matches the hash recorded when it was sent. It does not detect someone with database access who rewrites the whole chain, the stored messages and their hashes together.
+- The event-log check proves that no recorded event was edited, removed from the middle or reordered, that the case's status agrees with the last event, and that each sent message still matches the hash recorded when it was sent. Removing the newest events shows only when the last event left records a status other than the case's current one, or when a removed event sent a message. It does not detect someone with database access who rewrites the whole chain, the stored messages and their hashes together.
 
 ## Tests
 
