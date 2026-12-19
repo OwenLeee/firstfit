@@ -1,9 +1,10 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { LabLayout } from './LabLayout'
 import { CaseListPage } from './pages/CaseListPage'
 import { PortalPage } from './pages/PortalPage'
+import { DentistRouteError, LabRouteError } from './RouteError'
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   { path: '/', element: <Navigate to="/lab/cases" replace /> },
   {
     // Outside LabLayout: the dentist's page must not open the live stream.
@@ -12,10 +13,12 @@ export const router = createBrowserRouter([
       Component: (await import('./pages/DentistPage')).DentistPage,
     }),
     hydrateFallbackElement: <p className="page muted">Loading…</p>,
+    errorElement: <DentistRouteError />,
   },
   {
     // Only these routes open the live event stream; /d/:token must not.
     element: <LabLayout />,
+    errorElement: <LabRouteError />,
     children: [
       { path: '/portal', element: <PortalPage /> },
       { path: '/lab/cases', element: <CaseListPage /> },
@@ -30,4 +33,6 @@ export const router = createBrowserRouter([
       },
     ],
   },
-])
+]
+
+export const router = createBrowserRouter(routes)

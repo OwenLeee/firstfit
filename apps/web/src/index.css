@@ -2354,6 +2354,11 @@ input[type='radio'] {
   margin-top: 3px;
 }
 
+/* A way out under an error: reload or try again */
+.dentist-message + .btn {
+  margin-top: var(--ff-s-3);
+}
+
 .dentist-card.is-done {
   border-color: var(--ff-pass);
 }

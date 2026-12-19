@@ -27,7 +27,10 @@ const STAMPS: Record<Status, { glyph: GlyphName; tone: Tone }> = {
 
 /** A case status as a stamp: word plus shape, never colour alone. */
 export function StatusStamp({ status }: { status: Status }) {
-  const { glyph, tone } = STAMPS[status]
+  const stamp = STAMPS[status] as (typeof STAMPS)[Status] | undefined
+  // A status added to the API after this bundle was built: no shape, raw text.
+  if (!stamp) return <span className="stamp s-neutral">{status}</span>
+  const { glyph, tone } = stamp
   return (
     <span className={`stamp s-${tone}`}>
       <Glyph name={glyph} />
