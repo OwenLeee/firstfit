@@ -19,9 +19,11 @@ export function CaseTimeline({
 }: {
   timeline: CaseDetail['timeline']
 }) {
-  const scanAt = new Date(timeline[0]?.at ?? Date.now()).getTime()
   const waiting = timeline.some((s) => s.at === null)
   const now = useNow(waiting)
+  // Until the scan has a time of its own, count from now.
+  const firstAt = timeline[0]?.at
+  const scanAt = firstAt ? new Date(firstAt).getTime() : now
   return (
     <section aria-labelledby="timeline-h">
       <div className="sec-h">

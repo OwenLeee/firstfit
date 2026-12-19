@@ -10,25 +10,30 @@ interface Props {
 
 interface State {
   failed: boolean
+  /** The resetKeys of the last render, to tell when they change. */
+  resetKeys: readonly unknown[]
 }
+
+const sameKeys = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i])
 
 /** Catches render and load errors from the 3D view so the page survives. */
 export class ViewerErrorBoundary extends Component<Props, State> {
-  state: State = { failed: false }
+  state: State = { failed: false, resetKeys: this.props.resetKeys ?? [] }
 
-  static getDerivedStateFromError(): State {
+  static getDerivedStateFromError(): Partial<State> {
     return { failed: true }
+  }
+
+  // New keys (e.g. fresh URLs) clear a failure before the next render.
+  static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
+    const keys = props.resetKeys ?? []
+    if (sameKeys(state.resetKeys, keys)) return null
+    return { failed: false, resetKeys: keys }
   }
 
   componentDidCatch(error: unknown) {
     console.error('3D view failed', error)
-  }
-
-  componentDidUpdate(prev: Props) {
-    const a = prev.resetKeys ?? []
-    const b = this.props.resetKeys ?? []
-    const changed = a.length !== b.length || a.some((v, i) => v !== b[i])
-    if (this.state.failed && changed) this.setState({ failed: false })
   }
 
   // Does not reset itself: the view remounts once resetKeys change, i.e. once

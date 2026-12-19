@@ -81,4 +81,13 @@ describe('CaseTimeline', () => {
     )
     expect(at('Rx confirmed by Lab technician')).toBeLessThan(at('Decided'))
   })
+
+  it('counts from now while the scan itself has no time yet', () => {
+    const html = renderToStaticMarkup(
+      <CaseTimeline
+        timeline={[{ key: 'scan-submitted', label: 'Scan submitted', at: null }]}
+      />,
+    )
+    expect(html).toContain('since scan 0 s')
+  })
 })
