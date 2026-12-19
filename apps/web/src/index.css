@@ -3363,7 +3363,7 @@ input[type='radio'] {
 
   /* Tab labels stay on one line; the row scrolls sideways if it must. */
   .tabs {
-    gap: var(--ff-s-4);
+    gap: var(--ff-s-3);
     overflow-x: auto;
   }
 

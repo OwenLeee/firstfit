@@ -80,6 +80,14 @@ export function CaseListPage() {
     setParams(listUrl(tab, lastPage(data.total, data.pageSize)), { replace: true })
   }, [tab, data, isPlaceholderData, pastEnd, setParams])
 
+  // On a phone the tab row can scroll sideways; keep the selected tab in view.
+  const tablist = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    tablist.current
+      ?.querySelector<HTMLElement>('[aria-selected="true"]')
+      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [tab, reviewTotal])
+
   // After a page change, the new rows take focus and their top is shown, so a
   // keyboard user is not left on a button that has just been disabled.
   const table = useRef<HTMLTableElement>(null)
@@ -113,7 +121,7 @@ export function CaseListPage() {
       <div className="page-head">
         <h1>Lab cases</h1>
       </div>
-      <div className="tabs" role="tablist" aria-label="Case filter">
+      <div ref={tablist} className="tabs" role="tablist" aria-label="Case filter">
         {tabs.map((t) => (
           <button
             key={t.key}
