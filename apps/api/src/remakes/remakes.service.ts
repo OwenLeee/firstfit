@@ -23,6 +23,7 @@ import {
   GuaranteeStatus,
   QcFindingType,
 } from '../generated/prisma/enums.js';
+import { WrongStatus } from '../case-steps.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
 import type {
   LogRemakeRequestDto,
@@ -46,13 +47,6 @@ export const NOTE_REQUIRED =
 
 /** The policy rate when a lab has no guarantee policy row: the schema's default. */
 export const DEFAULT_EXCLUDED_CHARGE_RATE_PCT = 50;
-
-/** 409 whose body names the status the case has now. */
-export class WrongStatus extends HttpException {
-  constructor(message: string, status: CaseStatus) {
-    super({ message, status }, HttpStatus.CONFLICT);
-  }
-}
 
 const SHIPPABLE = new Set<CaseStatus>([
   CaseStatus.QC_PASSED,

@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ChainStatusDto, QcFindingDto } from '../cases/finding-dto.js';
 import {
-  CaseStatus,
   DecidedBy,
   DecisionChoice,
   GuaranteeStatus,
@@ -312,15 +311,4 @@ export class RemakeViewDto {
   evidence: RemakeEvidenceDto;
 }
 
-/** A refusal because the case is not in a status that takes this step. */
-export class WrongStatusDto {
-  @ApiProperty({ type: String })
-  message: string;
-
-  @ApiProperty({
-    enum: CaseStatus,
-    enumName: 'CaseStatus',
-    description: 'The status the case has now',
-  })
-  status: CaseStatus;
-}
+export { WrongStatusDto } from '../case-steps.js';

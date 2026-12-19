@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { ApiProperty } from '@nestjs/swagger';
+import { requiredText } from '../case-steps.js';
 import { CaseStatus } from '../generated/prisma/enums.js';
 import { NAME_MAX_LENGTH, NOTE_MAX_LENGTH } from '../text-limits.js';
 
@@ -36,15 +37,6 @@ export class FollowUpRequestDto {
 export class FollowUpResultDto {
   @ApiProperty({ enum: CaseStatus, enumName: 'CaseStatus' })
   status: CaseStatus;
-}
-
-/** A trimmed string of 1 to `max` characters, else 400 naming the field. */
-export function requiredText(value: unknown, field: string, max: number) {
-  const text = typeof value === 'string' ? value.trim() : '';
-  if (text === '' || text.length > max) {
-    throw new BadRequestException(`${field} must be 1 to ${max} characters`);
-  }
-  return text;
 }
 
 /** The follow-up body, checked by hand (the API has no global validation pipe). */
