@@ -54,5 +54,9 @@ describe('estimates as shown', () => {
       Number(i.value.replace('$', '')),
     );
     expect((covered + goodwill) * cost).toBe(dto.usd);
+    // The period is the cases' scan dates, not the dates of the decisions.
+    expect(dto.inputs[0].source).toBe(
+      "Lab decisions on remakes of this dentist's cases scanned in the period",
+    );
   });
 });

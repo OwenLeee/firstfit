@@ -148,7 +148,10 @@ function Figures({ d }: { d: DoctorDetail }) {
               </>
             )}
           </p>
-          <p className="caption">From sending a decision request to the answer.</p>
+          <p className="caption">
+            From sending a decision request to the answer, taken from the latest request sent on
+            each case. A reply by anyone at the practice counts.
+          </p>
         </Section>
         <Section title="Rescans">
           <p className="figure">

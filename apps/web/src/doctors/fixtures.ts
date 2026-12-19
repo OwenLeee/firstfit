@@ -97,12 +97,12 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
         {
           name: 'Remakes covered by the guarantee',
           value: '1',
-          source: "Lab decisions on this dentist's remakes in the period",
+          source: "Lab decisions on remakes of this dentist's cases scanned in the period",
         },
         {
           name: 'Remakes waived as goodwill',
           value: '1',
-          source: "Lab decisions on this dentist's remakes in the period",
+          source: "Lab decisions on remakes of this dentist's cases scanned in the period",
         },
         { name: 'Average remake cost', value: '$70', source: 'assumed' },
       ],

@@ -140,12 +140,14 @@ export function guaranteeCostDto(
       {
         name: 'Remakes covered by the guarantee',
         value: String(g.covered),
-        source: "Lab decisions on this dentist's remakes in the period",
+        source:
+          "Lab decisions on remakes of this dentist's cases scanned in the period",
       },
       {
         name: 'Remakes waived as goodwill',
         value: String(g.goodwill),
-        source: "Lab decisions on this dentist's remakes in the period",
+        source:
+          "Lab decisions on remakes of this dentist's cases scanned in the period",
       },
       {
         name: 'Average remake cost',
