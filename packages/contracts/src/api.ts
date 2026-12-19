@@ -947,6 +947,11 @@ export interface components {
         FollowUpResultDto: {
             status: components["schemas"]["CaseStatus"];
         };
+        WrongStatusDto: {
+            message: string;
+            /** @description The status the case has now */
+            status: components["schemas"]["CaseStatus"];
+        };
         ShipRequestDto: {
             /** @description Who shipped the case */
             shippedBy: string;
@@ -954,11 +959,6 @@ export interface components {
         ShipResultDto: {
             /** Format: date-time */
             shippedAt: string;
-        };
-        WrongStatusDto: {
-            message: string;
-            /** @description The status the case has now */
-            status: components["schemas"]["CaseStatus"];
         };
         LogRemakeRequestDto: {
             reason: components["schemas"]["RemakeReason"];
@@ -1581,7 +1581,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WrongStatusDto"];
+                };
             };
         };
     };

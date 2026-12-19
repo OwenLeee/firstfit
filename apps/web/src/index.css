@@ -1761,6 +1761,23 @@ input[type='radio'] {
   background: var(--ff-sheet-alt);
 }
 
+/* The case page's conflict notice: a step that was not recorded */
+.case-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ff-s-3);
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--ff-s-4);
+  padding: var(--ff-s-3) var(--ff-s-4);
+  border: 1px solid var(--ff-rule-strong);
+  border-left: 4px solid var(--ff-ink);
+  border-radius: var(--ff-radius);
+  background: var(--ff-sheet-alt);
+  color: var(--ff-ink);
+  font-weight: 600;
+}
+
 /* Follow-up: the lab's record of a call */
 .follow-up {
   margin-top: var(--ff-s-5);
@@ -2495,6 +2512,14 @@ input[type='radio'] {
 }
 
 @media (max-width: 640px) {
+  /* Touch targets: every one-line field is at least 44 px tall. */
+  .review-editor input,
+  .confirm-rx select,
+  .confirm-rx input[type='text'],
+  .follow-up-form input[type='text'] {
+    min-height: 44px;
+  }
+
   .shell {
     width: 100%;
     margin: 0;

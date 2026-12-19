@@ -21,6 +21,7 @@ globalThis.fetch = (async (input: Request) => {
 }) as typeof fetch
 
 const { FollowUpForm } = await import('./FollowUpForm')
+const { CaseNoticeBanner, CaseNoticeProvider } = await import('../cases/CaseNotice')
 
 const PROCEED_CONSEQUENCE = 'The clearance guarantee does not apply to tooth 36.'
 
@@ -63,7 +64,10 @@ function renderForm(c: CaseDetail) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <FollowUpForm c={c} />
+      <CaseNoticeProvider>
+        <CaseNoticeBanner />
+        <FollowUpForm c={c} />
+      </CaseNoticeProvider>
     </QueryClientProvider>,
   )
 }
@@ -146,6 +150,6 @@ describe('FollowUpForm', () => {
     fireEvent.click(submit())
 
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('Ready for design')
+    expect(alert.textContent).toContain('Not recorded: the case is now Ready for design.')
   })
 })

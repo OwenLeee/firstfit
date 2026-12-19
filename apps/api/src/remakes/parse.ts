@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { isCalendarDate } from '../dates.js';
-import { requiredText } from '../follow-up/parse.js';
+import { requiredText } from '../case-steps.js';
 import { NAME_MAX_LENGTH, NOTE_MAX_LENGTH } from '../text-limits.js';
 import { RemakeOutcome, RemakeReason } from '../generated/prisma/enums.js';
 import type {

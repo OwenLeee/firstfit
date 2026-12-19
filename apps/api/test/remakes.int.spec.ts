@@ -8,6 +8,7 @@ import { REFERENCE_IDS } from '../src/reference/reference-data.js';
 import { LabApp, MESSAGE } from './lab-app.js';
 import {
   clearanceResponse,
+  noShadeRx,
   ROI,
   startedCase,
   storylineRx,
@@ -375,6 +376,57 @@ describe('Ship and log a remake (integration)', () => {
 
     expect(res.body).toMatchObject({ status: CaseStatus.READY_FOR_DESIGN });
     expect(await lab.prisma.remake.count()).toBe(0);
+  });
+
+  it('a remake logged on a case whose log was tampered with after shipping shows the broken chain', async () => {
+    const id = await shippedExcluded();
+    const shipped = (await lab.load(id)).events.at(-1)!;
+    expect(kindOf(shipped)).toBe('shipped');
+    // Edited in place after the fact: the stored hash no longer matches.
+    await lab.prisma.caseEvent.update({
+      where: { id: shipped.id },
+      data: { actor: 'Someone else' },
+    });
+
+    await logRemake(id).expect(201);
+
+    const body = await detail(id);
+    expect(body.chain).toEqual({ valid: false, brokenAtSeq: shipped.seq });
+    expect(body.remake.evidence.chain).toEqual(body.chain);
+  });
+
+  it('a passed case shipped while its Rx was unsettled suggests technician judges', async () => {
+    const { id, qcRunId } = await startedCase(lab.prisma, lab.h);
+    lab.h.clearance.mockResolvedValue(clearanceResponse(1.2));
+    lab.h.rxExtract.mockResolvedValue(noShadeRx());
+    await lab.h.qcWorker.handle(id, qcRunId);
+    await lab.h.rxWorker.handle(id);
+    const passed = await lab.load(id);
+    expect(passed.status).toBe(CaseStatus.QC_PASSED);
+    expect(passed.guaranteeStatus).toBe(GuaranteeStatus.PENDING_RX);
+    await ship(id).expect(200);
+    expect((await lab.load(id)).events.at(-1)!.payload).toMatchObject({
+      kind: 'shipped',
+      guarantee_status: 'PENDING_RX',
+    });
+
+    await logRemake(id, { reason: 'HIGH_OCCLUSION' }).expect(201);
+
+    const remake = await lab.prisma.remake.findUniqueOrThrow({
+      where: { caseId: id },
+    });
+    expect(remake).toMatchObject({
+      suggestion: 'TECHNICIAN_JUDGES',
+      shippedGuaranteeStatus: 'PENDING_RX',
+    });
+    expect(remake.suggestionBasis).toMatchObject({
+      reasonGroup: 'clearance',
+      hasQcRecord: true,
+      shippedGuaranteeStatus: 'PENDING_RX',
+    });
+    const view = (await detail(id)).remake;
+    expect(view.evidence.shippedGuaranteeStatus).toBe('PENDING_RX');
+    expect(view.evidence.chain).toEqual({ valid: true, brokenAtSeq: null });
   });
 
   it('detail shows the remake with evidence and a verified chain', async () => {

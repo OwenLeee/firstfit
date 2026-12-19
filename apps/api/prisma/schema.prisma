@@ -349,7 +349,7 @@ model Remake {
   requestedOn            DateTime            @db.Date
   note                   String              @default("")
   loggedBy               String
-  loggedAt               DateTime            @default(now()) @db.Timestamptz(3)
+  loggedAt               DateTime            @db.Timestamptz(3)
   suggestion             GuaranteeSuggestion
   suggestedChargeRatePct Int?
   /// SuggestionBasis: what the suggestion was computed from.

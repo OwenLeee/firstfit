@@ -736,7 +736,14 @@
             "description": "No case with this id"
           },
           "409": {
-            "description": "The case is not in FOLLOW_UP (an outcome may already be recorded); `status` is the status it has now"
+            "description": "The case is not in FOLLOW_UP (an outcome may already be recorded); `status` is the status it has now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WrongStatusDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3292,6 +3299,26 @@
           "status"
         ]
       },
+      "WrongStatusDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "description": "The status the case has now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "status"
+        ]
+      },
       "ShipRequestDto": {
         "type": "object",
         "properties": {
@@ -3316,26 +3343,6 @@
         },
         "required": [
           "shippedAt"
-        ]
-      },
-      "WrongStatusDto": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "status": {
-            "description": "The status the case has now",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CaseStatus"
-              }
-            ]
-          }
-        },
-        "required": [
-          "message",
-          "status"
         ]
       },
       "LogRemakeRequestDto": {

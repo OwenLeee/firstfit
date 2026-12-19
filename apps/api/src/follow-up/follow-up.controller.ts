@@ -17,6 +17,7 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
+import { WrongStatusDto } from '../case-steps.js';
 import { FollowUpService } from './follow-up.service.js';
 import {
   FollowUpRequestDto,
@@ -46,6 +47,7 @@ export class FollowUpController {
   })
   @ApiNotFoundResponse({ description: 'No case with this id' })
   @ApiConflictResponse({
+    type: WrongStatusDto,
     description:
       'The case is not in FOLLOW_UP (an outcome may already be recorded); `status` is the status it has now',
   })

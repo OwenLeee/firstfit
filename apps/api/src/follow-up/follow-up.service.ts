@@ -1,10 +1,4 @@
-import {
-  ConflictException,
-  HttpException,
-  HttpStatus,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import {
   CaseTransitionsService,
   IllegalTransitionError,
@@ -14,6 +8,7 @@ import {
   DecisionChoice,
   DecisionStatus,
 } from '../generated/prisma/enums.js';
+import { WrongStatus } from '../case-steps.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { excludeGuaranteeForProceed } from '../qc/guarantee.js';
 import type {
@@ -28,15 +23,9 @@ const TARGET: Record<FollowUpOutcome, CaseStatus> = {
 };
 
 /** 409 whose body names the status the case has now. */
-class NotInFollowUp extends HttpException {
+class NotInFollowUp extends WrongStatus {
   constructor(status: CaseStatus) {
-    super(
-      {
-        message: 'This case is no longer waiting for a follow-up.',
-        status,
-      },
-      HttpStatus.CONFLICT,
-    );
+    super('This case is no longer waiting for a follow-up.', status);
   }
 }
 

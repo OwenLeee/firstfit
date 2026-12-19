@@ -27,7 +27,7 @@ export type PlannedTransition = {
    * A second step from `to`, recorded in the same transaction as its own
    * event chained to the first. Either both events commit or neither does.
    */
-  then?: { to: CaseStatus; payload: Record<string, unknown> };
+  next?: { to: CaseStatus; payload: Record<string, unknown> };
   apply?: (tx: TxClient) => Promise<void>;
 };
 
@@ -179,9 +179,9 @@ export class CaseTransitionsService {
    * Runs `plan` under the case's row lock and records the transition it
    * returns, all in one transaction: lock, read the case, plan, check the
    * transition table, append the event, update the status, apply. A plan
-   * with `then` records two steps: both are checked before anything is
+   * with `next` records two steps: both are checked before anything is
    * written, both events are appended in order, the status becomes
-   * `then.to`, and only that final status is published. A `null`
+   * `next.to`, and only that final status is published. A `null`
    * plan records nothing and returns null; anything the plan throws (an
    * HttpException included) reaches the caller unchanged and rolls back.
    *
@@ -207,9 +207,14 @@ export class CaseTransitionsService {
       if (!inPlace && !canTransition(from, planned.to)) {
         throw new IllegalTransitionError(from, planned.to);
       }
-      const then = planned.then;
-      if (then && !canTransition(planned.to, then.to)) {
-        throw new IllegalTransitionError(planned.to, then.to);
+      const next = planned.next;
+      // An in-place confirm leaves the status as it is; a chained step after
+      // it would leave the status behind the last event.
+      if (next && inPlace) {
+        throw new Error('An in-place Rx confirm has no chained step');
+      }
+      if (next && !canTransition(planned.to, next.to)) {
+        throw new IllegalTransitionError(planned.to, next.to);
       }
       let event = await this.appendEvent(
         tx,
@@ -219,17 +224,17 @@ export class CaseTransitionsService {
         actor,
         planned.payload,
       );
-      if (then) {
+      if (next) {
         event = await this.appendEvent(
           tx,
           caseId,
           planned.to,
-          then.to,
+          next.to,
           actor,
-          then.payload,
+          next.payload,
         );
       }
-      const to = then?.to ?? planned.to;
+      const to = next?.to ?? planned.to;
       if (!inPlace) {
         await tx.case.update({ where: { id: caseId }, data: { status: to } });
       }

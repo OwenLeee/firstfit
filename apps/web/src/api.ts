@@ -1,6 +1,7 @@
 import type { components, paths } from '@firstfit/contracts/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import createClient from 'openapi-fetch'
+import { useCaseNotice } from './cases/case-notice'
 import { formatStatus } from './format'
 
 export type CaseSummary = components['schemas']['CaseSummaryDto']
@@ -17,6 +18,22 @@ export type QcFinding = components['schemas']['QcFindingDto']
 export const api = createClient<paths>({
   baseUrl: new URL('/api', window.location.origin).href,
 })
+
+/**
+ * A step refused with 409 because the case has moved on. Its message is the
+ * page-level notice: "Not recorded: …" with what the case has now.
+ */
+export class ConflictError extends Error {}
+
+/** The notice for a 409 whose body names the case's status now. */
+export function statusConflict(error: unknown, fallback: string): ConflictError {
+  const status = (error as { status?: unknown } | undefined)?.status
+  return new ConflictError(
+    typeof status === 'string'
+      ? `Not recorded: the case is now ${formatStatus(status)}.`
+      : `Not recorded: ${fallback}`,
+  )
+}
 
 /** A request the API answered with an error status. */
 export class HttpError extends Error {
@@ -172,6 +189,7 @@ export type RxConfirmFields = Omit<
 
 export function useConfirmRx(caseId: string) {
   const queryClient = useQueryClient()
+  const notice = useCaseNotice()
   return useMutation({
     mutationFn: async (fields: RxConfirmFields) => {
       const { error, response } = await api.POST('/cases/{id}/rx/confirm', {
@@ -185,6 +203,8 @@ export function useConfirmRx(caseId: string) {
       }
       if (!response.ok) throw failed('Confirming the Rx', response)
     },
+    // Something was recorded: an earlier conflict notice is out of date.
+    onSuccess: () => notice.clear(),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
   })
 }
@@ -192,11 +212,26 @@ export function useConfirmRx(caseId: string) {
 export type FollowUpOutcome = components['schemas']['FollowUpOutcome']
 
 /**
+ * Mutation callbacks that send a 409 to the page's conflict notice and clear
+ * it on success. They run before onSettled refetches the case, so they still
+ * reach the page when the form that asked has unmounted.
+ */
+function reportsConflicts(notice: ReturnType<typeof useCaseNotice>) {
+  return {
+    onSuccess: () => notice.clear(),
+    onError: (err: Error) => {
+      if (err instanceof ConflictError) notice.report(err.message)
+    },
+  }
+}
+
+/**
  * Records what was agreed on a follow-up call. A 409 means the case has
  * moved on: the error names the status it has now.
  */
 export function useFollowUp(caseId: string) {
   const queryClient = useQueryClient()
+  const notice = useCaseNotice()
   return useMutation({
     mutationFn: async (body: {
       outcome: FollowUpOutcome
@@ -208,12 +243,7 @@ export function useFollowUp(caseId: string) {
         body,
       })
       if (response.status === 409) {
-        const status = (error as { status?: unknown } | undefined)?.status
-        throw new Error(
-          typeof status === 'string'
-            ? `Not recorded: the case is now ${formatStatus(status)}.`
-            : apiMessage(error, 'This case is no longer waiting for a follow-up.'),
-        )
+        throw statusConflict(error, 'the case is no longer waiting for a follow-up.')
       }
       if (response.status === 400) {
         throw new Error(apiMessage(error, 'The outcome could not be recorded.'))
@@ -221,12 +251,14 @@ export function useFollowUp(caseId: string) {
       if (!data) throw failed('Recording the outcome', response)
       return data
     },
+    ...reportsConflicts(notice),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
   })
 }
 
 export function useSendDecision(caseId: string) {
   const queryClient = useQueryClient()
+  const notice = useCaseNotice()
   return useMutation({
     mutationFn: async (message: DecisionDraft) => {
       const { data, error, response } = await api.POST(
@@ -250,6 +282,7 @@ export function useSendDecision(caseId: string) {
       if (!response.ok) throw failed('Sending to the dentist', response)
       return data
     },
+    onSuccess: () => notice.clear(),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
       void queryClient.invalidateQueries({ queryKey: ['decisions'] })
