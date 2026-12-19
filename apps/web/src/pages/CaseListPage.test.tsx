@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { CaseSummary } from '../api'
 
 const base: CaseSummary = {
@@ -58,12 +58,52 @@ const cases: CaseSummary[] = [
   },
 ]
 
-const net = { status: 200 }
-globalThis.fetch = (async () =>
-  new Response(JSON.stringify(net.status === 200 ? cases : {}), {
-    status: net.status,
+/**
+ * The API at the fetch boundary: `all` and `review` are the two views' cases,
+ * newest first, sliced into the requested page as the API does. Each list
+ * request is recorded, and `hold` keeps list answers waiting until released.
+ */
+const net = {
+  status: 200,
+  all: cases,
+  review: [cases[4]],
+  requests: [] as URLSearchParams[],
+  hold: null as Promise<void> | null,
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
     headers: { 'content-type': 'application/json' },
-  })) as typeof fetch
+  })
+
+globalThis.fetch = (async (input: Request) => {
+  const url = new URL(input.url)
+  if (url.pathname === '/api/decisions/auto-sent') return json([])
+  if (url.pathname === '/api/policies') return json([])
+  const q = url.searchParams
+  net.requests.push(q)
+  if (net.hold) await net.hold
+  if (net.status !== 200) return json({}, net.status)
+  const page = Number(q.get('page'))
+  const pageSize = Number(q.get('pageSize'))
+  const list = q.get('view') === 'review' ? net.review : net.all
+  return json({
+    items: list.slice((page - 1) * pageSize, page * pageSize),
+    total: list.length,
+    page,
+    pageSize,
+    reviewTotal: net.review.length,
+  })
+}) as typeof fetch
+
+beforeEach(() => {
+  net.status = 200
+  net.all = cases
+  net.review = [cases[4]]
+  net.requests = []
+  net.hold = null
+})
 
 const { CaseListPage } = await import('./CaseListPage')
 
@@ -218,5 +258,240 @@ describe('CaseListPage when the list fails to load', () => {
     net.status = 200
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('abcdef12')).toBeTruthy()
+  })
+})
+
+/** `n` cases, newest first, with ids whose short form is `case0001` and up. */
+function manyCases(n: number, from = 1): CaseSummary[] {
+  return Array.from({ length: n }, (_, i) => ({
+    ...base,
+    id: `case${String(from + i).padStart(4, '0')}-0000-4000-8000-000000000000`,
+  }))
+}
+
+/** Where the router is, and the browser's back button. */
+function Location() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  return (
+    <>
+      <output aria-label="Location">{location.pathname + location.search}</output>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Browser back
+      </button>
+    </>
+  )
+}
+
+function renderAt(url: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/lab/cases" element={<CaseListPage />} />
+          <Route path="/lab/cases/:id" element={<h1>Case report</h1>} />
+        </Routes>
+        <Location />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+const location = () => screen.getByRole('status', { name: 'Location' }).textContent
+const pager = () => screen.getByRole('navigation', { name: 'Pagination' })
+const nextButton = () =>
+  within(pager()).getByRole('button', { name: 'Next' }) as HTMLButtonElement
+const previousButton = () =>
+  within(pager()).getByRole('button', { name: 'Previous' }) as HTMLButtonElement
+const lastRequest = () => net.requests.at(-1)
+const reviewTab = () => screen.getByRole('tab', { name: /^Needs review/ })
+
+describe('CaseListPage pages', () => {
+  beforeEach(() => {
+    net.all = manyCases(45)
+  })
+
+  it('asks for the first page of every case on first load', async () => {
+    renderAt('/lab/cases')
+    await screen.findByText('case0001')
+
+    expect(net.requests).toHaveLength(1)
+    expect(Object.fromEntries(net.requests[0])).toEqual({
+      view: 'all',
+      page: '1',
+      pageSize: '20',
+    })
+    expect(screen.queryByText('case0021')).toBeNull()
+    expect(within(pager()).getByText('Page 1 of 3')).toBeTruthy()
+    expect(within(pager()).getByText('Cases 1–20 of 45')).toBeTruthy()
+    expect(previousButton().disabled).toBe(true)
+    expect(nextButton().disabled).toBe(false)
+  })
+
+  it('shows the next page from Next, in the URL too', async () => {
+    renderAt('/lab/cases')
+    await screen.findByText('case0001')
+
+    fireEvent.click(nextButton())
+
+    expect(await screen.findByText('case0021')).toBeTruthy()
+    expect(screen.queryByText('case0001')).toBeNull()
+    expect(lastRequest()?.get('page')).toBe('2')
+    expect(location()).toBe('/lab/cases?page=2')
+    expect(within(pager()).getByText('Page 2 of 3')).toBeTruthy()
+    expect(within(pager()).getByText('Cases 21–40 of 45')).toBeTruthy()
+    expect(previousButton().disabled).toBe(false)
+  })
+
+  it('keeps the current rows on screen while the next page loads', async () => {
+    renderAt('/lab/cases')
+    await screen.findByText('case0001')
+    let release = () => {}
+    net.hold = new Promise((resolve) => (release = resolve))
+
+    fireEvent.click(nextButton())
+
+    await waitFor(() => expect(lastRequest()?.get('page')).toBe('2'))
+    expect(screen.getByText('case0001')).toBeTruthy()
+    expect(screen.queryByText('Loading cases…')).toBeNull()
+    release()
+    expect(await screen.findByText('case0021')).toBeTruthy()
+  })
+
+  it('moves focus to the new rows, also on the last page where Next is off', async () => {
+    renderAt('/lab/cases?page=2')
+    await screen.findByText('case0021')
+    nextButton().focus()
+
+    fireEvent.click(nextButton())
+
+    expect(await screen.findByText('case0041')).toBeTruthy()
+    expect(within(pager()).getByText('Cases 41–45 of 45')).toBeTruthy()
+    expect(nextButton().disabled).toBe(true)
+    expect(document.activeElement).toBe(
+      screen.getByRole('table', { name: 'Cases 41–45 of 45' }),
+    )
+
+    fireEvent.click(previousButton())
+
+    expect(await screen.findByText('case0021')).toBeTruthy()
+    expect(document.activeElement).toBe(
+      screen.getByRole('table', { name: 'Cases 21–40 of 45' }),
+    )
+  })
+
+  it('has no page control when every case fits on one page', async () => {
+    net.all = manyCases(20)
+    renderAt('/lab/cases')
+    await screen.findByText('case0020')
+
+    expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull()
+  })
+
+  it('starts on the tab and page the URL names', async () => {
+    net.review = manyCases(25, 101)
+    renderAt('/lab/cases?view=review&page=2')
+
+    expect(await screen.findByText('case0121')).toBeTruthy()
+    expect(Object.fromEntries(net.requests[0])).toEqual({
+      view: 'review',
+      page: '2',
+      pageSize: '20',
+    })
+    expect(reviewTab().getAttribute('aria-selected')).toBe('true')
+    expect(within(pager()).getByText('Page 2 of 2')).toBeTruthy()
+  })
+
+  it('goes back to page 1 when another tab is chosen', async () => {
+    net.review = manyCases(25, 101)
+    renderAt('/lab/cases?page=2')
+    await screen.findByText('case0021')
+
+    fireEvent.click(reviewTab())
+
+    expect(await screen.findByText('case0101')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=review')
+    expect(lastRequest()?.get('view')).toBe('review')
+    expect(lastRequest()?.get('page')).toBe('1')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }))
+
+    expect(await screen.findByText('case0001')).toBeTruthy()
+    expect(location()).toBe('/lab/cases')
+  })
+
+  it('keeps the Auto-sent tab in the URL, without a page', async () => {
+    renderAt('/lab/cases?page=2')
+    await screen.findByText('case0021')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Auto-sent' }))
+
+    expect(await screen.findByText('Nothing was sent automatically yet.')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=auto')
+    expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull()
+  })
+
+  it('replaces a page past the end with the last page', async () => {
+    renderAt('/lab/cases?page=9')
+
+    expect(await screen.findByText('case0041')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?page=3')
+    expect(within(pager()).getByText('Page 3 of 3')).toBeTruthy()
+    // Replaced, not added: back leaves the list instead of returning to page 9.
+    expect(net.requests.map((q) => q.get('page'))).toEqual(['9', '3'])
+  })
+
+  it('drops the page when the view it names has emptied', async () => {
+    net.review = []
+    renderAt('/lab/cases?view=review&page=2')
+
+    expect(await screen.findByText('Nothing needs review.')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=review')
+  })
+
+  it('falls back to the first page of every case for a page or view it does not know', async () => {
+    renderAt('/lab/cases?view=everything&page=two')
+
+    expect(await screen.findByText('case0001')).toBeTruthy()
+    expect(Object.fromEntries(net.requests[0])).toEqual({
+      view: 'all',
+      page: '1',
+      pageSize: '20',
+    })
+    expect(screen.getByRole('tab', { name: 'All' }).getAttribute('aria-selected')).toBe(
+      'true',
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('returns to the same tab and page with the back button after opening a case', async () => {
+    net.review = manyCases(25, 101)
+    renderAt('/lab/cases?view=review&page=2')
+    await screen.findByText('case0121')
+
+    fireEvent.click(screen.getByRole('link', { name: 'case0121' }))
+    expect(await screen.findByRole('heading', { name: 'Case report' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
+
+    expect(await screen.findByText('case0121')).toBeTruthy()
+    expect(location()).toBe('/lab/cases?view=review&page=2')
+    expect(reviewTab().getAttribute('aria-selected')).toBe('true')
+  })
+
+  it("counts the cases needing review from the API's total on every tab and page", async () => {
+    // None of them is on the first page of every case.
+    net.review = manyCases(3, 101)
+    renderAt('/lab/cases')
+    await screen.findByText('case0001')
+    expect(reviewTab().textContent).toBe('Needs review (3)')
+
+    fireEvent.click(nextButton())
+    await screen.findByText('case0021')
+    expect(reviewTab().textContent).toBe('Needs review (3)')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Auto-sent' }))
+    await screen.findByText('Nothing was sent automatically yet.')
+    expect(reviewTab().textContent).toBe('Needs review (3)')
   })
 })

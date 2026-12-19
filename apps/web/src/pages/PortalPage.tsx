@@ -6,7 +6,9 @@ import { StatusStamp } from '../ui/StatusStamp'
 /** Stands in for the dentist's scanner portal. */
 export function PortalPage() {
   const scenarios = useScenarios()
-  const cases = useCases()
+  // The newest 100 cases, the most one request gives; a case put on hold
+  // before those is not offered for a rescan here.
+  const cases = useCases({ view: 'all', page: 1, pageSize: 100 })
   const simulate = useSimulateIntake()
   const rescan = useSimulateRescan()
   // Mutation state updates a tick late, so a fast double click needs its own guard.
@@ -16,7 +18,7 @@ export function PortalPage() {
     inFlight.current.add(key)
     run({ onSettled: () => inFlight.current.delete(key) })
   }
-  const onHold = cases.data?.filter((c) => c.status === 'ON_HOLD') ?? []
+  const onHold = cases.data?.items.filter((c) => c.status === 'ON_HOLD') ?? []
 
   // A rescan stays "submitting" until the refreshed list no longer holds the
   // row, not just until the request settles. Tracked per row.
@@ -43,8 +45,8 @@ export function PortalPage() {
       sync()
     }
   }
-  const heldIds = cases.data
-    ?.filter((c) => c.status === 'ON_HOLD')
+  const heldIds = cases.data?.items
+    .filter((c) => c.status === 'ON_HOLD')
     .map((c) => c.id)
     .join(',')
   // If the list cannot be refreshed, don't leave rescan buttons stuck.

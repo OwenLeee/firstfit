@@ -35,12 +35,15 @@ import { thresholdRange } from '../qc/decide.js';
 import { QcQueue } from '../qc/qc.queue.js';
 import { StorageService } from '../storage/storage.service.js';
 import { verifyCaseLog } from './case-log.js';
+import type { CaseListQuery } from './case-list-query.js';
+import { REVIEW_STATUSES } from './case-state.js';
 import { runFiles } from './run-files.js';
 import { buildTimeline } from './timeline.js';
 import type { Roi } from './case-transitions.service.js';
 import type {
   CaseDetailDto,
   CaseEventDto,
+  CasePageDto,
   CaseSummaryDto,
   Point3,
   QcFindingDto,
@@ -163,18 +166,47 @@ export class CasesService {
     private readonly queue: QcQueue,
   ) {}
 
-  async list(): Promise<CaseSummaryDto[]> {
-    const cases = await this.prisma.case.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        ...doctorName,
-        decisions: { ...latestDecision, select: { approvalMode: true } },
-        qcRuns: { ...latestRun, select: { minClearanceMm: true } },
-        rxExtraction: { select: { response: true } },
+  /**
+   * One page of the case list and its counts, read in one repeatable-read
+   * snapshot so that the page, `total` and `reviewTotal` agree. Newest first,
+   * with the id breaking ties so that every case is on exactly one page.
+   */
+  async list({ page, pageSize, view }: CaseListQuery): Promise<CasePageDto> {
+    const needsReview = { status: { in: [...REVIEW_STATUSES] } };
+    const where = view === 'review' ? needsReview : {};
+    const skip = (page - 1) * pageSize;
+    const { cases, total, reviewTotal } = await this.prisma.$transaction(
+      async (tx) => {
+        const total = await tx.case.count({ where });
+        const reviewTotal =
+          view === 'review'
+            ? total
+            : await tx.case.count({ where: needsReview });
+        // Past the last page there is nothing to read.
+        const cases =
+          skip >= total
+            ? []
+            : await tx.case.findMany({
+                where,
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                skip,
+                take: pageSize,
+                include: {
+                  ...doctorName,
+                  decisions: {
+                    ...latestDecision,
+                    select: { approvalMode: true },
+                  },
+                  qcRuns: { ...latestRun, select: { minClearanceMm: true } },
+                  rxExtraction: { select: { response: true } },
+                },
+              });
+        return { cases, total, reviewTotal };
       },
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
     const thresholds = await this.labThresholds();
-    return cases.map((c) =>
+    const items = cases.map((c) =>
       toSummary(
         c,
         c.qcRuns[0],
@@ -185,6 +217,7 @@ export class CasesService {
         ),
       ),
     );
+    return { items, total, page, pageSize, reviewTotal };
   }
 
   async get(id: string): Promise<CaseDetailDto> {

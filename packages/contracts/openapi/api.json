@@ -4,20 +4,57 @@
     "/cases": {
       "get": {
         "operationId": "CasesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "review"
+              ],
+              "default": "all"
+            },
+            "description": "`all` lists every case; `review` only the cases that need review"
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "description": "Page number, from 1; a page past the last one is empty"
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/CaseSummaryDto"
-                  }
+                  "$ref": "#/components/schemas/CasePageDto"
                 }
               }
             }
+          },
+          "400": {
+            "description": "page, pageSize or view is not one of its allowed values, or is given more than once"
           }
         },
         "tags": [
@@ -792,6 +829,46 @@
           "createdAt",
           "updatedAt",
           "thresholdRangeMm"
+        ]
+      },
+      "CasePageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "The cases on this page, newest first (by creation time, then by id); empty past the last page",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseSummaryDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of cases in the requested view"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "This page, from 1"
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Cases per page"
+          },
+          "reviewTotal": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of cases that need review (PENDING_REVIEW, RX_REVIEW, FOLLOW_UP) in the whole list, whatever the view"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "reviewTotal"
         ]
       },
       "Material": {

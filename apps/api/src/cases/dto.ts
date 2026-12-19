@@ -5,6 +5,8 @@ import {
 } from '@nestjs/swagger';
 import { CaseDecisionDto } from '../decisions/dto.js';
 import { SHADE_MAX_LENGTH } from '../rx/confirm-fields.js';
+import { PAGE_SIZE_MAX } from './case-list-query.js';
+import { REVIEW_STATUSES } from './case-state.js';
 import {
   ApprovalMode,
   CaseStatus,
@@ -92,6 +94,45 @@ export class CaseSummaryDto {
       "While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise",
   })
   thresholdRangeMm: ThresholdRangeDto | null;
+}
+
+/** One page of the case list, with the counts the list's tabs show. */
+export class CasePageDto {
+  @ApiProperty({
+    type: [CaseSummaryDto],
+    description:
+      'The cases on this page, newest first (by creation time, then by id); empty past the last page',
+  })
+  items: CaseSummaryDto[];
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: 'Number of cases in the requested view',
+  })
+  total: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    description: 'This page, from 1',
+  })
+  page: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    maximum: PAGE_SIZE_MAX,
+    description: 'Cases per page',
+  })
+  pageSize: number;
+
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description: `Number of cases that need review (${REVIEW_STATUSES.join(', ')}) in the whole list, whatever the view`,
+  })
+  reviewTotal: number;
 }
 
 export class RxFindingDetailDto {

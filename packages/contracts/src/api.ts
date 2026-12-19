@@ -284,6 +284,18 @@ export interface components {
             /** @description While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise */
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
         };
+        CasePageDto: {
+            /** @description The cases on this page, newest first (by creation time, then by id); empty past the last page */
+            items: components["schemas"]["CaseSummaryDto"][];
+            /** @description Number of cases in the requested view */
+            total: number;
+            /** @description This page, from 1 */
+            page: number;
+            /** @description Cases per page */
+            pageSize: number;
+            /** @description Number of cases that need review (PENDING_REVIEW, RX_REVIEW, FOLLOW_UP) in the whole list, whatever the view */
+            reviewTotal: number;
+        };
         /** @enum {string} */
         Material: "ZIRCONIA" | "LITHIUM_DISILICATE" | "PFM" | "FULL_METAL" | "OTHER";
         /** @enum {string} */
@@ -754,7 +766,13 @@ export type $defs = Record<string, never>;
 export interface operations {
     CasesController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `all` lists every case; `review` only the cases that need review */
+                view?: "all" | "review";
+                pageSize?: number;
+                /** @description Page number, from 1; a page past the last one is empty */
+                page?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -766,8 +784,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CaseSummaryDto"][];
+                    "application/json": components["schemas"]["CasePageDto"];
                 };
+            };
+            /** @description page, pageSize or view is not one of its allowed values, or is given more than once */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

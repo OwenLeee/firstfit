@@ -19,6 +19,17 @@ export const TRANSITIONS: Record<CaseStatus, CaseStatus[]> = {
   [S.REMAKE_IN_PROGRESS]: [],
 };
 
+/**
+ * The statuses in which a case waits for the lab: a drafted message to
+ * review, an Rx question to settle, or a dentist who asked for a call or did
+ * not answer. The case list's review view and its count use this.
+ */
+export const REVIEW_STATUSES: readonly CaseStatus[] = [
+  S.PENDING_REVIEW,
+  S.RX_REVIEW,
+  S.FOLLOW_UP,
+];
+
 export function canTransition(from: CaseStatus, to: CaseStatus): boolean {
   return TRANSITIONS[from].includes(to);
 }

@@ -732,6 +732,34 @@ input[type='radio'] {
   overflow-x: auto;
 }
 
+/* Takes focus after a page change only to move the reading point; the rows
+   that follow carry their own focus rings. */
+.case-register:focus {
+  outline: none;
+}
+
+/* Previous and Next under the register, with where the list is. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ff-s-3) var(--ff-s-4);
+  padding-top: var(--ff-s-4);
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-2);
+}
+
+.pager-range {
+  color: var(--ff-ink-3);
+}
+
+.pager-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--ff-s-3);
+}
+
 .register {
   width: 100%;
   border-collapse: collapse;
@@ -2456,6 +2484,11 @@ input[type='radio'] {
 
   .case-register .reading {
     grid-template-columns: 86px minmax(0, 1fr);
+  }
+
+  .pager-steps {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .live .live-text {

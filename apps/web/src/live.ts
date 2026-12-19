@@ -23,7 +23,7 @@ export function useLiveUpdates(): LiveState {
     let retry: ReturnType<typeof setTimeout> | undefined
     let delay = RETRY_FIRST_MS
     const refresh = () => {
-      // ['cases'] also covers ['cases', id].
+      // ['cases'] also covers each case, ['cases', id], and each list page.
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
       void queryClient.invalidateQueries({ queryKey: ['decisions'] })
     }

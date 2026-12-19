@@ -10,6 +10,7 @@ const net = vi.hoisted(() => ({
   rescanFails: null as string | null,
   listGets: 0,
   listFails: false,
+  listQuery: '',
 }))
 
 const json = (body: unknown) =>
@@ -44,8 +45,15 @@ globalThis.fetch = (async (input: Request) => {
   }
   if (url.pathname.endsWith('/intake/scenarios')) return json(scenarios)
   net.listGets += 1
+  net.listQuery = url.search
   if (net.listFails) return new Response(null, { status: 500 })
-  return json(net.cases)
+  return json({
+    items: net.cases,
+    total: net.cases.length,
+    page: 1,
+    pageSize: 100,
+    reviewTotal: 0,
+  })
 }) as typeof fetch
 
 const { PortalPage } = await import('./PortalPage')
@@ -86,6 +94,16 @@ describe('PortalPage on-hold rows', () => {
       new Date('2026-03-05T16:45:00.000Z').toLocaleString(),
     )
     expect(rows[0].textContent).not.toBe(rows[1].textContent)
+  })
+
+  it('looks for cases on hold among the newest 100 cases', async () => {
+    renderPage()
+    await screen.findAllByRole('listitem')
+    expect(Object.fromEntries(new URLSearchParams(net.listQuery))).toEqual({
+      view: 'all',
+      page: '1',
+      pageSize: '100',
+    })
   })
 })
 

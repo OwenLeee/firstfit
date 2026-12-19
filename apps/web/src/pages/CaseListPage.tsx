@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { type Ref, useEffect, useRef } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import {
+  type CaseListView,
   type CaseSummary,
   useAutoSent,
   useCases,
@@ -18,27 +19,67 @@ import {
 } from '../format'
 import { Glyph } from '../ui/Glyph'
 import { LoadError } from '../ui/LoadError'
+import { lastPage, pageRange } from '../ui/page-range'
+import { Pagination } from '../ui/Pagination'
 import { StatusStamp } from '../ui/StatusStamp'
 import { ToleranceBar, ToleranceScale } from '../ui/ToleranceBar'
 
-type Tab = 'all' | 'review' | 'auto'
+type Tab = CaseListView | 'auto'
 
-const REVIEW_STATUSES: CaseSummary['status'][] = [
-  'PENDING_REVIEW',
-  'RX_REVIEW',
-  'FOLLOW_UP',
-]
+const TABS: readonly Tab[] = ['all', 'review', 'auto']
+
+/**
+ * The tab and page in the URL (`?view=review&page=2`). A value the page does
+ * not know falls back to the default: every case, page 1.
+ */
+function readListUrl(params: URLSearchParams): { tab: Tab; page: number } {
+  const view = params.get('view')
+  const tab = TABS.find((t) => t === view) ?? 'all'
+  const raw = params.get('page') ?? ''
+  const page = /^[1-9]\d{0,8}$/.test(raw) ? Number(raw) : 1
+  return { tab, page }
+}
+
+/** The URL for a tab and page, leaving out the defaults. */
+function listUrl(tab: Tab, page: number): URLSearchParams {
+  const params = new URLSearchParams()
+  if (tab !== 'all') params.set('view', tab)
+  if (tab !== 'auto' && page > 1) params.set('page', String(page))
+  return params
+}
 
 export function CaseListPage() {
-  const { data: cases, error, isPending, isFetching, refetch } = useCases()
-  const [tab, setTab] = useState<Tab>('all')
-  const needsReview = cases?.filter((c) => REVIEW_STATUSES.includes(c.status))
+  const [params, setParams] = useSearchParams()
+  const { tab, page } = readListUrl(params)
+  // The Auto-sent tab still needs the review count, so it reads the first
+  // page of every case, the one the All tab opens on.
+  const list = useCases(tab === 'auto' ? { view: 'all', page: 1 } : { view: tab, page })
+  const { data, error, isPending, isFetching, isPlaceholderData, refetch } = list
+  const reviewTotal = data?.reviewTotal
+  // A page past the end, as after the list shrank or in a typed URL.
+  const pastEnd = data !== undefined && data.page > lastPage(data.total, data.pageSize)
+
+  useEffect(() => {
+    if (tab === 'auto' || !data || isPlaceholderData || !pastEnd) return
+    setParams(listUrl(tab, lastPage(data.total, data.pageSize)), { replace: true })
+  }, [tab, data, isPlaceholderData, pastEnd, setParams])
+
+  // After a page change, the new rows take focus and their top is shown, so a
+  // keyboard user is not left on a button that has just been disabled.
+  const table = useRef<HTMLTableElement>(null)
+  const goToPage = (next: number) => {
+    setParams(listUrl(tab, next))
+    const el = table.current
+    if (!el) return
+    el.focus({ preventScroll: true })
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
+  }
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'all', label: 'All' },
     {
       key: 'review',
-      label: `Needs review${needsReview?.length ? ` (${needsReview.length})` : ''}`,
+      label: `Needs review${reviewTotal ? ` (${reviewTotal})` : ''}`,
     },
     { key: 'auto', label: 'Auto-sent' },
   ]
@@ -56,7 +97,7 @@ export function CaseListPage() {
             role="tab"
             aria-selected={tab === t.key}
             className="tab"
-            onClick={() => setTab(t.key)}
+            onClick={() => setParams(listUrl(t.key, 1))}
           >
             {t.label}
           </button>
@@ -64,7 +105,7 @@ export function CaseListPage() {
       </div>
       {tab !== 'auto' && (
         <>
-          {isPending && (
+          {(isPending || pastEnd) && (
             <p className="state" role="status">
               Loading cases…
             </p>
@@ -76,11 +117,22 @@ export function CaseListPage() {
               retrying={isFetching}
             />
           )}
-          {cases && (
-            <CaseTable
-              cases={tab === 'all' ? cases : (needsReview ?? [])}
-              empty={tab === 'all' ? 'No cases yet.' : 'Nothing needs review.'}
-            />
+          {data && !pastEnd && (
+            <>
+              <CaseTable
+                cases={data.items}
+                label={pageRange('Cases', data)}
+                tableRef={table}
+                empty={tab === 'all' ? 'No cases yet.' : 'Nothing needs review.'}
+              />
+              <Pagination
+                noun="Cases"
+                page={data.page}
+                pageSize={data.pageSize}
+                total={data.total}
+                onPage={goToPage}
+              />
+            </>
           )}
         </>
       )}
@@ -89,11 +141,27 @@ export function CaseListPage() {
   )
 }
 
-function CaseTable({ cases, empty }: { cases: CaseSummary[]; empty: string }) {
+function CaseTable({
+  cases,
+  label,
+  tableRef,
+  empty,
+}: {
+  cases: CaseSummary[]
+  label: string
+  tableRef: Ref<HTMLTableElement>
+  empty: string
+}) {
   if (cases.length === 0) return <p className="state">{empty}</p>
   return (
     <div className="table-scroll">
-      <table className="cases register case-register">
+      {/* Focused after a page change; not a tab stop. */}
+      <table
+        ref={tableRef}
+        tabIndex={-1}
+        aria-label={label}
+        className="cases register case-register"
+      >
         <thead>
           <tr>
             <th>Case</th>

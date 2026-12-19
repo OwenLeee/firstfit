@@ -3,6 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import createClient from 'openapi-fetch'
 
 export type CaseSummary = components['schemas']['CaseSummaryDto']
+export type CasePage = components['schemas']['CasePageDto']
+/** `all` lists every case; `review` only the cases that need the lab's review. */
+export type CaseListView = NonNullable<
+  NonNullable<paths['/cases']['get']['parameters']['query']>['view']
+>
 export type CaseDetail = components['schemas']['CaseDetailDto']
 export type CaseEvent = components['schemas']['CaseEventDto']
 export type QcFinding = components['schemas']['QcFindingDto']
@@ -25,13 +30,38 @@ function failed(what: string, response: Response): Error {
   return new HttpError(what, response.status)
 }
 
-export function useCases() {
+/** Cases per page of the lab case list. */
+export const CASE_PAGE_SIZE = 20
+
+/**
+ * One page of the case list. The key sits under ['cases'], so every case
+ * invalidation refreshes it, and 'list' keeps it apart from a case's
+ * ['cases', id]. While another page of the same view loads, the page shown
+ * before stays as placeholder data; a different view starts empty.
+ */
+export function useCases({
+  view,
+  page,
+  pageSize = CASE_PAGE_SIZE,
+}: {
+  view: CaseListView
+  page: number
+  pageSize?: number
+}) {
   return useQuery({
-    queryKey: ['cases'],
+    queryKey: ['cases', 'list', { view, page, pageSize }] as const,
     queryFn: async () => {
-      const { data, response } = await api.GET('/cases')
+      const { data, response } = await api.GET('/cases', {
+        params: { query: { view, page, pageSize } },
+      })
       if (!data) throw failed('Loading cases', response)
       return data
+    },
+    placeholderData: (previous, previousQuery) => {
+      const before = previousQuery?.queryKey[2]
+      return before?.view === view && before.pageSize === pageSize
+        ? previous
+        : undefined
     },
   })
 }

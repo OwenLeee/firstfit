@@ -42,6 +42,7 @@ const noRouter: DecisionRouter = {
 };
 
 type CaseDetail = apiComponents['schemas']['CaseDetailDto'];
+type CasePage = apiComponents['schemas']['CasePageDto'];
 type ClearanceResponse = components['schemas']['ClearanceResponse'];
 
 const ROI = {
@@ -593,7 +594,8 @@ describe('CasesController (integration)', () => {
     const unresolved = await unresolvedCase(conflictRx());
     const set = await runningCase();
 
-    const list = (await http().get('/cases').expect(200)).body as CaseDetail[];
+    const list = ((await http().get('/cases').expect(200)).body as CasePage)
+      .items;
     const rangeIn = (id: string) =>
       list.find((c) => c.id === id)?.thresholdRangeMm;
 
@@ -798,10 +800,9 @@ describe('CasesController (integration)', () => {
 
     const res = await http().get('/cases').expect(200);
 
-    expect(res.body).toHaveLength(3);
-    const byId = Object.fromEntries(
-      res.body.map((c: { id: string }) => [c.id, c]),
-    );
+    const page = res.body as CasePage;
+    expect(page.items).toHaveLength(3);
+    const byId = Object.fromEntries(page.items.map((c) => [c.id, c]));
     expect(byId[flagged]).toMatchObject({
       status: CaseStatus.QC_FLAGGED,
       minClearanceMm: 0.6,
@@ -864,5 +865,185 @@ describe('CasesController (integration)', () => {
   it('a malformed case id returns 400', async () => {
     await http().get('/cases/unknown').expect(400);
     await http().post('/cases/unknown/qc/retry').expect(400);
+  });
+
+  describe('GET /cases paging', () => {
+    const T0 = Date.parse('2026-03-04T09:00:00.000Z');
+
+    /**
+     * Inserts cases straight into the table, the first one oldest. Each gets
+     * its own creation time one minute apart unless `at` pins them all.
+     */
+    async function listedCases(
+      statuses: CaseStatus[],
+      at?: Date,
+    ): Promise<string[]> {
+      const ids: string[] = [];
+      for (const [i, status] of statuses.entries()) {
+        const createdAt = at ?? new Date(T0 + i * 60_000);
+        const c = await prisma.case.create({
+          data: {
+            status,
+            labId: REFERENCE_IDS.lab,
+            doctorId: REFERENCE_IDS.doctorLee,
+            toothFdi: 36,
+            roi: ROI,
+            rxStructured: {},
+            rxNotes: '',
+            scanSubmittedAt: createdAt,
+            ingestedAt: createdAt,
+            createdAt,
+          },
+        });
+        ids.push(c.id);
+      }
+      return ids;
+    }
+
+    const received = (n: number) =>
+      Array.from({ length: n }, () => CaseStatus.RECEIVED);
+
+    const list = async (query: string) =>
+      (await http().get(`/cases${query}`).expect(200)).body as CasePage;
+
+    const idsOf = (page: CasePage) => page.items.map((c) => c.id);
+
+    it('gives the newest 20 cases of every case by default', async () => {
+      const ids = await listedCases(received(23));
+
+      const page = await list('');
+
+      expect(page).toMatchObject({
+        total: 23,
+        page: 1,
+        pageSize: 20,
+        reviewTotal: 0,
+      });
+      expect(idsOf(page)).toEqual(ids.slice(3).reverse());
+    });
+
+    it('gives an empty first page when there are no cases', async () => {
+      expect(await list('')).toEqual({
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: 20,
+        reviewTotal: 0,
+      });
+    });
+
+    it('splits the list into pages, newest first, the last one partial', async () => {
+      const [a, b, c, d, e] = await listedCases(received(5));
+
+      expect(idsOf(await list('?pageSize=2'))).toEqual([e, d]);
+      expect(idsOf(await list('?page=2&pageSize=2'))).toEqual([c, b]);
+      const last = await list('?page=3&pageSize=2');
+      expect(idsOf(last)).toEqual([a]);
+      expect(last).toMatchObject({ total: 5, page: 3, pageSize: 2 });
+    });
+
+    it('takes 1 and 100 as page sizes', async () => {
+      const ids = await listedCases(received(3));
+
+      expect(idsOf(await list('?pageSize=1'))).toEqual([ids[2]]);
+      expect(idsOf(await list('?pageSize=100'))).toEqual(ids.toReversed());
+    });
+
+    it('lists each case on exactly one page when cases share a creation time', async () => {
+      const ids = await listedCases(
+        received(7),
+        new Date('2026-03-04T09:00:00.000Z'),
+      );
+
+      const seen: string[] = [];
+      for (const n of [1, 2, 3, 4]) {
+        seen.push(...idsOf(await list(`?page=${n}&pageSize=2`)));
+      }
+
+      expect(seen).toHaveLength(7);
+      expect(seen.toSorted()).toEqual(ids.toSorted());
+      // The same order on every request, by id among equal times.
+      expect(seen).toEqual(ids.toSorted().toReversed());
+    });
+
+    it('gives an empty page past the end, with the total', async () => {
+      await listedCases(received(5));
+
+      expect(await list('?page=4&pageSize=2')).toEqual({
+        items: [],
+        total: 5,
+        page: 4,
+        pageSize: 2,
+        reviewTotal: 0,
+      });
+    });
+
+    it('lists only the cases that need review in the review view', async () => {
+      const [pending, , rx, , followUp] = await listedCases([
+        CaseStatus.PENDING_REVIEW,
+        CaseStatus.QC_PASSED,
+        CaseStatus.RX_REVIEW,
+        CaseStatus.AWAITING_DECISION,
+        CaseStatus.FOLLOW_UP,
+        CaseStatus.ON_HOLD,
+      ]);
+
+      const review = await list('?view=review');
+
+      expect(idsOf(review)).toEqual([followUp, rx, pending]);
+      expect(review).toMatchObject({ total: 3, reviewTotal: 3 });
+      const page2 = await list('?view=review&page=2&pageSize=2');
+      expect(idsOf(page2)).toEqual([pending]);
+      expect(page2).toMatchObject({ total: 3, reviewTotal: 3 });
+    });
+
+    it('counts the cases that need review on every view and page', async () => {
+      await listedCases([
+        CaseStatus.PENDING_REVIEW,
+        CaseStatus.QC_PASSED,
+        CaseStatus.RX_REVIEW,
+        CaseStatus.READY_FOR_DESIGN,
+      ]);
+
+      expect(await list('?view=all')).toMatchObject({
+        total: 4,
+        reviewTotal: 2,
+      });
+      expect(await list('?page=2&pageSize=2')).toMatchObject({
+        total: 4,
+        reviewTotal: 2,
+      });
+      expect(await list('?page=9&view=review')).toMatchObject({
+        items: [],
+        total: 2,
+        reviewTotal: 2,
+      });
+    });
+
+    it.each([
+      ['page=0', 'page'],
+      ['page=-1', 'page'],
+      ['page=1.5', 'page'],
+      ['page=abc', 'page'],
+      ['page=', 'page'],
+      ['page=1e2', 'page'],
+      ['page=99999999999999999999', 'page'],
+      ['page=1&page=2', 'page'],
+      ['pageSize=0', 'pageSize'],
+      ['pageSize=101', 'pageSize'],
+      ['pageSize=2.5', 'pageSize'],
+      ['pageSize=ten', 'pageSize'],
+      ['view=auto', 'view'],
+      ['view=REVIEW', 'view'],
+      ['view=', 'view'],
+    ])('refuses %s with 400 naming %s', async (query, param) => {
+      const res = await http().get(`/cases?${query}`).expect(400);
+
+      expect(res.body).toMatchObject({
+        statusCode: 400,
+        error: 'Bad Request',
+      });
+      expect(res.body.message).toMatch(new RegExp(`^${param} must be`));
+    });
   });
 });
