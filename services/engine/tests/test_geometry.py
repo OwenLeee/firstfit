@@ -3,6 +3,7 @@ import time
 
 import numpy as np
 import pytest
+import trimesh
 from pydantic import ValidationError
 
 from engine.fixtures import make_procedural_case
@@ -78,3 +79,68 @@ def test_stl_roundtrip_merges():
     case = make_procedural_case(1.0)
     loaded = load_mesh(case.prep.export(file_type="stl"))
     assert len(loaded.vertices) == len(case.prep.vertices)
+
+
+# Open opposing meshes: a prep vertex whose closest opposing point is on the
+# scan's open border has no opposing surface above it.
+
+
+def _plane(half=5.0, z=1.0, n=11):
+    """A finite square at height z, facing down towards the prep."""
+    xs = np.linspace(-half, half, n)
+    verts = np.array([(x, y, z) for y in xs for x in xs])
+    faces = []
+    for j in range(n - 1):
+        for i in range(n - 1):
+            a, b, c, d = j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1
+            faces += [(a, c, b), (b, c, d)]
+    mesh = trimesh.Trimesh(verts, np.array(faces), process=False)
+    assert mesh.face_normals[0][2] < 0
+    return mesh
+
+
+def _points(pts):
+    return trimesh.Trimesh(np.array(pts, dtype=float), np.zeros((0, 3), dtype=int), process=False)
+
+
+def _under_plane():
+    # Nine vertices 1 mm below the plane, well inside its border at |x|, |y| = 5.
+    return [(x, y, 0.0) for x in (-1, 0, 1) for y in (-1, 0, 1)]
+
+
+def test_vertex_beyond_open_border_does_not_set_the_minimum():
+    # 2 mm past the border at x = 5 and 0.3 mm above the plane's level.
+    prep = _points(_under_plane() + [(7.0, 0.0, 1.3)])
+    r = compute_clearance(prep, _plane(), np.ones(10, dtype=bool))
+    assert r.min_mm == pytest.approx(1.0, abs=1e-6)
+    assert r.distances[9] == 99.0
+    assert r.roi_vertex_count == 9
+    assert "1 region vertex has no opposing surface above it; left out" in r.warnings
+
+
+def test_vertex_over_the_surface_near_its_border_still_counts():
+    prep = _points(_under_plane() + [(4.9, 4.9, 0.6)])
+    r = compute_clearance(prep, _plane(), np.ones(10, dtype=bool))
+    assert r.min_mm == pytest.approx(0.4, abs=1e-6)
+    assert r.warnings == []
+
+
+def test_vertices_beyond_the_rim_of_an_open_cap_are_left_out():
+    sphere = trimesh.creation.icosphere(subdivisions=4, radius=4.0)
+    sphere.apply_translation((0.0, 0.0, 5.0))
+    keep = sphere.triangles_center[:, 2] < 3.5  # the lower cap, facing the prep
+    cap = trimesh.Trimesh(sphere.vertices, sphere.faces[keep], process=True)
+    prep = _points(
+        [(x, y, 0.0) for x in (-0.5, 0, 0.5) for y in (-0.5, 0, 0.5)]
+        + [(0.0, 0.0, 6.0), (3.0, 0.0, 5.0)]  # nearest the rim, above the cut
+    )
+    r = compute_clearance(prep, cap, np.ones(11, dtype=bool))
+    assert r.min_mm == pytest.approx(1.0, abs=0.02)
+    assert np.all(r.distances[9:] == 99.0)
+    assert "2 region vertices have no opposing surface above them; left out" in r.warnings
+
+
+def test_region_with_no_opposing_surface_raises():
+    prep = _points([(8.0, 0.0, 1.0), (9.0, 0.0, 1.0)])
+    with pytest.raises(EmptyRoiError):
+        compute_clearance(prep, _plane(), np.ones(2, dtype=bool))

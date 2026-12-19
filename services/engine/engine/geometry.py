@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 
 OUTSIDE_ROI_MM = 99.0
 INVERTED_WARNING = "opposing normals appear inverted; sign flipped"
+# How close, in mm, a closest point must be to an open edge to count as on it.
+_ON_EDGE_MM = 1e-6
 
 
 class Roi(BaseModel):
@@ -41,6 +43,34 @@ def roi_mask_from_sphere(vertices: np.ndarray, roi: Roi) -> np.ndarray:
     return d <= roi.radius_mm
 
 
+def _boundary_edges_of_faces(mesh: trimesh.Trimesh) -> np.ndarray:
+    """(faces, 3) bool: edge k of face f is used by no other face, i.e. it lies
+    on the open border of the scan. Edge k runs from corner k to corner k+1."""
+    on_border = np.zeros(len(mesh.edges_sorted), dtype=bool)
+    on_border[trimesh.grouping.group_rows(mesh.edges_sorted, require_count=1)] = True
+    # trimesh lists face f's edges at rows 3f, 3f+1, 3f+2 in corner order.
+    return on_border.reshape(-1, 3)
+
+
+def _on_open_border(
+    mesh: trimesh.Trimesh, face_idx: np.ndarray, closest: np.ndarray
+) -> np.ndarray:
+    """Whether each closest point lies on an open border edge of the mesh."""
+    border = _boundary_edges_of_faces(mesh)[face_idx]
+    out = np.zeros(len(face_idx), dtype=bool)
+    tri = mesh.vertices[mesh.faces[face_idx]]
+    for k in range(3):
+        rows = np.flatnonzero(border[:, k])
+        if rows.size == 0:
+            continue
+        a, b, p = tri[rows, k], tri[rows, (k + 1) % 3], closest[rows]
+        ab = b - a
+        t = np.clip(np.einsum("ij,ij->i", p - a, ab) / np.einsum("ij,ij->i", ab, ab), 0.0, 1.0)
+        gap = np.linalg.norm(a + t[:, None] * ab - p, axis=1)
+        out[rows] |= gap <= _ON_EDGE_MM
+    return out
+
+
 def compute_clearance(
     prep: trimesh.Trimesh, opposing: trimesh.Trimesh, roi_mask: np.ndarray
 ) -> ClearanceResult:
@@ -53,10 +83,28 @@ def compute_clearance(
     opp_f = np.ascontiguousarray(opposing.faces, dtype=np.int64)
     sq, face_idx, closest = igl.point_mesh_squared_distance(pts, opp_v, opp_f)
 
+    # A vertex whose closest point is on the open border of the opposing scan
+    # has no opposing surface above it, and the border face's normal gives no
+    # meaningful sign; it is left out like a vertex outside the region.
+    warnings: list[str] = []
+    beyond = _on_open_border(opposing, face_idx, closest)
+    if beyond.all():
+        raise EmptyRoiError("no prep vertex in the region has opposing surface above it")
+    if beyond.any():
+        n = int(beyond.sum())
+        warnings.append(
+            "1 region vertex has no opposing surface above it; left out"
+            if n == 1
+            else f"{n} region vertices have no opposing surface above them; left out"
+        )
+        keep = ~beyond
+        roi_idx, pts, sq, face_idx, closest = (
+            roi_idx[keep], pts[keep], sq[keep], face_idx[keep], closest[keep]
+        )
+
     side = np.einsum("ij,ij->i", pts - closest, opposing.face_normals[face_idx])
     signed = np.sqrt(sq) * np.where(side >= 0, 1.0, -1.0)
 
-    warnings: list[str] = []
     if np.median(signed) < 0:  # whole ROI "inside": normals inverted, not penetration
         signed = -signed
         warnings.append(INVERTED_WARNING)
