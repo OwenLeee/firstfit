@@ -346,6 +346,13 @@ describe('CaseDetailPage', () => {
       await measurement()
       expect(screen.getByText('No scan file is stored for this case.')).toBeTruthy()
       expect(screen.queryByText(/appears once QC has run/)).toBeNull()
+      // With no scan shown, the slider's help does not promise colours.
+      expect(screen.queryByText(/The colours/)).toBeNull()
+      expect(
+        screen.getByText(
+          'Drag to preview another minimum. The measurement and the result follow.',
+        ),
+      ).toBeTruthy()
     })
   })
 

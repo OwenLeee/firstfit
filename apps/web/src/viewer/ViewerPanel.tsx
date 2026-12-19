@@ -183,8 +183,7 @@ export function ViewerPanel({
               onChange={(e) => onThreshold?.(Number(e.target.value))}
             />
             <span className="hint" id={hintId}>
-              Drag to preview another minimum. The colours, the measurement and the
-              result follow.
+              {sliderHint(heatmapUrl !== null, c.minClearanceMm !== null)}
             </span>
             {previewing && (
               <div className="preview-note" role="status">
@@ -229,6 +228,15 @@ export function ViewerPanel({
       </div>
     </section>
   )
+}
+
+/** What the slider changes: the colours only when a scan is shown. */
+function sliderHint(hasScan: boolean, measured: boolean): string {
+  if (hasScan) {
+    return 'Drag to preview another minimum. The colours, the measurement and the result follow.'
+  }
+  if (measured) return 'Drag to preview another minimum. The measurement and the result follow.'
+  return 'Drag to preview another minimum. Nothing is measured on this case yet.'
 }
 
 /** Not measured yet and still on its way through QC. */
