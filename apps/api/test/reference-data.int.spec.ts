@@ -98,6 +98,7 @@ describe('reference data (integration)', () => {
         reason: 'SHADE',
         requestedOn: new Date('2026-12-18'),
         loggedBy: 'tech',
+        loggedAt: new Date(),
         suggestion: 'OUTSIDE_GUARANTEE',
         suggestionBasis: {},
       },
