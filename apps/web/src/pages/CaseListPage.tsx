@@ -380,7 +380,8 @@ function AutoSentTab({
               </thead>
               <tbody>
                 {data.items.map((a) => (
-                  <tr key={a.caseId}>
+                  // A rescanned case can be sent automatically twice.
+                  <tr key={`${a.caseId}-${a.sentAt}`}>
                     <td className="case-id">
                       <Link to={`/lab/cases/${a.caseId}`} state={linkState}>
                         {shortId(a.caseId)}

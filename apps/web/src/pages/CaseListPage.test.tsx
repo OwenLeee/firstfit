@@ -700,6 +700,24 @@ describe('CaseListPage tabs', () => {
     expect(reviewTab().textContent).toBe('Needs review (4)')
   })
 
+  it('lists a case sent automatically twice on two rows', async () => {
+    const [first] = autoSent(1)
+    net.auto = [
+      { ...first, sentAt: '2026-12-02T09:00:00.000Z' },
+      { ...first, status: 'DECIDED', choice: 'RESCAN' },
+    ]
+    const errors: unknown[] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => errors.push(args)
+    try {
+      renderAt('/lab/cases?view=auto')
+      expect(await screen.findAllByText('auto0001')).toHaveLength(2)
+    } finally {
+      console.error = original
+    }
+    expect(errors).toEqual([])
+  })
+
   it('a case opened from Shipped page 2 links back to Shipped page 2', async () => {
     net.shipped = shippedCases(25)
     renderAt('/lab/cases?view=shipped&page=2')
