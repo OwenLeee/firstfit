@@ -141,6 +141,14 @@ export class SuggestionBasisDto {
       'Set when the lab recorded Proceed as is after a follow-up call; the only record of that choice is the lab note',
   })
   followUp: FollowUpRecordDto | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The event at which the case log failed verification when the remake was logged; null when it verified. A failed log leaves a clearance remake to the technician',
+  })
+  logBrokenAtSeq: number | null;
 }
 
 export class RemakeSuggestionDto {

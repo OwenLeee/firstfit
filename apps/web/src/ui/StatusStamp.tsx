@@ -21,8 +21,8 @@ const STAMPS: Record<Status, { glyph: GlyphName; tone: Tone }> = {
   FOLLOW_UP: { glyph: 'square', tone: 'neutral' },
   READY_FOR_DESIGN: { glyph: 'circleDot', tone: 'neutral' },
   SHIPPED: { glyph: 'check', tone: 'neutral' },
-  REMAKE_REVIEW: { glyph: 'sheet', tone: 'neutral' },
-  REMAKE_IN_PROGRESS: { glyph: 'quarter', tone: 'neutral' },
+  REMAKE_REVIEW: { glyph: 'remakeReview', tone: 'neutral' },
+  REMAKE_IN_PROGRESS: { glyph: 'remakeWork', tone: 'neutral' },
 }
 
 /** A case status as a stamp: word plus shape, never colour alone. */

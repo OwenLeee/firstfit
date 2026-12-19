@@ -48,6 +48,8 @@ export type SuggestionBasis = {
   minClearanceMm: number | null;
   /** Set when the lab recorded Proceed as is after a follow-up call. */
   followUp: { recordedBy: string; recordedAt: string; note: string } | null;
+  /** Where the case log failed verification when the remake was logged; null when it verified. */
+  logBrokenAtSeq: number | null;
 };
 
 /** A guarantee suggestion: what the lab's policy points to, and at what rate. */
@@ -63,14 +65,17 @@ export type Suggestion = {
  * Proceed excluded it. A Proceed the lab recorded after a call rests on the
  * lab's own note, and a case with an incomplete record (no QC run, the
  * guarantee pending or never applicable) has nothing to go on: the
- * technician judges. So does a fracture. Every other reason is outside the
- * clearance guarantee.
+ * technician judges. So does a case whose log fails verification: its stored
+ * guarantee status is not relied on. So does a fracture. Every other reason
+ * is outside the clearance guarantee.
  */
 export function suggestGuarantee(i: {
   reason: RemakeReason;
   shippedGuaranteeStatus: GuaranteeStatus | null;
   hasQcRecord: boolean;
   proceedRecordedByLab: boolean;
+  /** Whether the case log verified when the remake was logged. */
+  logVerified: boolean;
   policyChargeRatePct: number;
 }): Suggestion {
   const judges = {
@@ -86,7 +91,7 @@ export function suggestGuarantee(i: {
     case 'fracture':
       return judges;
     case 'clearance':
-      if (!i.hasQcRecord) return judges;
+      if (!i.logVerified || !i.hasQcRecord) return judges;
       if (i.shippedGuaranteeStatus === GuaranteeStatus.ELIGIBLE) {
         return { kind: GuaranteeSuggestion.COVERED, chargeRatePct: null };
       }

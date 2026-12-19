@@ -18,13 +18,18 @@ const POLICY = 50;
 const suggest = (
   reason: RemakeReason,
   shippedGuaranteeStatus: GuaranteeStatus | null,
-  over: { hasQcRecord?: boolean; proceedRecordedByLab?: boolean } = {},
+  over: {
+    hasQcRecord?: boolean;
+    proceedRecordedByLab?: boolean;
+    logVerified?: boolean;
+  } = {},
 ) =>
   suggestGuarantee({
     reason,
     shippedGuaranteeStatus,
     hasQcRecord: over.hasQcRecord ?? true,
     proceedRecordedByLab: over.proceedRecordedByLab ?? false,
+    logVerified: over.logVerified ?? true,
     policyChargeRatePct: POLICY,
   });
 
@@ -71,6 +76,41 @@ describe('suggestGuarantee', () => {
         }),
       ).toBe(true);
     }
+  });
+
+  it('clearance on a log that fails verification suggests technician judges and needs a note', () => {
+    for (const status of [GuaranteeStatus.ELIGIBLE, GuaranteeStatus.EXCLUDED]) {
+      const s = suggest(RemakeReason.TOO_THIN_OR_PERFORATED, status, {
+        logVerified: false,
+      });
+      expect(s).toEqual(judges);
+      for (const outcome of Object.values(RemakeOutcome)) {
+        expect(
+          noteRequired({
+            suggestion: s,
+            outcome,
+            chargeRatePct:
+              outcome === RemakeOutcome.CHARGED_PER_POLICY ? 50 : null,
+          }),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('a failed log check leaves fracture and other reasons as they are', () => {
+    expect(
+      suggest(RemakeReason.FRACTURE, GuaranteeStatus.ELIGIBLE, {
+        logVerified: false,
+      }),
+    ).toEqual(judges);
+    expect(
+      suggest(RemakeReason.SHADE, GuaranteeStatus.ELIGIBLE, {
+        logVerified: false,
+      }),
+    ).toEqual({
+      kind: GuaranteeSuggestion.OUTSIDE_GUARANTEE,
+      chargeRatePct: null,
+    });
   });
 
   it('clearance PENDING_RX suggests technician judges', () => {

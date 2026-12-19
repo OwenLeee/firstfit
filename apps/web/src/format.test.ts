@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatDayTime,
   formatDeviation,
   formatElapsed,
   formatEvent,
@@ -164,5 +165,13 @@ describe('formatMeasured', () => {
   })
   it('shows a value just under the minimum with the decimals that keep it under', () => {
     expect(formatMeasured(0.996, 1)).toBe('0.996')
+  })
+})
+
+describe('formatDayTime', () => {
+  it('formatDayTime gives "18 Dec 2026, 17:04"', () => {
+    expect(formatDayTime(new Date(2026, 11, 18, 17, 4).toISOString())).toBe(
+      '18 Dec 2026, 17:04',
+    )
   })
 })

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { type CaseDetail, HttpError, useCase, useRetryQc } from '../api'
 import { CaseNoticeBanner, CaseNoticeProvider } from '../cases/CaseNotice'
@@ -11,23 +11,21 @@ import { FollowUpForm } from '../decisions/FollowUpForm'
 import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
 import {
   formatDeviation,
-  formatMeasured,
   formatMm,
   formatShortfall,
   formatThreshold,
+  openRange,
   shortId,
   shownMm,
 } from '../format'
+import { RemakeSection } from '../remakes/RemakeSection'
+import { ShippingPanel } from '../remakes/ShippingPanel'
 import { RxCard } from '../rx/RxCard'
 import { Glyph, Icon } from '../ui/Glyph'
 import { LoadError } from '../ui/LoadError'
 import { StatusStamp, Verdict, type VerdictKind } from '../ui/StatusStamp'
 import { ToleranceBar, ToleranceScale } from '../ui/ToleranceBar'
-import { HeatmapViewer, type Point3 } from '../viewer/HeatmapViewer'
-import { clearanceToColor } from '../viewer/heatmap-colors'
-import { ViewerErrorBoundary } from '../viewer/ViewerErrorBoundary'
-import { forgetLoaded } from '../viewer/forget-loaded'
-import { useStableFileUrl } from '../viewer/stable-url'
+import { ViewerPanel } from '../viewer/ViewerPanel'
 import { listReturnPath } from './list-return'
 
 const receivedFormat = new Intl.DateTimeFormat('en-GB', {
@@ -36,9 +34,6 @@ const receivedFormat = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
 })
-
-/** The slider's travel, in millimetres. */
-const SLIDER = { min: 0.5, max: 2.0, step: 0.1 }
 
 export function CaseDetailPage() {
   const { id = '' } = useParams()
@@ -80,12 +75,6 @@ export function CaseDetailPage() {
   )
 }
 
-/** The range the material could still take, when it is still open. */
-function openRange(c: Pick<CaseDetail, 'thresholdRangeMm'>) {
-  const r = c.thresholdRangeMm
-  return r && r.min !== r.max ? r : null
-}
-
 /**
  * What QC recorded against the case's own minimum: pass or flag. None while
  * the scan is unmeasured or the minimum still depends on the material.
@@ -112,6 +101,7 @@ function CaseDetailView({
           <h1>
             Clearance inspection report <span className="mono">{shortId(c.id)}</span>
           </h1>
+          {c.synthetic && <p className="synthetic-cap">Synthetic case</p>}
           <dl className="hdr-fields">
             <div>
               <dt>Doctor</dt>
@@ -174,6 +164,9 @@ function CaseDetailView({
 
       <DraftEditsProvider>
         <CaseNoticeBanner />
+        {c.remake && (
+          <RemakeSection c={c} remake={c.remake} onReloadCase={onReloadCase} />
+        )}
         {/* Keyed on the case minimum so the slider re-initialises when it changes. */}
         <ReportSheet key={c.thresholdMm} c={c} onReloadCase={onReloadCase} />
       </DraftEditsProvider>
@@ -194,15 +187,19 @@ function ReportSheet({
 }) {
   const [thresholdMm, setThresholdMm] = useState(c.thresholdMm)
   const previewing = thresholdMm !== c.thresholdMm
+  // A remake shows the scan in its evidence: one 3D view per page.
+  const scanInRemake = c.remake !== null
   return (
-    <div className="sheet-grid">
-      <ViewerPanel
-        c={c}
-        thresholdMm={thresholdMm}
-        previewing={previewing}
-        onThreshold={setThresholdMm}
-        onReloadCase={onReloadCase}
-      />
+    <div className={scanInRemake ? 'sheet-grid sheet-grid--no-scan' : 'sheet-grid'}>
+      {!scanInRemake && (
+        <ViewerPanel
+          c={c}
+          thresholdMm={thresholdMm}
+          previewing={previewing}
+          onThreshold={setThresholdMm}
+          onReloadCase={onReloadCase}
+        />
+      )}
 
       <div className="a-meas col">
         <Measurement c={c} thresholdMm={thresholdMm} previewing={previewing} />
@@ -233,6 +230,7 @@ function ReportSheet({
       <div className="a-dispo">
         <DecisionPanel c={c} />
         {c.status === 'FOLLOW_UP' && <FollowUpForm key={c.decision?.id} c={c} />}
+        <ShippingPanel c={c} />
       </div>
       <div className="a-rx">
         <RxCard c={c} />
@@ -366,191 +364,6 @@ function Measurement({
           )}
         </p>
       )}
-    </section>
-  )
-}
-
-/** Linear light back to an sRGB channel, for CSS. */
-function linearToSrgb(c: number): number {
-  const v = c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055
-  return Math.round(Math.min(1, Math.max(0, v)) * 255)
-}
-
-/** The heatmap scale across the slider's travel, as a CSS gradient. */
-function legendGradient(thresholdMm: number): string {
-  const steps = 60
-  const stops: string[] = []
-  for (let i = 0; i < steps; i++) {
-    const mm = SLIDER.min + ((i + 0.5) * (SLIDER.max - SLIDER.min)) / steps
-    const rgb = clearanceToColor(mm, thresholdMm).map(linearToSrgb).join(' ')
-    stops.push(`rgb(${rgb}) ${(i / steps) * 100}% ${((i + 1) / steps) * 100}%`)
-  }
-  return `linear-gradient(90deg, ${stops.join(', ')})`
-}
-
-/** Where a value sits along the slider, as a percentage. */
-const along = (mm: number) =>
-  `${((mm - SLIDER.min) / (SLIDER.max - SLIDER.min)) * 100}%`
-
-function ViewerPanel({
-  c,
-  thresholdMm,
-  previewing,
-  onThreshold,
-  onReloadCase,
-}: {
-  c: CaseDetail
-  thresholdMm: number
-  previewing: boolean
-  onThreshold: (mm: number) => void
-  onReloadCase: () => Promise<unknown>
-}) {
-  const sliderId = useId()
-  const hintId = useId()
-  const [showOpposing, setShowOpposing] = useState(false)
-  // URLs that failed to load; the hooks below refuse to keep them.
-  const [failed, setFailed] = useState<{
-    heatmap: string | null
-    opposing: string | null
-  }>({ heatmap: null, opposing: null })
-  const heatmapUrl = useStableFileUrl(
-    c.heatmapFileId,
-    c.heatmapUrl,
-    failed.heatmap,
-  )
-  const opposingUrl = useStableFileUrl(
-    c.opposingFileId,
-    c.opposingUrl,
-    failed.opposing,
-  )
-
-  // The pin reads as the hero number does against the recorded minimum, and
-  // stays put while the slider previews another.
-  const pinText =
-    c.minClearanceMm === null
-      ? undefined
-      : formatMeasured(c.minClearanceMm, openRange(c)?.min ?? c.thresholdMm)
-
-  // Drop the loaders' cached (possibly rejected) entries and refetch the case.
-  // The viewer remounts when fresh URLs arrive (the boundary's resetKeys).
-  const reload = async () => {
-    forgetLoaded({ heatmapUrl, opposingUrl })
-    setFailed({ heatmap: heatmapUrl, opposing: opposingUrl })
-    await onReloadCase()
-  }
-
-  // The same for the opposing arch alone, e.g. once its signed URL has expired.
-  const retryOpposing = async () => {
-    forgetLoaded({ heatmapUrl: null, opposingUrl })
-    setFailed((f) => ({ ...f, opposing: opposingUrl }))
-    await onReloadCase()
-  }
-
-  return (
-    <section className="a-draw viewer-panel" aria-labelledby="scan-h">
-      <div className="sec-h">
-        <h2 id="scan-h">Scan</h2>
-        <span className="meta">Occlusal view · drag to turn</span>
-      </div>
-      <div className="drawing">
-        {heatmapUrl ? (
-          <ViewerErrorBoundary
-            onRetry={reload}
-            resetKeys={[heatmapUrl, opposingUrl]}
-          >
-            <HeatmapViewer
-              heatmapUrl={heatmapUrl}
-              opposingUrl={opposingUrl}
-              thresholdMm={thresholdMm}
-              minPoint={c.minPoint as Point3 | null}
-              showOpposing={showOpposing}
-              roi={{ center: c.roi.center as Point3, radius_mm: c.roi.radius_mm }}
-              toothFdi={c.toothFdi}
-              minClearanceMm={c.minClearanceMm}
-              minClearanceText={pinText}
-              onRetryOpposing={() => void retryOpposing()}
-            />
-          </ViewerErrorBoundary>
-        ) : (
-          <p className="viewer-empty">No heatmap yet — it appears once QC has run.</p>
-        )}
-      </div>
-      <div className="control">
-        <div className="control-row">
-          <label className="lbl" htmlFor={sliderId}>
-            Required minimum
-          </label>
-          <output htmlFor={sliderId} className="num">
-            {formatMm(thresholdMm)}
-          </output>
-        </div>
-        <div aria-hidden="true">
-          <div className="legend-bar" style={{ background: legendGradient(thresholdMm) }}>
-            <span className="legend-below" style={{ width: along(thresholdMm) }} />
-          </div>
-          <div className="legend-ticks">
-            {[0.5, 1, 1.5, 2].map((mm) => (
-              <span key={mm} style={{ left: along(mm) }}>
-                {mm.toFixed(1)}
-              </span>
-            ))}
-          </div>
-        </div>
-        <input
-          id={sliderId}
-          className="range"
-          type="range"
-          min={SLIDER.min}
-          max={SLIDER.max}
-          step={SLIDER.step}
-          value={thresholdMm}
-          aria-describedby={hintId}
-          aria-valuetext={formatMm(thresholdMm)}
-          onChange={(e) => onThreshold(Number(e.target.value))}
-        />
-        <span className="hint" id={hintId}>
-          Drag to preview another minimum. The colours, the measurement and the
-          result follow.
-        </span>
-        {previewing && (
-          <div className="preview-note" role="status">
-            <span>
-              Preview at <b className="num">{formatMm(thresholdMm)}</b>. The recorded
-              result stays at {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}.
-            </span>
-            <button
-              type="button"
-              className="btn btn--quiet btn--sm"
-              onClick={() => onThreshold(c.thresholdMm)}
-            >
-              Reset
-            </button>
-          </div>
-        )}
-        <ul className="legend-key">
-          <li>
-            <i className="swatch below" /> below the minimum, hatched
-          </li>
-          <li>
-            <i className="swatch margin" /> within 0.15 mm above
-          </li>
-          <li>
-            <i className="swatch clear" /> clear
-          </li>
-          <li>
-            <i className="swatch outside" /> outside ROI
-          </li>
-        </ul>
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={showOpposing}
-            onChange={(e) => setShowOpposing(e.target.checked)}
-            disabled={!opposingUrl}
-          />
-          Show opposing arch
-        </label>
-      </div>
     </section>
   )
 }

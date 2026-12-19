@@ -1022,6 +1022,8 @@ function buildRemake(
     shippedGuaranteeStatus: ctx.shippedGuaranteeStatus,
     hasQcRecord: run !== null,
     proceedRecordedByLab: followUp !== null,
+    // Generated chains always verify.
+    logVerified: true,
     policyChargeRatePct: POLICY_CHARGE_RATE_PCT,
   });
   const basis: SuggestionBasis = {
@@ -1035,6 +1037,7 @@ function buildRemake(
       : null,
     minClearanceMm: run?.minClearanceMm ?? null,
     followUp,
+    logBrokenAtSeq: null,
   };
 
   const suggested = suggestedOutcome(suggestion.kind);

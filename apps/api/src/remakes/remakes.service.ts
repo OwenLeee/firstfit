@@ -185,6 +185,16 @@ export class RemakesService {
           where: { caseId },
           orderBy: { seq: 'asc' },
         });
+        // The same check the case page shows: a log that fails it does not
+        // vouch for the guarantee status stored in it.
+        const sent = await tx.decision.findMany({
+          where: { caseId, sentAt: { not: null } },
+        });
+        const log = verifyCaseLog(
+          events,
+          c.status,
+          sent.map((d) => ({ ...d, sentAt: d.sentAt! })),
+        );
         const shippedEvent = events.findLast(
           (e) => e.toStatus === CaseStatus.SHIPPED,
         );
@@ -228,6 +238,7 @@ export class RemakesService {
           shippedGuaranteeStatus,
           hasQcRecord: run !== null,
           proceedRecordedByLab: followUp !== null,
+          logVerified: log.valid,
           policyChargeRatePct: rate,
         });
         const basis: SuggestionBasis = {
@@ -240,6 +251,7 @@ export class RemakesService {
           minClearanceMm:
             run?.findings[0]?.measuredMm ?? run?.minClearanceMm ?? null,
           followUp,
+          logBrokenAtSeq: log.valid ? null : log.brokenAtSeq,
         };
         return {
           to: CaseStatus.REMAKE_REVIEW,
