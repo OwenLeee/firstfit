@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import type { Job } from 'pg-boss';
+import type { JobWithMetadata } from 'pg-boss';
 import {
   CaseTransitionsService,
   type Roi,
@@ -18,6 +18,12 @@ import { StorageService } from '../storage/storage.service.js';
 import type { StructuredRx } from './scenarios.js';
 
 export type IntakeHandleResult = 'skipped' | 'processed';
+
+/** The parts of a pg-boss job (fetched with includeMetadata) the worker reads. */
+export type IntakeJob = Pick<
+  JobWithMetadata<IntakeJobData>,
+  'data' | 'retryCount' | 'retryLimit'
+>;
 
 /** What the portal recorded for a submission (IntakeSubmission.rawPayload). */
 interface Payload {
@@ -44,8 +50,51 @@ export class IntakeWorker implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     await this.boss.boss.work(
       QUEUES.intake,
-      async ([job]: Job<IntakeJobData>[]) => this.handle(job.data.submissionId),
+      { includeMetadata: true },
+      async ([job]: JobWithMetadata<IntakeJobData>[]) => this.processJob(job),
     );
+  }
+
+  /**
+   * pg-boss handler body. A thrown attempt is retried up to retryLimit times;
+   * on the last one the error is recorded before rethrowing, so the job still
+   * ends `failed` in pg-boss and the failure is visible.
+   */
+  async processJob(job: IntakeJob): Promise<IntakeHandleResult> {
+    try {
+      return await this.handle(job.data.submissionId);
+    } catch (err) {
+      if (job.retryCount >= job.retryLimit) {
+        await this.onFinalFailure(
+          job.data.submissionId,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Logs the failure and, when the submission already has its case and that
+   * case is still waiting for these files (RECEIVED, or ON_HOLD for a
+   * rescan), shows the error on the case. A submission that failed before its
+   * case was created has only the log.
+   */
+  async onFinalFailure(submissionId: string, error: string): Promise<void> {
+    this.logger.error(`intake of submission ${submissionId} failed: ${error}`);
+    const sub = await this.prisma.intakeSubmission.findUnique({
+      where: { id: submissionId },
+      select: { caseId: true },
+    });
+    if (!sub?.caseId) return;
+    const { count } = await this.prisma.case.updateMany({
+      where: {
+        id: sub.caseId,
+        status: { in: [CaseStatus.RECEIVED, CaseStatus.ON_HOLD] },
+      },
+      data: { qcError: `Scan intake failed: ${error}` },
+    });
+    if (count > 0) await this.transitions.publishCurrentStatus(sub.caseId);
   }
 
   /**

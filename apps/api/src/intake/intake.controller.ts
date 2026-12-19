@@ -146,7 +146,15 @@ export class IntakeController {
     const submission = await this.prisma.intakeSubmission.create({
       data: { kind, caseId, rawPayload: payload, scanSubmittedAt: new Date() },
     });
-    await this.boss.send(QUEUES.intake, { submissionId: submission.id });
+    try {
+      await this.boss.send(QUEUES.intake, { submissionId: submission.id });
+    } catch (err) {
+      // Nothing would ever process it: drop the row and report the failure.
+      await this.prisma.intakeSubmission.delete({
+        where: { id: submission.id },
+      });
+      throw err;
+    }
     return { submissionId: submission.id };
   }
 }

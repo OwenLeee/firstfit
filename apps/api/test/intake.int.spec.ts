@@ -4,7 +4,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -17,6 +17,7 @@ import {
 } from '../src/generated/prisma/enums.js';
 import { config } from '../src/config.js';
 import { IntakeWorker } from '../src/intake/intake.worker.js';
+import { BossService } from '../src/jobs/boss.service.js';
 import { SCENARIOS } from '../src/intake/scenarios.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { DECISION_ROUTER } from '../src/qc/decision-router.js';
@@ -385,5 +386,71 @@ describe('portal intake (integration)', () => {
       where: { id: mid.caseId! },
     });
     expect(c.status).toBe(CaseStatus.QC_RUNNING);
+  });
+
+  const job = (submissionId: string, retryCount: number) => ({
+    data: { submissionId },
+    retryCount,
+    retryLimit: 2,
+  });
+
+  /** Storage whose copies fail, after the case exists. */
+  const copyFails = () => ({
+    getObject: storage.getObject.bind(storage),
+    copyObject: vi.fn().mockRejectedValue(new Error('storage down')),
+  });
+
+  it('a final intake failure after the case exists shows on the case', async () => {
+    const sub = await submitNew(await uploadMeshes('a'));
+    const failing = makeWorker(copyFails());
+
+    // Not the last attempt: retried, nothing recorded yet.
+    await expect(failing.processJob(job(sub.id, 0))).rejects.toThrow(
+      'storage down',
+    );
+    const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    expect(
+      (await prisma.case.findUniqueOrThrow({ where: { id: caseId! } })).qcError,
+    ).toBeNull();
+
+    await expect(failing.processJob(job(sub.id, 2))).rejects.toThrow(
+      'storage down',
+    );
+    const c = await prisma.case.findUniqueOrThrow({ where: { id: caseId! } });
+    expect(c.status).toBe(CaseStatus.RECEIVED);
+    expect(c.qcError).toBe('Scan intake failed: storage down');
+  });
+
+  it('a final intake failure before any case is logged', async () => {
+    // No case.json under the prefix: the case cannot be created.
+    const sub = await submitNew(`test-intake/${randomUUID()}/`);
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    await expect(worker.processJob(job(sub.id, 2))).rejects.toThrow();
+
+    expect(await prisma.case.count()).toBe(0);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining(`submission ${sub.id}`),
+    );
+    error.mockRestore();
+  });
+
+  it('a submission whose job cannot be queued is not kept', async () => {
+    const boss = app.get(BossService);
+    const send = vi
+      .spyOn(boss, 'send')
+      .mockRejectedValueOnce(new Error('queue down'));
+
+    await http()
+      .post('/intake/simulate')
+      .send({ scenario: 'fcz-auto' })
+      .expect(500);
+
+    expect(await prisma.intakeSubmission.count()).toBe(0);
+    send.mockRestore();
   });
 });
