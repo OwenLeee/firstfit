@@ -48,7 +48,7 @@ describe('DoctorPage', () => {
       expect(within(block).getByText('Average remake cost')).toBeTruthy()
     }
     const [prevented, guarantee] = blocks
-    expect(prevented.textContent).toContain('$85.38')
+    expect(prevented.textContent).toContain('$84.81')
     expect(prevented.textContent).toContain(
       '7 of 52 proceeded-after-flag cases were remade (lab history, synthetic)',
     )
@@ -62,6 +62,23 @@ describe('DoctorPage', () => {
     const dollars = (document.body.textContent ?? '').match(/\$\d[\d,.]*/g) ?? []
     const inBlocks = blocks.flatMap((b) => b.textContent?.match(/\$\d[\d,.]*/g) ?? [])
     expect(dollars.length).toBe(inBlocks.length)
+  })
+
+  it('the prevented figure on screen equals its inputs on screen multiplied', async () => {
+    await renderPage()
+    const [prevented] = screen.getAllByTestId('estimate')
+    const values = [...prevented.querySelectorAll('.estimate-inputs dd .num')].map(
+      (el) => el.textContent ?? '',
+    )
+    expect(values).toEqual(['9', '7 ÷ 52 (≈ 13.5%)', '$70'])
+    const product = values
+      .map((v) => {
+        const f = /^(\d+) ÷ (\d+)/.exec(v)
+        return f ? Number(f[1]) / Number(f[2]) : Number(v.replace('$', ''))
+      })
+      .reduce((a, b) => a * b, 1)
+    const shown = Number(prevented.querySelector('.estimate-usd')?.firstChild?.textContent?.replace('$', ''))
+    expect(Math.round(product * 100) / 100).toBe(shown)
   })
 
   it('an assumed rate says assumed', async () => {

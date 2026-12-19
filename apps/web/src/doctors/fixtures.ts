@@ -65,7 +65,7 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
     openRemakes: 0,
     prevented: {
       label: 'Estimate',
-      usd: 85.38,
+      usd: 84.81,
       formula:
         'rescans of clearance-flagged cases × remake rate after Proceed as is × average remake cost',
       inputs: [
@@ -77,7 +77,7 @@ export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
         },
         {
           name: 'Remake rate after Proceed as is',
-          value: '14%',
+          value: '7 ÷ 52 (≈ 13.5%)',
           source:
             '7 of 52 proceeded-after-flag cases were remade (lab history, synthetic)',
         },

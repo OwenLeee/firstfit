@@ -60,6 +60,17 @@ export function periodSince(period: DoctorPeriod, now: Date): Date | null {
 
 const usd = (v: number) => Math.round(v * 100) / 100;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/**
+ * The rate as shown: the lab's exact fraction with a rounded gloss
+ * ("10 ÷ 143 (≈ 7.0%)"), so the inputs on screen multiply to the figure on
+ * screen; the assumed rate is exact as a percent ("7%").
+ */
+function rateValue(p: PreventedEstimate): string {
+  if (p.rateSource.kind === 'assumed') return pct(p.rate);
+  const { remade, proceeded } = p.rateSource;
+  return `${remade} ÷ ${proceeded} (≈ ${((remade / proceeded) * 100).toFixed(1)}%)`;
+}
 const dollars = (v: number) => `$${v}`;
 
 /** The prevented-remakes figure with its formula and inputs spelled out. */
@@ -85,7 +96,7 @@ export function preventedDto(p: PreventedEstimate): PreventedEstimateDto {
       },
       {
         name: 'Remake rate after Proceed as is',
-        value: pct(p.rate),
+        value: rateValue(p),
         source:
           p.rateSource.kind === 'lab'
             ? `${p.rateSource.remade} of ${p.rateSource.proceeded} proceeded-after-flag cases were remade (lab history, synthetic)`

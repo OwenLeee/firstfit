@@ -151,8 +151,12 @@ describe('Dentists (integration)', () => {
       `${remade} of ${proceeded} proceeded-after-flag cases were remade (lab history, synthetic)`,
     );
     expect(rateInput.value).toBe(
-      `${Math.round((remade! / proceeded!) * 100)}%`,
+      `${remade} ÷ ${proceeded} (≈ ${((remade! / proceeded!) * 100).toFixed(1)}%)`,
     );
+    // The inputs on screen multiply to the figure on screen, to the cent.
+    expect(
+      Math.round(((p.rescans * remade!) / proceeded!) * 70 * 100) / 100,
+    ).toBe(p.usd);
     expect(p.usd).toBeCloseTo(
       (p.rescans * remade! * DOCTOR_METRICS.averageRemakeCostUsd) / proceeded!,
       2,
