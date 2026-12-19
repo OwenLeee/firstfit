@@ -222,13 +222,11 @@ export function CaseTable({
               <tr>
                 <th>Case</th>
                 <th>Status</th>
-                <th className="col-opt" title="FDI tooth number">
-                  Tooth
-                </th>
-                <th className="col-opt">Guarantee</th>
-                <th className="col-reading">Min clearance</th>
+                <th title="FDI tooth number">Tooth</th>
+                <th>Guarantee</th>
+                <th>Min clearance</th>
                 <th className="col-opt">Threshold</th>
-                <th className="when col-opt">Created</th>
+                <th className="when">Created</th>
               </tr>
             </thead>
             <tbody>
@@ -244,9 +242,11 @@ export function CaseTable({
                     {formatStatus(c.status)}
                     {c.qcError && ' · QC error'}
                   </td>
-                  <td className="tooth num col-opt">{c.toothFdi}</td>
-                  <td className="col-opt">{GUARANTEE_WORDS[c.guaranteeStatus]}</td>
-                  <td className="nowrap col-reading num">
+                  <td className="tooth num" data-label="Tooth">
+                    {c.toothFdi}
+                  </td>
+                  <td data-label="Guarantee">{GUARANTEE_WORDS[c.guaranteeStatus]}</td>
+                  <td className="nowrap num" data-label="Min clearance">
                     {c.minClearanceMm === null ? (
                       <span className="muted">Not measured</span>
                     ) : (
@@ -262,7 +262,7 @@ export function CaseTable({
                   <td className={openRange(c) ? 'thr col-opt' : 'thr nowrap col-opt'}>
                     {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}
                   </td>
-                  <td className="when nowrap col-opt">
+                  <td className="when nowrap" data-label="Created">
                     <ShortTime iso={c.createdAt} />
                   </td>
                 </tr>

@@ -3178,6 +3178,20 @@ input[type='radio'] {
     grid-template-columns: 86px minmax(0, 1fr);
   }
 
+  /* The neutral register on a dentist's page: id and status, then each
+     field with its name, as words with no colour. */
+  .case-register--neutral .case-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ff-s-1) var(--ff-s-4);
+    align-items: start;
+  }
+
+  .case-register--neutral td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--ff-ink-3);
+    font-size: var(--ff-t-cap);
+  }
+
   .pager-steps {
     width: 100%;
     justify-content: space-between;

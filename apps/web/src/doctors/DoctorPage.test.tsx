@@ -81,6 +81,28 @@ describe('DoctorPage', () => {
     expect(Math.round(product * 100) / 100).toBe(shown)
   })
 
+  it('a recent case names its tooth, guarantee, reading and created date, for the phone card', async () => {
+    net.body = detail({ recentCases })
+    await renderPage()
+    const table = screen.getByRole('table', { name: 'Dr. A. Lee: recent cases' })
+    const row = within(table).getByRole('link', { name: '7d3a91c4' }).closest('tr')!
+    const fields = [...row.querySelectorAll('td[data-label]')]
+    expect(fields.map((td) => td.getAttribute('data-label'))).toEqual([
+      'Tooth',
+      'Guarantee',
+      'Min clearance',
+      'Created',
+    ])
+    // None of them is hidden on a phone.
+    expect(fields.filter((td) => td.classList.contains('col-opt'))).toEqual([])
+    expect(fields.map((td) => td.textContent)).toEqual([
+      '36',
+      'Excluded',
+      '0.60 mm',
+      expect.any(String),
+    ])
+  })
+
   it('recent cases carry no ruler and no verdict colour', async () => {
     net.body = detail({ recentCases })
     await renderPage()
