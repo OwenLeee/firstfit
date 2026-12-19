@@ -3031,6 +3031,13 @@ input[type='radio'] {
 
 @media (max-width: 640px) {
 
+  /* The doctor's name in the case header links to their page. */
+  .hdr-fields dd a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   /* The dentist register: one card per dentist, each figure with its name. */
   .doctor-register,
   .doctor-register tbody {
