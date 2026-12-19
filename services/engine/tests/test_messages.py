@@ -512,3 +512,41 @@ def test_draft_falls_back_to_a_template_that_reports_its_own_guardrail_result(mo
     assert resp.source == "template"
     assert resp.draft == bad
     assert not resp.guardrail.passed
+
+
+def _status_drafter(status, seen):
+    def handler(request):
+        seen.append(1)
+        return httpx2.Response(status, json={"type": "error", "error": {"type": "x", "message": "x"}})
+
+    client = anthropic.Anthropic(
+        api_key="test", max_retries=0, http_client=httpx2.Client(transport=httpx2.MockTransport(handler))
+    )
+    return ClaudeDrafter(client)
+
+
+def test_draft_does_not_retry_a_request_that_cannot_succeed():
+    for status in (400, 401, 403, 404):
+        seen: list[int] = []
+        resp = draft_message(DraftRequest(findings=[_finding()], language="en"), _status_drafter(status, seen))
+        assert len(seen) == 1 and resp.attempts == 1 and resp.source == "template", status
+
+
+def test_draft_retries_once_on_server_error():
+    seen: list[int] = []
+    resp = draft_message(DraftRequest(findings=[_finding()], language="en"), _status_drafter(503, seen))
+    assert len(seen) == 2 and resp.attempts == 2 and resp.source == "template"
+
+
+def test_draft_failures_and_fallback_are_logged_without_message_text(caplog):
+    caplog.set_level("WARNING", logger="engine.messages.drafter")
+    draft_message(DraftRequest(findings=[_finding()], language="en"), _status_drafter(500, []))
+    assert "InternalServerError" in caplog.text and "500" in caplog.text
+    assert "template" in caplog.text
+    caplog.clear()
+    draft_message(DraftRequest(findings=[_finding()], language="en"), FailingDrafter())
+    assert "forbidden_phrase" in caplog.text
+    assert "mistake" not in caplog.text
+    caplog.clear()
+    draft_message(DraftRequest(findings=[_finding()], language="en"), RaisingDrafter())
+    assert "RuntimeError" in caplog.text and "boom" not in caplog.text

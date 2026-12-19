@@ -146,3 +146,49 @@ def test_claude_refusal_with_non_json_text_not_retried():
 def test_claude_truncated_body_is_max_tokens():
     r = _extractor([_raw('{"units": [{"fdi": ', "max_tokens")] * 2).extract(NOTES)
     assert r.attempts == 2 and r.output is None and r.error == "max_tokens"
+
+
+def _status_extractor(status, seen):
+    def handler(request):
+        seen.append(1)
+        return httpx2.Response(status, json={"type": "error", "error": {"type": "x", "message": "x"}})
+
+    client = anthropic.Anthropic(
+        api_key="test", max_retries=0, http_client=httpx2.Client(transport=httpx2.MockTransport(handler))
+    )
+    return ClaudeRxExtractor(client)
+
+
+def test_claude_does_not_retry_a_request_that_cannot_succeed():
+    for status in (400, 401, 403, 404):
+        seen: list[int] = []
+        r = _status_extractor(status, seen).extract(NOTES)
+        assert len(seen) == 1 and r.attempts == 1 and r.output is None, status
+
+
+def test_claude_retries_once_on_rate_limit():
+    seen: list[int] = []
+    r = _status_extractor(429, seen).extract(NOTES)
+    assert len(seen) == 2 and r.attempts == 2 and r.error == "RateLimitError"
+
+
+def test_claude_failure_is_logged_without_the_notes(caplog):
+    caplog.set_level("WARNING", logger="engine.rx.extractors")
+    _status_extractor(500, []).extract(NOTES)
+    assert caplog.records
+    assert all(r.levelname == "WARNING" for r in caplog.records)
+    assert "InternalServerError" in caplog.text and "500" in caplog.text
+    assert "FCZ" not in caplog.text and "keep occl" not in caplog.text
+
+
+def test_unavailable_live_extractor_is_logged(caplog, monkeypatch):
+    import engine.rx.extractors as mod
+
+    def broken():
+        raise RuntimeError("no credentials")
+
+    monkeypatch.setattr(mod, "ai_mode", lambda: "live")
+    monkeypatch.setattr(mod, "anthropic_client", broken)
+    caplog.set_level("WARNING", logger="engine.rx.extractors")
+    assert mod.extractor_from_env().extract(NOTES).error == "RuntimeError"
+    assert "RuntimeError" in caplog.text

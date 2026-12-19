@@ -1,5 +1,6 @@
 """Rx extractors: a deterministic keyword baseline and a Claude-backed one."""
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -12,6 +13,11 @@ from pydantic import ValidationError
 from engine.ai import RX_MODEL, ai_mode, anthropic_client
 from engine.rx.schema import ExtractedUnit, MaterialField, RxLlmOutput, StrField
 from engine.rx.vocab import find_material_mentions, material_glossary
+
+logger = logging.getLogger(__name__)
+
+# Status errors a second identical request cannot fix.
+NO_RETRY_STATUS = frozenset({400, 401, 403, 404})
 
 RX_SYSTEM_PROMPT = (
     "You read a dental lab prescription written as free-text notes and extract its fields.\n"
@@ -122,20 +128,30 @@ class ClaudeRxExtractor:
                 anthropic.APITimeoutError,
             ) as e:
                 error = type(e).__name__
+                status = getattr(e, "status_code", None)
+                logger.warning(
+                    "rx extraction attempt %d failed: %s status=%s", attempts, error, status
+                )
+                if status in NO_RETRY_STATUS:
+                    break
                 continue
             in_tok, out_tok = response.usage.input_tokens, response.usage.output_tokens
             if response.stop_reason == "refusal":
+                logger.warning("rx extraction attempt %d refused", attempts)
                 return ExtractorResult(None, self.model, in_tok, out_tok, attempts, "refused")
             if response.stop_reason == "max_tokens":
                 error = "max_tokens"
+                logger.warning("rx extraction attempt %d hit max_tokens", attempts)
                 continue
             text = "".join(b.text for b in response.content if b.type == "text")
             try:
                 output = RxLlmOutput.model_validate_json(text)
             except ValidationError as e:
                 error = type(e).__name__
+                logger.warning("rx extraction attempt %d returned invalid output: %s", attempts, error)
                 continue
             return ExtractorResult(output, self.model, in_tok, out_tok, attempts, None)
+        logger.warning("rx extraction gave up after %d attempts: %s", attempts, error)
         return ExtractorResult(None, self.model, in_tok, out_tok, attempts, error)
 
 
@@ -156,5 +172,6 @@ def extractor_from_env() -> RxExtractor:
         try:
             return ClaudeRxExtractor(anthropic_client())
         except Exception as e:  # noqa: BLE001
+            logger.warning("live rx extractor unavailable: %s", type(e).__name__)
             return _UnavailableExtractor(type(e).__name__)
     return MockRxExtractor()

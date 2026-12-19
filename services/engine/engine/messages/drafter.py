@@ -1,6 +1,7 @@
 """Message drafters (deterministic mock, Claude) and the draft-check-retry loop."""
 
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -23,6 +24,11 @@ from engine.messages.schema import (
 )
 from engine.messages.templates import fallback_draft, proceed_consequence
 from engine.rx.vocab import MATERIAL_DISPLAY_NAMES, display_material, find_material_mentions
+
+logger = logging.getLogger(__name__)
+
+# Status errors a second identical request cannot fix.
+NO_RETRY_STATUS = frozenset({400, 401, 403, 404})
 
 DRAFT_SYSTEM_PROMPT = (
     "You write a short message to a dentist on behalf of a dental lab, about a scan the lab "
@@ -59,6 +65,8 @@ class DrafterResult:
     input_tokens: int | None
     output_tokens: int | None
     error: str | None
+    # False when another attempt with the same request cannot succeed.
+    retryable: bool = True
 
 
 class Drafter(Protocol):
@@ -248,16 +256,21 @@ class ClaudeDrafter:
             anthropic.APIConnectionError,
             anthropic.APITimeoutError,
         ) as e:
-            return DrafterResult(None, self.model, None, None, type(e).__name__)
+            status = getattr(e, "status_code", None)
+            logger.warning("message draft request failed: %s status=%s", type(e).__name__, status)
+            return DrafterResult(
+                None, self.model, None, None, type(e).__name__, status not in NO_RETRY_STATUS
+            )
         in_tok, out_tok = response.usage.input_tokens, response.usage.output_tokens
-        if response.stop_reason == "refusal":
-            return DrafterResult(None, self.model, in_tok, out_tok, "refused")
-        if response.stop_reason == "max_tokens":
-            return DrafterResult(None, self.model, in_tok, out_tok, "max_tokens")
+        if response.stop_reason in ("refusal", "max_tokens"):
+            logger.warning("message draft stopped: %s", response.stop_reason)
+            error = "refused" if response.stop_reason == "refusal" else "max_tokens"
+            return DrafterResult(None, self.model, in_tok, out_tok, error)
         text = "".join(b.text for b in response.content if b.type == "text")
         try:
             draft = DecisionDraft.model_validate_json(text)
         except ValidationError as e:
+            logger.warning("message draft was not valid: %s", type(e).__name__)
             return DrafterResult(None, self.model, in_tok, out_tok, type(e).__name__)
         # The model writes the subject, body and consequences; the labels are fixed.
         return DrafterResult(pin_option_labels(draft), self.model, in_tok, out_tok, None)
@@ -282,6 +295,7 @@ def drafter_from_env() -> Drafter:
         try:
             return ClaudeDrafter(anthropic_client())
         except Exception as e:  # noqa: BLE001
+            logger.warning("live drafter unavailable: %s", type(e).__name__)
             return _UnavailableDrafter(type(e).__name__)
     return MockDrafter()
 
@@ -302,12 +316,15 @@ def draft_message(req: DraftRequest, drafter: Drafter) -> DraftResponse:
         attempts += 1
         try:
             result = drafter.draft(req.findings, req.language, feedback)
-        except Exception:  # noqa: BLE001 - a broken drafter is a failed attempt
+        except Exception as e:  # noqa: BLE001 - a broken drafter is a failed attempt
+            logger.warning("drafter raised on attempt %d: %s", attempts, type(e).__name__)
             continue
         model = result.model or model
         in_tok = _add(in_tok, result.input_tokens)
         out_tok = _add(out_tok, result.output_tokens)
         if result.draft is None:
+            if not result.retryable:
+                break
             continue
         guardrail = check_message(result.draft, req.findings)
         if guardrail.passed:
@@ -323,7 +340,11 @@ def draft_message(req: DraftRequest, drafter: Drafter) -> DraftResponse:
                 output_tokens=out_tok,
             )
         feedback = guardrail.violations
+        # The rule names only: a violation's detail can quote the draft.
+        rules = sorted({v.split(":", 1)[0] for v in feedback})
+        logger.warning("draft attempt %d failed the guardrail: %s", attempts, ", ".join(rules))
 
+    logger.warning("message draft fell back to the template after %d attempts", attempts)
     draft = fallback_draft(req.findings)
     return DraftResponse(
         draft=draft,
