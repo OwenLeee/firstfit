@@ -105,7 +105,9 @@ function CaseDetailView({
           <dl className="hdr-fields">
             <div>
               <dt>Doctor</dt>
-              <dd>{c.doctorName}</dd>
+              <dd>
+                <Link to={`/lab/doctors/${c.doctorId}`}>{c.doctorName}</Link>
+              </dd>
             </div>
             <div>
               <dt>Tooth</dt>

@@ -93,6 +93,45 @@ export function useCases({
   })
 }
 
+export type DoctorRow = components['schemas']['DoctorRowDto']
+export type DoctorDetail = components['schemas']['DoctorDetailDto']
+export type Rate = components['schemas']['RateDto']
+/** What every $ estimate carries: its label, figure, formula and inputs. */
+export type Estimate = Pick<
+  components['schemas']['PreventedEstimateDto'],
+  'label' | 'usd' | 'formula' | 'inputs'
+>
+/** `90d`: cases scanned in the last 90 days; `all`: every case. */
+export type DoctorPeriod = DoctorDetail['period']
+
+/** Every dentist, in name order, with the period's figures. */
+export function useDoctors(period: DoctorPeriod) {
+  return useQuery({
+    queryKey: ['doctors', 'list', period] as const,
+    queryFn: async () => {
+      const { data, response } = await api.GET('/doctors', {
+        params: { query: { period } },
+      })
+      if (!data) throw failed('Loading dentists', response)
+      return data
+    },
+  })
+}
+
+/** One dentist's figures for the period. */
+export function useDoctor(id: string, period: DoctorPeriod) {
+  return useQuery({
+    queryKey: ['doctors', id, period] as const,
+    queryFn: async () => {
+      const { data, response } = await api.GET('/doctors/{id}', {
+        params: { path: { id }, query: { period } },
+      })
+      if (!data) throw failed('Loading the dentist', response)
+      return data
+    },
+  })
+}
+
 export function useCase(id: string) {
   return useQuery({
     queryKey: ['cases', id],

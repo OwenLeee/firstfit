@@ -14,6 +14,7 @@ export function LabLayout() {
         </NavLink>
         <nav aria-label="Main">
           <NavLink to="/lab/cases">Cases</NavLink>
+          <NavLink to="/lab/doctors">Dentists</NavLink>
           <NavLink to="/portal">Scanner portal</NavLink>
         </nav>
         <span className="spacer" />

@@ -203,6 +203,15 @@ describe('CaseDetailPage', () => {
     ).toBe('/lab/cases?view=review&page=2')
   })
 
+  it("links the doctor's name to the dentist's page", async () => {
+    serveCase(() => json(200, caseWith()))
+    renderPage()
+    await screen.findByTestId('viewer')
+    expect(screen.getByRole('link', { name: 'Dr Lee' }).getAttribute('href')).toBe(
+      '/lab/doctors/00000000-0000-4000-8000-00000000d001',
+    )
+  })
+
   it('links back to the first page of every case when opened directly', async () => {
     serveCase(() => json(200, caseWith()))
     renderPage()

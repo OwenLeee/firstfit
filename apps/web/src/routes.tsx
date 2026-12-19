@@ -1,5 +1,7 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { LabLayout } from './LabLayout'
+import { DoctorListPage } from './doctors/DoctorListPage'
+import { DoctorPage } from './doctors/DoctorPage'
 import { CaseListPage } from './pages/CaseListPage'
 import { PortalPage } from './pages/PortalPage'
 import { DentistRouteError, LabRouteError } from './RouteError'
@@ -22,6 +24,8 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/portal', element: <PortalPage /> },
       { path: '/lab/cases', element: <CaseListPage /> },
+      { path: '/lab/doctors', element: <DoctorListPage /> },
+      { path: '/lab/doctors/:id', element: <DoctorPage /> },
       {
         path: '/lab/cases/:id',
         // three.js is only needed here, so the case list loads without it.

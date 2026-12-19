@@ -26,6 +26,8 @@ export function useLiveUpdates(): LiveState {
       // ['cases'] also covers each case, ['cases', id], and each list page.
       void queryClient.invalidateQueries({ queryKey: ['cases'] })
       void queryClient.invalidateQueries({ queryKey: ['decisions'] })
+      // A dentist's figures count their cases, so they move with them.
+      void queryClient.invalidateQueries({ queryKey: ['doctors'] })
     }
     const connect = () => {
       const current = new EventSource('/api/events')

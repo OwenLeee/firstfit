@@ -1,0 +1,140 @@
+import type { DoctorDetail, DoctorRow } from '../api'
+
+export const LEE_ID = '00000000-0000-4000-8000-00000000d001'
+
+const rate = (k: number, n: number, adjusted: number | null = null) => ({
+  k,
+  n,
+  raw: n === 0 ? null : k / n,
+  adjusted,
+})
+
+export const rows: DoctorRow[] = [
+  {
+    id: LEE_ID,
+    displayName: 'Dr. A. Lee',
+    cases: 41,
+    tooFew: false,
+    firstTimePass: rate(25, 41, 0.66),
+    openRemakes: 1,
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000d003',
+    displayName: 'Dr. P. Haddad',
+    cases: 12,
+    tooFew: true,
+    firstTimePass: rate(10, 12),
+    openRemakes: 0,
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000d016',
+    displayName: 'Dr. W. Chen',
+    cases: 60,
+    tooFew: false,
+    firstTimePass: rate(57, 60, 0.93),
+    openRemakes: 0,
+  },
+]
+
+export function detail(over: Partial<DoctorDetail> = {}): DoctorDetail {
+  return {
+    id: LEE_ID,
+    displayName: 'Dr. A. Lee',
+    period: '90d',
+    synthetic: true,
+    minCases: 20,
+    labRates: { firstTimePass: 0.85, clearanceFlag: 0.15 },
+    cases: 41,
+    tooFew: false,
+    firstTimePass: rate(25, 41, 0.69),
+    clearanceFlag: rate(16, 41, 0.31),
+    flagMix: {
+      byType: [
+        { type: 'CLEARANCE', count: 16 },
+        { type: 'RX_CONFLICT', count: 2 },
+      ],
+      byMaterial: [
+        { material: 'ZIRCONIA', flagged: 9, cases: 25 },
+        { material: 'LITHIUM_DISILICATE', flagged: 7, cases: 16 },
+      ],
+    },
+    responseMedianMin: 6.5,
+    responses: 14,
+    rescan: rate(9, 16, 0.6),
+    remake: { clearance: rate(1, 30, 0.02), other: rate(0, 30, 0.01) },
+    openRemakes: 0,
+    prevented: {
+      label: 'Estimate',
+      usd: 85.38,
+      formula:
+        'rescans of clearance-flagged cases × remake rate after Proceed as is × average remake cost',
+      inputs: [
+        {
+          name: 'Rescans of clearance-flagged cases',
+          value: '9',
+          source: "This dentist's cases in the period",
+        },
+        {
+          name: 'Remake rate after Proceed as is',
+          value: '14%',
+          source:
+            '7 of 52 proceeded-after-flag cases were remade (lab history, synthetic)',
+        },
+        { name: 'Average remake cost', value: '$70', source: 'assumed' },
+      ],
+      rescans: 9,
+      rate: 7 / 52,
+      rateSource: { kind: 'lab', remade: 7, proceeded: 52 },
+      costUsd: 70,
+    },
+    guaranteeCost: {
+      label: 'Estimate',
+      usd: 140,
+      formula:
+        '(remakes covered by the guarantee + remakes waived as goodwill) × average remake cost',
+      inputs: [
+        {
+          name: 'Remakes covered by the guarantee',
+          value: '1',
+          source: "Lab decisions on this dentist's remakes in the period",
+        },
+        {
+          name: 'Remakes waived as goodwill',
+          value: '1',
+          source: "Lab decisions on this dentist's remakes in the period",
+        },
+        { name: 'Average remake cost', value: '$70', source: 'assumed' },
+      ],
+      covered: 1,
+      goodwill: 1,
+      costUsd: 70,
+      included: ['Remakes covered by the guarantee', 'Remakes waived as goodwill'],
+      excluded: [
+        'The share the lab absorbs on a Charged per policy remake (normal remake policy)',
+      ],
+    },
+    nextStep: {
+      kind: 'prep_reference',
+      title: 'Prep-Along Facilitated Posterior Crown Preparation',
+      url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6543926/',
+      reason: null,
+    },
+    recentCases: [],
+    ...over,
+  }
+}
+
+/** A dentist under the minimum: counts only. */
+export function tooFewDetail(): DoctorDetail {
+  return detail({
+    id: rows[1].id,
+    displayName: 'Dr. P. Haddad',
+    cases: 12,
+    tooFew: true,
+    firstTimePass: rate(10, 12),
+    clearanceFlag: rate(2, 12),
+    rescan: rate(1, 2),
+    remake: { clearance: rate(0, 11), other: rate(0, 11) },
+    nextStep: { kind: 'none', title: null, url: null, reason: 'too_few' },
+  })
+}

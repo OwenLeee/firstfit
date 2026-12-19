@@ -76,7 +76,13 @@ describe('useLiveUpdates', () => {
     const { invalidate, source } = setup()
     expect(invalidate).not.toHaveBeenCalled()
     source.listeners.get('case.updated')?.()
-    expect(keys(invalidate)).toEqual([['cases'], ['decisions']])
+    expect(keys(invalidate)).toEqual([['cases'], ['decisions'], ['doctors']])
+  })
+
+  it('a case update also refreshes dentist queries', () => {
+    const { invalidate, source } = setup()
+    source.listeners.get('case.updated')?.()
+    expect(keys(invalidate)).toContainEqual(['doctors'])
   })
 
   it('says whether the stream is live, and when it reconnects', () => {
@@ -97,8 +103,10 @@ describe('useLiveUpdates', () => {
     expect(keys(invalidate)).toEqual([
       ['cases'],
       ['decisions'],
+      ['doctors'],
       ['cases'],
       ['decisions'],
+      ['doctors'],
     ])
   })
 
@@ -128,7 +136,7 @@ describe('useLiveUpdates', () => {
     invalidate.mockClear()
     act(() => next.open())
     expect(hook.result.current).toBe('open')
-    expect(keys(invalidate)).toEqual([['cases'], ['decisions']])
+    expect(keys(invalidate)).toEqual([['cases'], ['decisions'], ['doctors']])
   })
 
   it('waits longer after each failed attempt, up to a cap', () => {

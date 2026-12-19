@@ -167,7 +167,8 @@ export function CaseListPage() {
   )
 }
 
-function CaseTable({
+/** The case register: one row per case, the whole row a link to the case. */
+export function CaseTable({
   cases,
   label,
   tableRef,

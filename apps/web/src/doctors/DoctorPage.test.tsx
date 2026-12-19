@@ -1,0 +1,132 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { DoctorDetail } from '../api'
+import { detail, LEE_ID, tooFewDetail } from './fixtures'
+
+const net = { body: detail() as DoctorDetail, requests: [] as URL[] }
+
+globalThis.fetch = (async (input: Request) => {
+  net.requests.push(new URL(input.url))
+  return new Response(JSON.stringify(net.body), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+}) as typeof fetch
+
+beforeEach(() => {
+  net.body = detail()
+  net.requests = []
+})
+
+const { DoctorPage } = await import('./DoctorPage')
+
+async function renderPage(id = LEE_ID) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[`/lab/doctors/${id}`]}>
+        <Routes>
+          <Route path="/lab/doctors/:id" element={<DoctorPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('heading', { level: 1 })
+}
+
+describe('DoctorPage', () => {
+  it('each $ figure is labelled Estimate and shows its formula and inputs', async () => {
+    await renderPage()
+    const blocks = screen.getAllByTestId('estimate')
+    expect(blocks).toHaveLength(2)
+    for (const block of blocks) {
+      expect(within(block).getByText('Estimate')).toBeTruthy()
+      expect(block.textContent).toMatch(/\$\d/)
+      expect(within(block).getByText(/× average remake cost/)).toBeTruthy()
+      expect(within(block).getByText('Average remake cost')).toBeTruthy()
+    }
+    const [prevented, guarantee] = blocks
+    expect(prevented.textContent).toContain('$85.38')
+    expect(prevented.textContent).toContain(
+      '7 of 52 proceeded-after-flag cases were remade (lab history, synthetic)',
+    )
+    expect(guarantee.textContent).toContain('$140.00')
+    expect(within(guarantee).getByText('Included')).toBeTruthy()
+    expect(within(guarantee).getByText('Not included')).toBeTruthy()
+    expect(guarantee.textContent).toContain(
+      'The share the lab absorbs on a Charged per policy remake (normal remake policy)',
+    )
+    // Every $ figure on the page sits inside an estimate block.
+    const dollars = (document.body.textContent ?? '').match(/\$\d[\d,.]*/g) ?? []
+    const inBlocks = blocks.flatMap((b) => b.textContent?.match(/\$\d[\d,.]*/g) ?? [])
+    expect(dollars.length).toBe(inBlocks.length)
+  })
+
+  it('an assumed rate says assumed', async () => {
+    const base = detail()
+    net.body = detail({
+      prevented: {
+        ...base.prevented,
+        rate: 0.07,
+        rateSource: { kind: 'assumed', remade: null, proceeded: null },
+        inputs: [
+          base.prevented.inputs[0],
+          { name: 'Remake rate after Proceed as is', value: '7%', source: 'assumed' },
+          base.prevented.inputs[2],
+        ],
+      },
+    })
+    await renderPage()
+    const [prevented] = screen.getAllByTestId('estimate')
+    const rateRow = within(prevented)
+      .getByText('Remake rate after Proceed as is')
+      .closest('div') as HTMLElement
+    expect(rateRow.textContent).toContain('7%')
+    expect(rateRow.textContent).toContain('assumed')
+  })
+
+  it('too few cases shows counts only and no next step', async () => {
+    net.body = tooFewDetail()
+    await renderPage(net.body.id)
+    expect(screen.getByText('Too few cases to compare (12 cases; 20 needed)')).toBeTruthy()
+    const main = screen.getByRole('main')
+    expect(main.textContent).not.toMatch(/\d%/)
+    expect(main.textContent).not.toMatch(/adjusted/)
+    expect(screen.queryByText(/Suggested next step/)).toBeNull()
+    expect(screen.queryByText(/Suggestion — the lab decides/)).toBeNull()
+    expect(screen.queryAllByTestId('estimate')).toHaveLength(0)
+    expect(main.textContent).toContain('10 of 12')
+  })
+
+  it('the next step says it is a suggestion and links the reference', async () => {
+    await renderPage()
+    const step = screen.getByTestId('next-step')
+    expect(step.textContent?.startsWith('Suggestion — the lab decides.')).toBe(true)
+    const link = within(step).getByRole('link', {
+      name: /Share a reference on crown prep reduction/,
+    })
+    expect(link.getAttribute('href')).toBe('https://pmc.ncbi.nlm.nih.gov/articles/PMC6543926/')
+    expect(link.getAttribute('rel')).toContain('noreferrer')
+    expect(link.getAttribute('target')).toBe('_blank')
+  })
+
+  it('a callback window or nothing is said in plain words', async () => {
+    net.body = detail({
+      nextStep: { kind: 'callback_window', title: null, url: null, reason: null },
+    })
+    await renderPage()
+    expect(screen.getByTestId('next-step').textContent).toContain('Agree a callback window')
+  })
+
+  it('names the dentist as synthetic and shows the lab rate as context', async () => {
+    await renderPage()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dr. A. Lee')
+    expect(screen.getByText('Synthetic')).toBeTruthy()
+    expect(screen.getByText(/Lab-wide 85%/)).toBeTruthy()
+    expect(screen.getByText('25 of 41 · adjusted 69%')).toBeTruthy()
+    expect(screen.getByText(/6 min 30 s/)).toBeTruthy()
+    expect(net.requests[0].searchParams.get('period')).toBe('90d')
+  })
+})

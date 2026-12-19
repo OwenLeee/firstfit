@@ -2761,6 +2761,216 @@ input[type='radio'] {
 }
 
 /* ---------- Responsive ---------- */
+/* =====================================================================
+   Dentists: the register and a dentist's page. Ink only: no verdict
+   colour, and no rate is ever shown as better or worse.
+   ===================================================================== */
+.doctor-register .doctor-name a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.doctor-register .case-row:hover .doctor-name a {
+  text-decoration: underline;
+}
+
+.register .num-col {
+  text-align: right;
+}
+
+/* A word set apart: "Synthetic", "Estimate". */
+.doctor-tag {
+  display: inline-block;
+  padding: 0 var(--ff-s-2);
+  border: 1px solid var(--ff-rule-strong);
+  border-radius: var(--ff-radius);
+  font-size: var(--ff-t-cap);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ff-ink-2);
+  vertical-align: 0.1em;
+}
+
+.rate-n {
+  font-size: var(--ff-t-cap);
+  font-weight: 400;
+  color: var(--ff-ink-3);
+}
+
+.doctor-page .tabs {
+  margin-bottom: var(--ff-s-6);
+}
+
+.doctor-sec {
+  margin-bottom: var(--ff-s-6);
+}
+
+.doctor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0 var(--ff-s-6);
+}
+
+.doctor-grid--two {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--ff-s-5) var(--ff-s-6);
+}
+
+.doctor-page .figure {
+  font-size: var(--ff-t-num);
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  font-feature-settings: 'tnum';
+}
+
+.doctor-page .caption {
+  margin-top: var(--ff-s-2);
+  font-size: var(--ff-t-cap);
+  color: var(--ff-ink-3);
+}
+
+.doctor-pairs {
+  display: grid;
+  gap: var(--ff-s-2);
+  margin: 0;
+}
+
+.doctor-pairs > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ff-s-2) var(--ff-s-4);
+}
+
+.doctor-pairs dt {
+  color: var(--ff-ink-2);
+}
+
+.doctor-pairs dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.register.counts th[scope='row'] {
+  font-weight: 400;
+  color: var(--ff-ink-2);
+  white-space: normal;
+  vertical-align: middle;
+  padding: var(--ff-s-3) var(--ff-s-3) var(--ff-s-3) 0;
+  font-size: var(--ff-t-body);
+}
+
+.register.counts td {
+  padding: var(--ff-s-3) 0 var(--ff-s-3) var(--ff-s-3);
+}
+
+.register.counts tbody td:last-child {
+  text-align: right;
+}
+
+.doctor-few {
+  margin: 0 0 var(--ff-s-5);
+  padding: var(--ff-s-3) var(--ff-s-4);
+  border: 1px solid var(--ff-rule-strong);
+  border-left: 4px solid var(--ff-ink);
+  border-radius: var(--ff-radius);
+  background: var(--ff-sheet-alt);
+  font-weight: 600;
+}
+
+/* An estimate: the word "Estimate", the figure, its formula and inputs. */
+.estimate {
+  padding-top: var(--ff-s-3);
+  border-top: var(--ff-hair);
+}
+
+.estimate-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ff-s-2) var(--ff-s-3);
+}
+
+.estimate-head h3 {
+  font-size: var(--ff-t-lead);
+  font-weight: 600;
+}
+
+.estimate-usd {
+  margin-top: var(--ff-s-2);
+  font-size: var(--ff-t-num);
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+
+.estimate-formula {
+  margin-top: var(--ff-s-2);
+  color: var(--ff-ink-2);
+}
+
+.estimate-inputs {
+  display: grid;
+  gap: var(--ff-s-2);
+  margin: var(--ff-s-3) 0 0;
+  font-size: var(--ff-t-sm);
+}
+
+.estimate-inputs dt {
+  font-weight: 600;
+}
+
+.estimate-inputs dd {
+  margin: 0;
+}
+
+.estimate-source {
+  color: var(--ff-ink-3);
+}
+
+.estimate-scope {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--ff-s-3) var(--ff-s-5);
+  margin-top: var(--ff-s-4);
+  font-size: var(--ff-t-sm);
+}
+
+.estimate-scope h4 {
+  font-weight: 600;
+  margin-bottom: var(--ff-s-1);
+}
+
+.estimate-scope ul {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--ff-ink-2);
+}
+
+/* "Suggestion — the lab decides." */
+.next-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ff-s-1) var(--ff-s-2);
+  padding: var(--ff-s-4);
+  border: var(--ff-hair);
+  border-radius: var(--ff-radius);
+  background: var(--ff-sheet-alt);
+}
+
+.next-step a {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.next-step-title {
+  flex-basis: 100%;
+}
+
+
 @media (max-width: 1200px) {
   .sheet-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -2815,6 +3025,46 @@ input[type='radio'] {
 }
 
 @media (max-width: 640px) {
+
+  /* The dentist register: one card per dentist, each figure with its name. */
+  .doctor-register,
+  .doctor-register tbody {
+    display: block;
+  }
+
+  .doctor-register thead {
+    display: none;
+  }
+
+  .doctor-register .case-row {
+    display: grid;
+    gap: var(--ff-s-1);
+    padding: var(--ff-s-4) 0;
+    border-bottom: var(--ff-hair);
+    min-height: 44px;
+  }
+
+  .doctor-register td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .doctor-register td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--ff-ink-3);
+    font-size: var(--ff-t-cap);
+  }
+
+  .doctor-register .doctor-name {
+    font-size: var(--ff-t-lead);
+  }
+
+  .doctor-grid,
+  .doctor-grid--two {
+    grid-template-columns: 1fr;
+  }
+
   /* Touch targets: every one-line field is at least 44 px tall. */
   .review-editor input,
   .confirm-rx select,
