@@ -45,11 +45,25 @@ make up           # Postgres and MinIO
 make dev-engine   # terminal 1: engine on :8000
 make dev-api      # terminal 2: API on 127.0.0.1:3000
 # A database created before the latest migration needs `make reset` once: the migration adds required columns.
-make seed         # needs engine and API running; resets case data, then starts 2 cases
+make seed         # needs engine and API running; resets case data, writes ~2,000 synthetic cases, then starts 2 cases
 make dev-web      # terminal 3, then open http://localhost:5173/lab/cases
 ```
 
-`make seed` clears all case data in the database named by `DATABASE_URL`, then starts the `fcz-auto` and `rx-conflict` scenarios through the API at `API_URL`. Running it again leaves exactly two cases. It refuses a database that is not on `localhost` or `127.0.0.1` unless `FORCE_SEED=1` is set, and stops without changing anything when the API is not running. It uses the scans in `data/cases/b2b-flagged` and `data/cases/b2b-passed` when present, otherwise procedural scans.
+`make seed` clears all case data in the database named by `DATABASE_URL`, writes about 2,000 synthetic shipped cases (see [Synthetic history](#synthetic-history)) and one shipped case on the flagged real scan, then starts the `fcz-auto` and `rx-conflict` scenarios through the API at `API_URL`. Running it again gives the same 2,003 cases, with the history dated back from the time of the run. It refuses a database that is not on `localhost` or `127.0.0.1` unless `FORCE_SEED=1` is set, and stops without changing anything when the API or the engine is not running (the engine measures the shipped case's scan). It uses the scans in `data/cases/b2b-flagged` and `data/cases/b2b-passed` when present, otherwise procedural scans.
+
+## Synthetic history
+
+The per-dentist figures need months of cases, so `make seed` writes a synthetic history (`apps/api/src/history/`). Every one of these cases is marked synthetic in the database and the UI; none is a real patient case. The history is generated from a fixed seed (`HISTORY_SEED = 20261218`), so every run writes the same cases, dated back from the time of the run.
+
+- **Dentists:** 30 synthetic dentists: Dr. A. Lee and Dr. M. Novak (also used by the two live cases) and Dr. P. Haddad, Dr. J. Moreau, Dr. S. Okafor, Dr. R. Lindqvist, Dr. K. Tanaka, Dr. L. Fischer, Dr. N. Patel, Dr. E. Rossi, Dr. T. Nguyen, Dr. H. Schmidt, Dr. C. Alvarez, Dr. D. Kowalski, Dr. F. Mensah, Dr. G. O'Brien, Dr. I. Petrov, Dr. Y. Cohen, Dr. B. Silva, Dr. V. Andersen, Dr. W. Chen, Dr. O. Dubois, Dr. U. Kaya, Dr. Z. Hosseini, Dr. Q. Murphy, Dr. M. Varga, Dr. S. Ito, Dr. R. Costa, Dr. A. Brennan and Dr. E. Juarez. Dr. P. Haddad has 12 cases, too few to compare; Dr. J. Moreau answers slowly (median about 3 hours); Dr. A. Lee's scans are flagged far more often than the lab's.
+- **Cases:** 2,000, scans submitted between 182 and 25 days before the run, split between the dentists by a weight each. Material: zirconia 60%, lithium disilicate 25%, PFM 10%, full metal 5%, with the seeded lab's thresholds.
+- **Flags:** each dentist has a clearance-flag rate (mostly 6-15%, three at 22-28%, Dr. A. Lee 35%), x1.6 for lithium disilicate and PFM, whose threshold is 1.5 mm. About 16% of the synthetic cases are clearance-flagged (331 of 2,000). That is high on purpose, so each dentist has enough flagged cases to show a rate; it is not an estimate of how often real scans are flagged.
+- **Decisions:** a flagged zirconia case is sent at once under auto-send policy #3; other materials go through technician review first. The dentist chooses Rescan now 60%, Proceed as is 30%, Call me 10%, after a log-normal time around their median (10% take 2-20 hours). A Call me case is closed by the lab 1-3 days later, rescan or proceed, half each. A rescan's second run passes 90% of the time; otherwise the dentist proceeds.
+- **Shipping:** every case ships 4-10 days after its last QC and at least 22 days before the run, so no history case is open or waiting for review.
+- **Remakes:** clearance-related remakes on 7% of the cases that shipped after Proceed as is on a clearance flag, 0.5% of the others; other reasons (margin or seating, contacts, shade, fracture, other) at each dentist's rate, mostly 1-3%, three at 6-10%. They are logged 7-40 days after shipping and all decided: the lab follows the suggestion 85% of the time, waives as goodwill 10% and chooses another outcome with a note 5%; where the technician judges, the four outcomes are equally likely. About 2% of remakes are on cases with no QC run at all.
+- **Records:** every case has a valid hash-chained event log with back-dated times and passes the same log check as a live case. The history has no scan files; its case pages show no 3D view.
+
+The shipped walkthrough case is also synthetic: Dr. A. Lee's zirconia crown on tooth 36, made from the flagged real scan (`data/cases/b2b-flagged`, or the procedural flagged scan when the real one is not downloaded). The engine measures it (0.60 mm) when the seed runs; it was sent under policy #3, answered Proceed as is, and shipped 21 days before the run, so it is the newest shipped case and a remake can be logged on it.
 
 ## AI mode
 
