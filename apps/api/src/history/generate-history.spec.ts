@@ -17,6 +17,7 @@ import {
   PROCEEDED_REMAKE_RATE,
   QC_OUTSIDE_FIRSTFIT,
 } from './generate-history.js';
+import { walkthroughTimes } from './remake-walkthrough-case.js';
 
 const ANCHOR = new Date('2026-12-18T09:00:00Z');
 const DAY = 86_400_000;
@@ -215,6 +216,23 @@ describe('generateHistory', () => {
         .get(c.id)!
         .find((e) => e.toStatus === CaseStatus.SHIPPED)!;
       expect(shipped.createdAt).toEqual(c.shippedAt);
+    }
+  });
+
+  it('every scan arrives and every case ships between 08:00 and 18:00 local time', () => {
+    const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
+    for (const c of plan.cases) {
+      for (const at of [c.scanSubmittedAt, c.shippedAt!]) {
+        expect(minutes(at)).toBeGreaterThanOrEqual(8 * 60);
+        expect(minutes(at)).toBeLessThan(18 * 60);
+      }
+    }
+  });
+
+  it('the walkthrough case ships after every history case', () => {
+    const walkthrough = walkthroughTimes(ANCHOR).shippedAt.getTime();
+    for (const c of plan.cases) {
+      expect(c.shippedAt!.getTime()).toBeLessThan(walkthrough);
     }
   });
 

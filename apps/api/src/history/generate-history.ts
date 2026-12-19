@@ -28,6 +28,8 @@
  *   the clearance guarantee for that finding; a pass makes the case eligible.
  * - Every case ships 4-10 days after its last QC and before anchor - 22 d
  *   (the walkthrough case ships at anchor - 21 d and stays the newest).
+ *   Scans arrive and cases ship between 08:00 and 18:00 local time; the
+ *   steps in between keep their drawn offsets.
  * - Remakes, logged 7-40 days after shipping: a clearance-related remake on
  *   7% of the cases shipped after Proceed as is on a clearance flag
  *   (PROCEEDED_REMAKE_RATE, picked as a fixed share), 0.5% on the others;
@@ -86,6 +88,7 @@ import {
   suggestGuarantee,
 } from '../remakes/remake-rules.js';
 import { HISTORY_DOCTORS, type HistoryDoctor } from './doctors.js';
+import { atLocalTime } from './local-time.js';
 import {
   between,
   chance,
@@ -595,6 +598,16 @@ export function generateHistory(opts: {
   return { doctors: HISTORY_DOCTORS, ...rows };
 }
 
+/**
+ * A time between 08:00 and 18:00 local time on the calendar day of `day`,
+ * fixed by `key` so every run gives the same time. Taken from a hash, not the
+ * random stream, so placing it moves no other draw.
+ */
+function officeHours(day: Date, key: string): Date {
+  const minute = createHash('sha256').update(key).digest().readUInt32BE(0) % 600;
+  return atLocalTime(day, 8 + Math.floor(minute / 60), minute % 60);
+}
+
 /** Lays one case's draws out in time and appends its rows. */
 function buildCase(
   rows: Rows,
@@ -842,10 +855,26 @@ function buildCase(
     }
   }
 
-  // Ship 4-10 days after the last QC, after whatever came last.
-  const shipAt = Math.round(
-    Math.max(caseRow.qcDoneAt! + d.shipDays * DAY, t + HOUR),
+  // Place the scan: inside the history window, shipped before anchor - 22 d.
+  // The scan and the ship fall at office-hours times of day; moving each to
+  // its time of day shifts it by under two days, so the window keeps three
+  // days in hand.
+  const anchor = opts.anchor.getTime();
+  const lastQc = caseRow.qcDoneAt!;
+  const drawnShipAt = Math.round(Math.max(lastQc + d.shipDays * DAY, t + HOUR));
+  const earliest = anchor - 182 * DAY;
+  const latest = Math.min(
+    anchor - 25 * DAY,
+    anchor - 22 * DAY - drawnShipAt - 3 * DAY,
   );
+  const scan = officeHours(
+    new Date(Math.round(earliest + d.scanAt * (latest - earliest))),
+    `${d.id}:scan`,
+  ).getTime();
+  // Ship 4-10 days after the last QC, after whatever came last.
+  let shipAt =
+    officeHours(new Date(scan + drawnShipAt), `${d.id}:ship`).getTime() - scan;
+  while (shipAt < t + HOUR) shipAt += DAY;
   const shipped = {
     kind: 'shipped',
     shipped_by: d.shippedBy,
@@ -861,11 +890,6 @@ function buildCase(
   }
   step(CaseStatus.SHIPPED, d.shippedBy, shipped, shipAt);
 
-  // Place the scan: inside the history window, shipped before anchor - 22 d.
-  const anchor = opts.anchor.getTime();
-  const earliest = anchor - 182 * DAY;
-  const latest = Math.min(anchor - 25 * DAY, anchor - 22 * DAY - shipAt - HOUR);
-  const scan = Math.round(earliest + d.scanAt * (latest - earliest));
   const at = (ms: number) => new Date(scan + ms);
   const shift = (x: Date) => at(x.getTime());
 
