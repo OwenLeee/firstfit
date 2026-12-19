@@ -7,7 +7,7 @@ import { listReturnState } from '../pages/list-return'
 import { Icon } from '../ui/Glyph'
 import { LoadError } from '../ui/LoadError'
 import { EstimateBlock } from './EstimateBlock'
-import { formatPct, materialLabel, periodSearch, provenance, readPeriod } from './labels'
+import { formatPct, formatRatePct, materialLabel, periodSearch, provenance, readPeriod } from './labels'
 import { PeriodTabs } from './PeriodTabs'
 import { RateCell } from './RateCell'
 
@@ -132,7 +132,7 @@ function Figures({ d }: { d: DoctorDetail }) {
           <p className="caption">
             First QC runs without a clearance finding.{' '}
             {d.labRates.firstTimePass !== null &&
-              `Lab-wide ${formatPct(d.labRates.firstTimePass)} in the same period, for context.`}
+              `Lab-wide ${formatRatePct(d.labRates.firstTimePass)} in the same period, for context.`}
           </p>
         </Section>
         <Section title="Response time">

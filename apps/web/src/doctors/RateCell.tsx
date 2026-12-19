@@ -1,8 +1,8 @@
 import type { Rate } from '../api'
-import { formatPct } from './labels'
+import { formatRatePct } from './labels'
 
 /**
- * A rate as its counts first: "8 of 10 · adjusted 84%". With n = 0 there is
+ * A rate as its counts first: "8 of 10 · adjusted 83.7%". With n = 0 there is
  * no rate, only a dash; with too few cases to compare, counts only.
  */
 export function RateCell({ rate, tooFew }: { rate: Rate; tooFew: boolean }) {
@@ -18,8 +18,8 @@ export function RateCell({ rate, tooFew }: { rate: Rate; tooFew: boolean }) {
   return (
     <span className="rate-cell num">
       {rate.adjusted !== null
-        ? `${counts} · adjusted ${formatPct(rate.adjusted)}`
-        : `${counts} · ${formatPct(rate.raw)}`}
+        ? `${counts} · adjusted ${formatRatePct(rate.adjusted)}`
+        : `${counts} · ${formatRatePct(rate.raw)}`}
     </span>
   )
 }

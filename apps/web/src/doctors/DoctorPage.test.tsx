@@ -177,8 +177,8 @@ describe('DoctorPage', () => {
   it('names the dentist and shows the lab rate as context', async () => {
     await renderPage()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dr. A. Lee')
-    expect(screen.getByText(/Lab-wide 85%/)).toBeTruthy()
-    expect(screen.getByText('25 of 41 · adjusted 69%')).toBeTruthy()
+    expect(screen.getByText(/Lab-wide 85.0%/)).toBeTruthy()
+    expect(screen.getByText('25 of 41 · adjusted 69.0%')).toBeTruthy()
     expect(screen.getByText(/6 min 30 s/)).toBeTruthy()
     expect(
       screen.getByText(/taken from the latest request sent on each case\. A reply by anyone at the practice counts\./),

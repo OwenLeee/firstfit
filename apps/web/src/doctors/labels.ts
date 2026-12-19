@@ -7,6 +7,11 @@ export function formatPct(share: number): string {
   return `${Math.round(share * 100)}%`
 }
 
+/** An adjusted rate, and the lab rate it is read against: one decimal place, 0.8367 -> "83.7%". */
+export function formatRatePct(share: number): string {
+  return `${(share * 100).toFixed(1)}%`
+}
+
 /** US dollars to the cent: 85.375 -> "$85.38", 140 -> "$140.00". */
 export function formatUsd(usd: number): string {
   return `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

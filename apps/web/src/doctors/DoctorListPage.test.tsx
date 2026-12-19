@@ -57,7 +57,7 @@ describe('DoctorListPage', () => {
     expect(within(row).getByText('Too few cases to compare')).toBeTruthy()
     expect(row.textContent).not.toMatch(/%/)
     const lee = screen.getByText('Dr. A. Lee').closest('tr') as HTMLElement
-    expect(lee.textContent).toContain('25 of 41 · adjusted 66%')
+    expect(lee.textContent).toContain('25 of 41 · adjusted 66.0%')
   })
 
   it('links each dentist to their page, keeping the period', async () => {
