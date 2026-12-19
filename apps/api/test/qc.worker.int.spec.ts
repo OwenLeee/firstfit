@@ -22,7 +22,7 @@ import type { EngineClient } from '../src/qc/engine.client.js';
 import type { DecisionRouter } from '../src/qc/decision-router.js';
 import { QcDecider } from '../src/qc/qc-decider.service.js';
 import { QcQueue } from '../src/qc/qc.queue.js';
-import { QcWorker } from '../src/qc/qc.worker.js';
+import { QC_FAILED_ERROR, QcWorker } from '../src/qc/qc.worker.js';
 import { StorageService } from '../src/storage/storage.service.js';
 
 /** Leaves flagged cases where they are (these tests stop at QC_FLAGGED). */
@@ -447,7 +447,9 @@ describe('QcWorker (integration)', () => {
 
     it('records qcError on the last attempt, then rethrows', async () => {
       const { id, qcRunId } = await runningCase();
-      clearance.mockRejectedValue(new Error('engine timeout'));
+      // The message of a non-engine error is never stored: it may carry
+      // query values or internal hosts.
+      clearance.mockRejectedValue(new Error('timeout secret-marker-7f3a'));
 
       await expect(
         worker.processJob({
@@ -455,10 +457,10 @@ describe('QcWorker (integration)', () => {
           retryCount: 2,
           retryLimit: 2,
         }),
-      ).rejects.toThrow('engine timeout');
+      ).rejects.toThrow('secret-marker-7f3a');
 
       const c = await load(id);
-      expect(c.qcError).toBe('engine timeout');
+      expect(c.qcError).toBe(QC_FAILED_ERROR);
       expect(c.status).toBe(CaseStatus.QC_RUNNING);
     });
 

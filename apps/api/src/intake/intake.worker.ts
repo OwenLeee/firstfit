@@ -11,6 +11,7 @@ import {
   IntakeKind,
 } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
+import { errorCode, storageStatus } from '../jobs/error-text.js';
 import { QUEUES, type IntakeJobData } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { QcQueue } from '../qc/qc.queue.js';
@@ -31,6 +32,21 @@ interface Payload {
   doctorId?: string;
   rxStructured?: StructuredRx;
   rxNotes?: string;
+}
+
+/**
+ * What the lab is shown for a failed intake once the case exists: a fixed
+ * text per known cause, never the error's message.
+ */
+function intakeErrorText(err: unknown): string {
+  const status = storageStatus(err);
+  if (status === 404) {
+    return 'Scan intake failed: the scan files could not be found';
+  }
+  if (status !== undefined) {
+    return 'Scan intake failed: the scan files could not be copied';
+  }
+  return 'Scan intake failed; submit the scan again';
 }
 
 /** Turns an intake submission into a case (or a rescan of one) and starts QC. */
@@ -65,23 +81,22 @@ export class IntakeWorker implements OnApplicationBootstrap {
       return await this.handle(job.data.submissionId);
     } catch (err) {
       if (job.retryCount >= job.retryLimit) {
-        await this.onFinalFailure(
-          job.data.submissionId,
-          err instanceof Error ? err.message : String(err),
-        );
+        await this.onFinalFailure(job.data.submissionId, err);
       }
       throw err;
     }
   }
 
   /**
-   * Logs the failure and, when the submission already has its case and that
-   * case is still waiting for these files (RECEIVED, or ON_HOLD for a
-   * rescan), shows the error on the case. A submission that failed before its
-   * case was created has only the log.
+   * Logs the failure by class and code and, when the submission already has
+   * its case and that case is still waiting for these files (RECEIVED, or
+   * ON_HOLD for a rescan), shows a fixed description on the case. A
+   * submission that failed before its case was created has only the log.
    */
-  async onFinalFailure(submissionId: string, error: string): Promise<void> {
-    this.logger.error(`intake of submission ${submissionId} failed: ${error}`);
+  async onFinalFailure(submissionId: string, err: unknown): Promise<void> {
+    this.logger.error(
+      `intake of submission ${submissionId} failed: ${errorCode(err)}`,
+    );
     const sub = await this.prisma.intakeSubmission.findUnique({
       where: { id: submissionId },
       select: { caseId: true },
@@ -92,7 +107,7 @@ export class IntakeWorker implements OnApplicationBootstrap {
         id: sub.caseId,
         status: { in: [CaseStatus.RECEIVED, CaseStatus.ON_HOLD] },
       },
-      data: { qcError: `Scan intake failed: ${error}` },
+      data: { qcError: intakeErrorText(err) },
     });
     if (count > 0) await this.transitions.publishCurrentStatus(sub.caseId);
   }

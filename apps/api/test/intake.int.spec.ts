@@ -3,6 +3,7 @@ import {
   DeleteObjectCommand,
   PutObjectCommand,
   S3Client,
+  S3ServiceException,
 } from '@aws-sdk/client-s3';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -83,6 +84,7 @@ describe('portal intake (integration)', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     const files = await prisma.caseFile.findMany({
       select: { storageKey: true },
     });
@@ -394,20 +396,30 @@ describe('portal intake (integration)', () => {
     retryLimit: 2,
   });
 
+  const MARKER = 'secret-marker-7f3a';
+
   /** Storage whose copies fail, after the case exists. */
   const copyFails = () => ({
     getObject: storage.getObject.bind(storage),
-    copyObject: vi.fn().mockRejectedValue(new Error('storage down')),
+    copyObject: vi.fn().mockRejectedValue(
+      new S3ServiceException({
+        name: 'AccessDenied',
+        $fault: 'client',
+        message: `denied on ${MARKER}`,
+        $metadata: { httpStatusCode: 403 },
+      }),
+    ),
   });
 
   it('a final intake failure after the case exists shows on the case', async () => {
     const sub = await submitNew(await uploadMeshes('a'));
     const failing = makeWorker(copyFails());
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
 
     // Not the last attempt: retried, nothing recorded yet.
-    await expect(failing.processJob(job(sub.id, 0))).rejects.toThrow(
-      'storage down',
-    );
+    await expect(failing.processJob(job(sub.id, 0))).rejects.toThrow(MARKER);
     const { caseId } = await prisma.intakeSubmission.findUniqueOrThrow({
       where: { id: sub.id },
     });
@@ -415,12 +427,39 @@ describe('portal intake (integration)', () => {
       (await prisma.case.findUniqueOrThrow({ where: { id: caseId! } })).qcError,
     ).toBeNull();
 
-    await expect(failing.processJob(job(sub.id, 2))).rejects.toThrow(
-      'storage down',
-    );
+    await expect(failing.processJob(job(sub.id, 2))).rejects.toThrow(MARKER);
     const c = await prisma.case.findUniqueOrThrow({ where: { id: caseId! } });
     expect(c.status).toBe(CaseStatus.RECEIVED);
-    expect(c.qcError).toBe('Scan intake failed: storage down');
+    expect(c.qcError).toBe(
+      'Scan intake failed: the scan files could not be copied',
+    );
+    // Logged by class and status only.
+    expect(error).toHaveBeenCalledWith(
+      `intake of submission ${sub.id} failed: AccessDenied HTTP 403`,
+    );
+    expect(JSON.stringify(error.mock.calls)).not.toContain(MARKER);
+  });
+
+  it('a final intake failure on missing scan files says so on the case', async () => {
+    // case.json only: the case is created, the meshes are not there.
+    const prefix = `test-intake/${randomUUID()}/`;
+    keys.push(`${prefix}case.json`);
+    await client.send(
+      new PutObjectCommand({
+        Bucket: s3.bucket,
+        Key: `${prefix}case.json`,
+        Body: JSON.stringify({ roi: ROI, toothFdi: 36 }),
+      }),
+    );
+    const sub = await submitNew(prefix);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+
+    await expect(worker.processJob(job(sub.id, 2))).rejects.toThrow();
+
+    const c = await prisma.case.findFirstOrThrow();
+    expect(c.qcError).toBe(
+      'Scan intake failed: the scan files could not be found',
+    );
   });
 
   it('a final intake failure before any case is logged', async () => {
@@ -434,16 +473,13 @@ describe('portal intake (integration)', () => {
 
     expect(await prisma.case.count()).toBe(0);
     expect(error).toHaveBeenCalledWith(
-      expect.stringContaining(`submission ${sub.id}`),
+      `intake of submission ${sub.id} failed: NoSuchKey HTTP 404`,
     );
-    error.mockRestore();
   });
 
   it('a submission whose job cannot be queued is not kept', async () => {
     const boss = app.get(BossService);
-    const send = vi
-      .spyOn(boss, 'send')
-      .mockRejectedValueOnce(new Error('queue down'));
+    vi.spyOn(boss, 'send').mockRejectedValueOnce(new Error('queue down'));
 
     await http()
       .post('/intake/simulate')
@@ -451,6 +487,5 @@ describe('portal intake (integration)', () => {
       .expect(500);
 
     expect(await prisma.intakeSubmission.count()).toBe(0);
-    send.mockRestore();
   });
 });

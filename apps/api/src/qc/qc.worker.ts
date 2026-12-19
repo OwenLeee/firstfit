@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import type { JobWithMetadata } from 'pg-boss';
 import {
   CaseTransitionsService,
@@ -9,9 +9,13 @@ import { CaseFileKind, CaseStatus } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
 import { QUEUES, type QcJobData } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isPermanentEngineError } from './engine-error.js';
+import { errorCode } from '../jobs/error-text.js';
+import { EngineError, isPermanentEngineError } from './engine-error.js';
 import { EngineClient } from './engine.client.js';
 import { QcDecider } from './qc-decider.service.js';
+
+/** Shown for a failure that is not an engine response, whose message is not kept. */
+export const QC_FAILED_ERROR = 'QC could not be completed; retry';
 
 /** `failed`: the engine refused the request, so the job ends without a retry. */
 export type QcHandleResult = 'skipped' | 'recorded' | 'failed';
@@ -25,6 +29,8 @@ export type QcJob = Pick<
 /** Measures clearance for a QC run, saves it on the run, then decides the case. */
 @Injectable()
 export class QcWorker implements OnApplicationBootstrap {
+  private readonly logger = new Logger(QcWorker.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly engine: EngineClient,
@@ -57,9 +63,13 @@ export class QcWorker implements OnApplicationBootstrap {
     } catch (err) {
       const permanent = isPermanentEngineError(err);
       if (permanent || job.retryCount >= job.retryLimit) {
+        this.logger.error(
+          `QC for case ${job.data.caseId} failed: ${errorCode(err)}`,
+        );
+        // An engine error's message is already reduced to its status.
         await this.onFinalFailure(
           job.data.caseId,
-          err instanceof Error ? err.message : String(err),
+          err instanceof EngineError ? err.message : QC_FAILED_ERROR,
         );
       }
       if (permanent) return 'failed';

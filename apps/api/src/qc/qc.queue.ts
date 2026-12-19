@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import {
   CaseFileKind,
@@ -6,6 +6,7 @@ import {
   FieldSource,
 } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
+import { errorCode } from '../jobs/error-text.js';
 import {
   QUEUES,
   type QcJobData,
@@ -43,6 +44,8 @@ async function prepareRx(tx: TxClient, caseId: string): Promise<boolean> {
 /** Starts QC runs and enqueues their clearance and Rx extraction jobs. */
 @Injectable()
 export class QcQueue {
+  private readonly logger = new Logger(QcQueue.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: CaseTransitionsService,
@@ -155,10 +158,13 @@ export class QcQueue {
       await this.boss.send(queue, data);
     } catch (err) {
       // Without a job the case would sit in QC_RUNNING; record the error so it
-      // surfaces with a retry (resend) instead.
+      // surfaces with a retry (resend) instead. The message is not kept.
+      this.logger.error(
+        `enqueueing ${queue} for case ${data.caseId} failed: ${errorCode(err)}`,
+      );
       await this.prisma.case.update({
         where: { id: data.caseId },
-        data: { qcError: `failed to enqueue ${queue} job: ${String(err)}` },
+        data: { qcError: `failed to enqueue ${queue} job; retry` },
       });
       await this.transitions.publishCurrentStatus(data.caseId);
       throw err;

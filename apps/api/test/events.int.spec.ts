@@ -210,13 +210,15 @@ describe('live case updates (integration)', () => {
         where: { id },
         data: { qcError: 'engine down' },
       });
-      send.mockRejectedValue(new Error('queue down'));
+      send.mockRejectedValue(new Error('queue down secret-marker-7f3a'));
 
       await expect(queue.resend(id)).rejects.toThrow('queue down');
 
-      expect(
-        (await prisma.case.findUniqueOrThrow({ where: { id } })).qcError,
-      ).toMatch(/failed to enqueue/);
+      const { qcError } = await prisma.case.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(qcError).toMatch(/failed to enqueue/);
+      expect(qcError).not.toContain('secret-marker-7f3a');
       // Once for the cleared error, once for the enqueue failure.
       expect(received).toEqual([...running(id), ...running(id)]);
     });
