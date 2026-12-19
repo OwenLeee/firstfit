@@ -14,7 +14,10 @@ import {
   generateHistory,
   type HistoryPlan,
 } from '../src/history/generate-history.js';
-import { seedRemakeWalkthroughCase } from '../src/history/remake-walkthrough-case.js';
+import {
+  seedRemakeWalkthroughCase,
+  walkthroughTimes,
+} from '../src/history/remake-walkthrough-case.js';
 import { writeHistory } from '../src/history/write-history.js';
 import {
   resetCaseData,
@@ -28,7 +31,6 @@ import { LabApp, MESSAGE } from './lab-app.js';
 /** Writing 2,000 cases takes seconds; Vitest's 5 s default is too short. */
 const WRITE_TIMEOUT = 60_000;
 const ANCHOR = new Date('2026-12-18T09:00:00Z');
-const DAY = 86_400_000;
 
 const lab = new LabApp();
 const storage = new StorageService();
@@ -160,7 +162,7 @@ describe('synthetic history', () => {
       rxNotes: '#36 zirconia crown, A2',
     });
     expect(c.doctor.displayName).toBe('Dr. A. Lee');
-    expect(c.shippedAt).toEqual(new Date(ANCHOR.getTime() - 21 * DAY));
+    expect(c.shippedAt).toEqual(walkthroughTimes(ANCHOR).shippedAt);
     const newest = await lab.prisma.case.findFirstOrThrow({
       where: { shippedAt: { not: null } },
       orderBy: { shippedAt: 'desc' },
@@ -189,7 +191,8 @@ describe('synthetic history', () => {
     const [run] = c.qcRuns;
     expect(run.minClearanceMm).toBe(0.6);
     expect(run.heatmapFileId).toBe(heatmap.id);
-    expect(run.clearanceDoneAt).toEqual(new Date(ANCHOR.getTime() - 29 * DAY));
+    const times = walkthroughTimes(ANCHOR);
+    expect(run.clearanceDoneAt).toEqual(times.measuredAt);
     expect(run.findings).toHaveLength(1);
     expect(run.findings[0]).toMatchObject({
       type: QcFindingType.CLEARANCE,
@@ -207,8 +210,8 @@ describe('synthetic history', () => {
       policyId: REFERENCE_IDS.policy3,
       choice: DecisionChoice.PROCEED,
       decidedBy: DecidedBy.DENTIST,
-      decidedAt: new Date(ANCHOR.getTime() - 28 * DAY),
-      sentAt: new Date(ANCHOR.getTime() - 29 * DAY + 2 * 60_000),
+      decidedAt: times.decidedAt,
+      sentAt: times.sentAt,
     });
     expect(d.finalMessage).toEqual(MESSAGE);
     expect(d.hash).toBe(
@@ -237,6 +240,18 @@ describe('synthetic history', () => {
     expect(c.events[5].payload).toMatchObject({
       guarantee_status: 'EXCLUDED',
     });
+    // The case's own times are its events' times, so the timeline and the
+    // event log agree.
+    expect(c.events.map((e) => e.createdAt)).toEqual([
+      c.createdAt,
+      times.startedAt,
+      c.qcDoneAt,
+      c.notifiedAt,
+      c.decidedAt,
+      c.shippedAt,
+    ]);
+    expect(c.ingestedAt).toEqual(c.createdAt);
+    expect(c.scanSubmittedAt).toEqual(times.scannedAt);
   });
 
   it('GET /cases/:id for the walkthrough case reports a valid log check', async () => {
