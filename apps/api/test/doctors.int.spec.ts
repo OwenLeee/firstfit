@@ -42,7 +42,11 @@ describe('Dentists (integration)', () => {
     );
     doctors = lab.app.get(DoctorsService);
   }, WRITE_TIMEOUT);
-  afterAll(() => lab.teardown());
+  // Leaves no history dentists behind for the next spec file.
+  afterAll(async () => {
+    await lab.reset();
+    await lab.teardown();
+  });
 
   it('list has 30 dentists ordered by name', async () => {
     const res = await lab.http().get('/doctors').expect(200);
