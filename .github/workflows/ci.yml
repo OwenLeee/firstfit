@@ -78,6 +78,8 @@ jobs:
       - run: pnpm --filter api exec prisma migrate deploy
       - run: pnpm --filter api lint
       - run: pnpm --filter web lint
+      - run: pnpm --filter readme-images lint
+      - run: pnpm --filter readme-images exec tsc --noEmit
       - run: pnpm --filter api exec tsc --noEmit -p tsconfig.json
       - run: pnpm -r test
       - run: pnpm --filter web build

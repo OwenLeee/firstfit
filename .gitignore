@@ -25,3 +25,4 @@ apps/api/src/generated/
 *.glb
 .DS_Store
 .impeccable/
+tools/readme-images/.work/

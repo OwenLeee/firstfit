@@ -1,0 +1,23 @@
+{
+  "name": "readme-images",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "all": "tsx src/cli.ts all",
+    "capture": "tsx src/cli.ts capture",
+    "render": "tsx src/cli.ts render",
+    "gif": "tsx src/cli.ts gif",
+    "test": "vitest run",
+    "lint": "oxlint src templates test"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.97.0",
+    "playwright": "^1.66.1",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.16",
+    "typescript": "~7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

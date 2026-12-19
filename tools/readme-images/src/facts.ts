@@ -1,0 +1,67 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { FACTS_FILE } from './manifest.ts'
+
+/** Figures read from the app during capture; every number an image shows comes from here. */
+export interface Facts {
+  /** Thinnest wall of the flagged case, as the app shows it, e.g. "0.60". */
+  flaggedMinMm: string
+  /** Minimum wall for the material, e.g. "1.00". */
+  thresholdMm: string
+  /** e.g. "Zirconia". */
+  material: string
+  /** Thinnest wall after the rescan, e.g. "1.20". */
+  rescanMinMm: string
+  /** e.g. "Charge per policy (50%)". */
+  remakeSuggestion: string
+  /** e.g. "Waived as goodwill". */
+  remakeDecision: string
+  /** Number of generated history cases, e.g. 2001. */
+  syntheticCaseCount: number
+  scanSource: 'bits2bites'
+}
+
+const STRING_FIELDS = [
+  'flaggedMinMm',
+  'thresholdMm',
+  'material',
+  'rescanMinMm',
+  'remakeSuggestion',
+  'remakeDecision',
+] as const satisfies readonly (keyof Facts)[]
+
+export async function writeFacts(dir: string, facts: Facts): Promise<void> {
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, FACTS_FILE), `${JSON.stringify(facts, null, 2)}\n`)
+}
+
+/** Reads facts.json from dir; throws naming every missing or empty field. */
+export async function readFacts(dir: string): Promise<Facts> {
+  const path = join(dir, FACTS_FILE)
+  const data: unknown = JSON.parse(await readFile(path, 'utf8'))
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new Error(`${path} does not hold an object`)
+  }
+  const record = data as Record<string, unknown>
+  const bad: string[] = []
+  for (const field of STRING_FIELDS) {
+    const value = record[field]
+    if (typeof value !== 'string' || value.trim() === '') bad.push(field)
+  }
+  const count = record.syntheticCaseCount
+  if (typeof count !== 'number' || !Number.isInteger(count) || count <= 0) bad.push('syntheticCaseCount')
+  if (record.scanSource !== 'bits2bites') bad.push('scanSource')
+  if (bad.length > 0) {
+    throw new Error(`${path} has missing or empty fields: ${bad.join(', ')}`)
+  }
+  return {
+    flaggedMinMm: record.flaggedMinMm as string,
+    thresholdMm: record.thresholdMm as string,
+    material: record.material as string,
+    rescanMinMm: record.rescanMinMm as string,
+    remakeSuggestion: record.remakeSuggestion as string,
+    remakeDecision: record.remakeDecision as string,
+    syntheticCaseCount: count as number,
+    scanSource: 'bits2bites',
+  }
+}
