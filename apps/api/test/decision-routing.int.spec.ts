@@ -397,6 +397,23 @@ describe('Decision routing (integration)', () => {
     expect(req.findings.some((f) => f.type.startsWith('rx_'))).toBe(false);
   });
 
+  it('draft final failure is logged by class only, not its message', async () => {
+    const id = await flaggedConflict();
+    const decisionId = await routedToReview(id, 'rx_issue');
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+    engine.draftMessage.mockRejectedValue(new Error('down secret-marker-7f3a'));
+
+    await expect(
+      drafts.processJob({ data: { decisionId }, retryCount: 2, retryLimit: 2 }),
+    ).rejects.toThrow('secret-marker-7f3a');
+
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain(`decision ${decisionId} failed for good`);
+    expect(logged).not.toContain('secret-marker-7f3a');
+  });
+
   it('draft final failure leaves an editable empty draft', async () => {
     const id = await flaggedConflict();
     const decisionId = await routedToReview(id, 'rx_issue');

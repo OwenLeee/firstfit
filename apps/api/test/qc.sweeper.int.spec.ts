@@ -412,14 +412,17 @@ describe('Sweeper (integration)', () => {
 
   it('a pass that fails does not stop the later passes', async () => {
     const id = await flaggedCase();
-    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
     const broken = new Sweeper(
       new Proxy(prisma, {
         get(target, prop, receiver) {
           if (prop === 'decision') {
             return {
               ...target.decision,
-              findMany: () => Promise.reject(new Error('read failed')),
+              findMany: () =>
+                Promise.reject(new Error('read failed secret-marker-7f3a')),
             };
           }
           return Reflect.get(target, prop, receiver) as unknown;
@@ -436,6 +439,10 @@ describe('Sweeper (integration)', () => {
       rerouted: 1,
     });
     expect((await load(id)).status).toBe(CaseStatus.PENDING_REVIEW);
+    expect(error).toHaveBeenCalledWith('re-sending stale drafts failed: Error');
+    expect(JSON.stringify(error.mock.calls)).not.toContain(
+      'secret-marker-7f3a',
+    );
   });
 
   /** A case awaiting the dentist with a sent request whose link ends at `expiresAt`. */

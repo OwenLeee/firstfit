@@ -489,6 +489,29 @@ describe('QcDecider joining Rx and clearance (integration)', () => {
       ).rejects.toThrow('engine unreachable');
     }
 
+    it('logs the final failure by class only, not its message', async () => {
+      const { id } = await startedCase(prisma, h, { rxNotes: '' });
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => {});
+      h.rxExtract.mockRejectedValue(new Error('down secret-marker-7f3a'));
+
+      await expect(
+        h.rxWorker.processJob({
+          data: { caseId: id },
+          retryCount: 2,
+          retryLimit: 2,
+        }),
+      ).rejects.toThrow('secret-marker-7f3a');
+
+      const logged = JSON.stringify(warn.mock.calls);
+      expect(logged).toContain(`case ${id} failed for good`);
+      expect(logged).not.toContain('secret-marker-7f3a');
+      expect(JSON.stringify((await load(id)).rxExtraction)).not.toContain(
+        'secret-marker-7f3a',
+      );
+    });
+
     it('earlier attempts store nothing', async () => {
       const { id } = await startedCase(prisma, h, { rxNotes: '' });
       h.rxExtract.mockRejectedValue(new Error('engine unreachable'));

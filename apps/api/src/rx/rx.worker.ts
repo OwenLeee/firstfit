@@ -9,6 +9,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { CaseStatus, RxExtractionStatus } from '../generated/prisma/enums.js';
 import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import { BossService } from '../jobs/boss.service.js';
+import { errorCode } from '../jobs/error-text.js';
 import { QUEUES, type RxJobData } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -106,7 +107,7 @@ export class RxWorker implements OnApplicationBootstrap {
 
   private async onFinalFailure(caseId: string, err: unknown): Promise<void> {
     this.logger.warn(
-      `Rx extraction for case ${caseId} failed for good; handing it to a technician: ${String(err)}`,
+      `Rx extraction for case ${caseId} failed for good; handing it to a technician: ${errorCode(err)}`,
     );
     const c = await this.prisma.case.findUnique({
       where: { id: caseId },

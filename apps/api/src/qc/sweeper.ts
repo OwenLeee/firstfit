@@ -7,6 +7,7 @@ import {
 import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import { CaseStatus, DecisionStatus } from '../generated/prisma/enums.js';
 import { BossService } from '../jobs/boss.service.js';
+import { errorCode } from '../jobs/error-text.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DECISION_ROUTER, type DecisionRouter } from './decision-router.js';
@@ -80,7 +81,7 @@ export class Sweeper implements OnApplicationBootstrap {
     try {
       return await run();
     } catch (err) {
-      this.logger.error(`${name} failed: ${String(err)}`);
+      this.logger.error(`${name} failed: ${errorCode(err)}`);
       return 0;
     }
   }
@@ -126,7 +127,7 @@ export class Sweeper implements OnApplicationBootstrap {
         );
         if (event) expired++;
       } catch (err) {
-        this.logger.error(`expiring decision ${id} failed: ${String(err)}`);
+        this.logger.error(`expiring decision ${id} failed: ${errorCode(err)}`);
       }
     }
     return expired;
@@ -147,7 +148,7 @@ export class Sweeper implements OnApplicationBootstrap {
       try {
         if ((await this.router.route(id)) !== 'skipped') rerouted++;
       } catch (err) {
-        this.logger.error(`re-routing case ${id} failed: ${String(err)}`);
+        this.logger.error(`re-routing case ${id} failed: ${errorCode(err)}`);
       }
     }
     return rerouted;
@@ -189,7 +190,7 @@ export class Sweeper implements OnApplicationBootstrap {
         resent++;
       } catch (err) {
         this.logger.error(
-          `re-sending draft job for decision ${id} failed: ${String(err)}`,
+          `re-sending draft job for decision ${id} failed: ${errorCode(err)}`,
         );
       }
     }
@@ -232,7 +233,9 @@ export class Sweeper implements OnApplicationBootstrap {
         if (count > 0) await this.transitions.publishCurrentStatus(c.id);
         marked += count;
       } catch (err) {
-        this.logger.error(`marking case ${c.id} stuck failed: ${String(err)}`);
+        this.logger.error(
+          `marking case ${c.id} stuck failed: ${errorCode(err)}`,
+        );
       }
     }
     return marked;

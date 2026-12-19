@@ -9,6 +9,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { DecisionStatus } from '../generated/prisma/enums.js';
 import { CaseTransitionsService } from '../cases/case-transitions.service.js';
 import { BossService } from '../jobs/boss.service.js';
+import { errorCode } from '../jobs/error-text.js';
 import { type DraftJobData, QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isPermanentEngineError } from '../qc/engine-error.js';
@@ -163,7 +164,7 @@ export class DraftWorker implements OnApplicationBootstrap {
     err: unknown,
   ): Promise<void> {
     this.logger.warn(
-      `drafting decision ${decisionId} failed for good; leaving it to the technician: ${String(err)}`,
+      `drafting decision ${decisionId} failed for good; leaving it to the technician: ${errorCode(err)}`,
     );
     const { count } = await this.prisma.decision.updateMany({
       where: { id: decisionId, status: DecisionStatus.DRAFTING },

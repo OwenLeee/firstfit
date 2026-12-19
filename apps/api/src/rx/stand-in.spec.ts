@@ -17,6 +17,11 @@ describe('Rx stand-in', () => {
     confirmedBy,
   });
 
+  it('keeps no text from the error', () => {
+    const res = standInResponse(new Error('refused secret-marker-7f3a'));
+    expect(JSON.stringify(res)).not.toContain('secret-marker-7f3a');
+  });
+
   it('says the service was unavailable when the engine could not be reached', () => {
     const res = standInResponse(new TypeError('fetch failed'));
 
