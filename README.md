@@ -99,7 +99,7 @@ The first live Rx run scored 0.9333 on material: the model did not know that Kat
 - A tooth that differs from the scanned tooth cannot be settled in the app, so the case stays pending until the dentist is asked or a new scan is sent.
 - When the lab confirms the material after the message was sent, the dentist is not notified, so the dentist page and the message can still ask about the material. A follow-up message is not built yet.
 - The evidence the model quotes for a material must name that material, and the evidence for a tooth must contain that tooth number. When the notes name several materials, which one belongs to the tooth is the model's reading, accepted at a confidence of 0.8 or higher; it is not checked further.
-- A case that goes to follow-up, because the dentist asked for a call or the link expired, has no next step in the app yet.
+- A case in follow-up is closed by the lab recording what was agreed on a call; the dentist does not confirm that record.
 - A request sent automatically has no dentist link until the lab issues one.
 - The measured region is a sphere supplied with the scan, not a segmented tooth.
 - The minimum is the single lowest vertex in the region, so scan noise at one vertex moves it.

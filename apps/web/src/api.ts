@@ -1,6 +1,7 @@
 import type { components, paths } from '@firstfit/contracts/api'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import createClient from 'openapi-fetch'
+import { formatStatus } from './format'
 
 export type CaseSummary = components['schemas']['CaseSummaryDto']
 export type CasePage = components['schemas']['CasePageDto']
@@ -183,6 +184,42 @@ export function useConfirmRx(caseId: string) {
         throw new Error(apiMessage(error, "The Rx can't be confirmed now."))
       }
       if (!response.ok) throw failed('Confirming the Rx', response)
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
+  })
+}
+
+export type FollowUpOutcome = components['schemas']['FollowUpOutcome']
+
+/**
+ * Records what was agreed on a follow-up call. A 409 means the case has
+ * moved on: the error names the status it has now.
+ */
+export function useFollowUp(caseId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: {
+      outcome: FollowUpOutcome
+      note: string
+      recordedBy: string
+    }) => {
+      const { data, error, response } = await api.POST('/cases/{id}/follow-up', {
+        params: { path: { id: caseId } },
+        body,
+      })
+      if (response.status === 409) {
+        const status = (error as { status?: unknown } | undefined)?.status
+        throw new Error(
+          typeof status === 'string'
+            ? `Not recorded: the case is now ${formatStatus(status)}.`
+            : apiMessage(error, 'This case is no longer waiting for a follow-up.'),
+        )
+      }
+      if (response.status === 400) {
+        throw new Error(apiMessage(error, 'The outcome could not be recorded.'))
+      }
+      if (!data) throw failed('Recording the outcome', response)
+      return data
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['cases'] }),
   })

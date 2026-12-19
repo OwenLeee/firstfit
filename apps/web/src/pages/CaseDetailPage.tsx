@@ -6,6 +6,7 @@ import { EventLog } from '../cases/EventLog'
 import { FindingsList } from '../cases/FindingsList'
 import { DecisionPanel } from '../decisions/DecisionPanel'
 import { DraftEditsProvider } from '../decisions/DraftEditsProvider'
+import { FollowUpForm } from '../decisions/FollowUpForm'
 import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
 import {
   formatDeviation,
@@ -226,6 +227,7 @@ function ReportSheet({
 
       <div className="a-dispo">
         <DecisionPanel c={c} />
+        {c.status === 'FOLLOW_UP' && <FollowUpForm key={c.decision?.id} c={c} />}
       </div>
       <div className="a-rx">
         <RxCard c={c} />

@@ -693,6 +693,56 @@
           "dentist"
         ]
       }
+    },
+    "/cases/{id}/follow-up": {
+      "post": {
+        "operationId": "FollowUpController_record",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The outcome is recorded in the event log: RESCAN moves the case to ON_HOLD, PROCEED to READY_FOR_DESIGN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "outcome is not RESCAN or PROCEED, or note or recordedBy is blank or too long"
+          },
+          "404": {
+            "description": "No case with this id"
+          },
+          "409": {
+            "description": "The case is not in FOLLOW_UP (an outcome may already be recorded); `status` is the status it has now"
+          }
+        },
+        "tags": [
+          "cases"
+        ]
+      }
     }
   },
   "info": {
@@ -2566,6 +2616,59 @@
         "required": [
           "choice",
           "decidedBy"
+        ]
+      },
+      "FollowUpOutcome": {
+        "type": "string",
+        "enum": [
+          "RESCAN",
+          "PROCEED"
+        ],
+        "description": "RESCAN puts the case on hold for a rescan from the portal; PROCEED releases it to design and excludes the guarantee for the clearance finding, as a dentist's own Proceed does"
+      },
+      "FollowUpRequestDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "description": "RESCAN puts the case on hold for a rescan from the portal; PROCEED releases it to design and excludes the guarantee for the clearance finding, as a dentist's own Proceed does",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FollowUpOutcome"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What was agreed on the call; trimmed, then required"
+          },
+          "recordedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Who recorded the outcome"
+          }
+        },
+        "required": [
+          "outcome",
+          "note",
+          "recordedBy"
+        ]
+      },
+      "FollowUpResultDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status"
         ]
       }
     }

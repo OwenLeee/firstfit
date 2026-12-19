@@ -414,7 +414,9 @@ code,
 .review-editor input,
 .review-editor textarea,
 .confirm-rx select,
-.confirm-rx input[type='text'] {
+.confirm-rx input[type='text'],
+.follow-up-form textarea,
+.follow-up-form input[type='text'] {
   min-height: 40px;
   padding: var(--ff-s-2) var(--ff-s-3);
   border: 1px solid var(--ff-rule-strong);
@@ -428,14 +430,18 @@ code,
 .review-editor input:hover,
 .review-editor textarea:hover,
 .confirm-rx select:hover,
-.confirm-rx input[type='text']:hover {
+.confirm-rx input[type='text']:hover,
+.follow-up-form textarea:hover,
+.follow-up-form input[type='text']:hover {
   border-color: var(--ff-ink-2);
 }
 
 .review-editor input:focus-visible,
 .review-editor textarea:focus-visible,
 .confirm-rx select:focus-visible,
-.confirm-rx input[type='text']:focus-visible {
+.confirm-rx input[type='text']:focus-visible,
+.follow-up-form textarea:focus-visible,
+.follow-up-form input[type='text']:focus-visible {
   outline: 2px solid var(--ff-brass);
   outline-offset: 0;
   border-color: var(--ff-brass);
@@ -1753,6 +1759,62 @@ input[type='radio'] {
   border: var(--ff-hair);
   border-radius: var(--ff-radius);
   background: var(--ff-sheet-alt);
+}
+
+/* Follow-up: the lab's record of a call */
+.follow-up {
+  margin-top: var(--ff-s-5);
+}
+
+.follow-up-why {
+  margin: 0 0 var(--ff-s-3);
+  color: var(--ff-ink-2);
+}
+
+.follow-up-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ff-s-2);
+}
+
+.follow-up-form > label,
+.follow-up-form legend {
+  font-size: var(--ff-t-sm);
+  font-weight: 600;
+  color: var(--ff-ink-2);
+  padding: 0;
+}
+
+.follow-up-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.follow-up-form textarea {
+  resize: vertical;
+  field-sizing: content;
+  min-height: 3.5lh;
+}
+
+.follow-up-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ff-s-5);
+}
+
+.follow-up-choices label {
+  display: inline-flex;
+  gap: var(--ff-s-2);
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.follow-up-consequence {
+  margin: 0;
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-2);
 }
 
 /* Review editor */

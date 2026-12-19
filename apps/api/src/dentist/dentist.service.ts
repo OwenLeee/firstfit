@@ -22,10 +22,10 @@ import {
   DecidedBy,
   DecisionChoice,
   DecisionStatus,
-  GuaranteeStatus,
   QcFindingType,
 } from '../generated/prisma/enums.js';
 import { PrismaService, type TxClient } from '../prisma/prisma.service.js';
+import { excludeGuaranteeForProceed } from '../qc/guarantee.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { DentistDecisionRequestDto, DentistViewDto } from './dto.js';
 
@@ -194,17 +194,11 @@ export class DentistService {
               }
               await t.case.update({
                 where: { id: d.caseId },
-                data: {
-                  decidedAt: now,
-                  ...(req.choice === DecisionChoice.PROCEED && {
-                    guaranteeStatus: GuaranteeStatus.EXCLUDED,
-                    guaranteeExcludedFindingId: await clearanceFindingId(
-                      t,
-                      d.qcRunId,
-                    ),
-                  }),
-                },
+                data: { decidedAt: now },
               });
+              if (req.choice === DecisionChoice.PROCEED) {
+                await excludeGuaranteeForProceed(t, d.caseId, d.qcRunId);
+              }
             },
           };
         },
@@ -327,16 +321,4 @@ async function rescanOutcome(
   if (await since(CaseStatus.QC_PASSED)) return 'passed';
   if (await since(CaseStatus.QC_RUNNING)) return 'received';
   return null;
-}
-
-/** The clearance finding of the run the dentist accepted, if it has one. */
-async function clearanceFindingId(
-  tx: TxClient,
-  qcRunId: string,
-): Promise<string | null> {
-  const f = await tx.qcFinding.findFirst({
-    where: { qcRunId, type: QcFindingType.CLEARANCE },
-    select: { id: true },
-  });
-  return f?.id ?? null;
 }

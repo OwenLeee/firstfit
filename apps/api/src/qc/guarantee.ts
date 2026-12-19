@@ -1,4 +1,10 @@
-import { FieldSource, Material } from '../generated/prisma/enums.js';
+import {
+  FieldSource,
+  GuaranteeStatus,
+  Material,
+  QcFindingType,
+} from '../generated/prisma/enums.js';
+import type { TxClient } from '../prisma/prisma.service.js';
 
 /** A field of the Rx an issue can be about, named as the engine's merge names it. */
 export type RxField = 'material' | 'fdi' | 'shade';
@@ -100,4 +106,28 @@ export function openRxFields(
     rx.issues.filter((i) => !isSettledRxIssue(i, settled)).map((i) => i.field),
   );
   return FIELDS.filter((f) => open.has(f));
+}
+
+/**
+ * The guarantee change a Proceed as is makes, whether the dentist chose it
+ * on the link or the lab recorded it after a call: the guarantee is EXCLUDED
+ * for the clearance finding of the run the dentist was asked about (none
+ * when that run has no clearance finding).
+ */
+export async function excludeGuaranteeForProceed(
+  tx: TxClient,
+  caseId: string,
+  qcRunId: string,
+): Promise<void> {
+  const finding = await tx.qcFinding.findFirst({
+    where: { qcRunId, type: QcFindingType.CLEARANCE },
+    select: { id: true },
+  });
+  await tx.case.update({
+    where: { id: caseId },
+    data: {
+      guaranteeStatus: GuaranteeStatus.EXCLUDED,
+      guaranteeExcludedFindingId: finding?.id ?? null,
+    },
+  });
 }

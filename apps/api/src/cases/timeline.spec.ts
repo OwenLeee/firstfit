@@ -189,4 +189,43 @@ describe('buildTimeline', () => {
       'Decided (waiting)',
     ]);
   });
+
+  it('a follow-up outcome is a step after the decision, before a rescan or shipping', () => {
+    const called = [
+      event(1, null, S.RECEIVED),
+      event(2, S.RECEIVED, S.QC_RUNNING),
+      event(3, S.QC_RUNNING, S.QC_FLAGGED),
+      event(4, S.QC_FLAGGED, S.AWAITING_DECISION),
+      event(5, S.AWAITING_DECISION, S.FOLLOW_UP, 'dentist'),
+    ];
+    const rescan = buildTimeline({ ...base, status: S.QC_RUNNING }, [
+      ...called,
+      event(6, S.FOLLOW_UP, S.ON_HOLD, 'J. Park', {
+        kind: 'follow_up_resolved',
+        outcome: 'RESCAN',
+      }),
+      event(7, S.ON_HOLD, S.QC_RUNNING, 'portal'),
+    ]);
+    expect(labelled(rescan)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'QC done',
+      'Dentist notified',
+      'Decided',
+      'Follow-up recorded by J. Park',
+      'Rescan received',
+      'QC done (rescan) (waiting)',
+    ]);
+    const proceed = buildTimeline({ ...base, status: S.READY_FOR_DESIGN }, [
+      ...called,
+      event(6, S.FOLLOW_UP, S.READY_FOR_DESIGN, 'Dana', {
+        kind: 'follow_up_resolved',
+        outcome: 'PROCEED',
+      }),
+    ]);
+    expect(labelled(proceed).slice(4)).toEqual([
+      'Decided',
+      'Follow-up recorded by Dana',
+    ]);
+  });
 });

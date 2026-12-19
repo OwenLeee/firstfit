@@ -244,6 +244,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cases/{id}/follow-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FollowUpController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -754,6 +770,22 @@ export interface components {
         DentistDecisionRequestDto: {
             choice: components["schemas"]["DecisionChoice"];
             decidedBy: components["schemas"]["DecidedBy"];
+        };
+        /**
+         * @description RESCAN puts the case on hold for a rescan from the portal; PROCEED releases it to design and excludes the guarantee for the clearance finding, as a dentist's own Proceed does
+         * @enum {string}
+         */
+        FollowUpOutcome: "RESCAN" | "PROCEED";
+        FollowUpRequestDto: {
+            /** @description RESCAN puts the case on hold for a rescan from the portal; PROCEED releases it to design and excludes the guarantee for the clearance finding, as a dentist's own Proceed does */
+            outcome: components["schemas"]["FollowUpOutcome"];
+            /** @description What was agreed on the call; trimmed, then required */
+            note: string;
+            /** @description Who recorded the outcome */
+            recordedBy: string;
+        };
+        FollowUpResultDto: {
+            status: components["schemas"]["CaseStatus"];
         };
     };
     responses: never;
@@ -1306,6 +1338,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DentistLinkErrorDto"];
                 };
+            };
+        };
+    };
+    FollowUpController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpRequestDto"];
+            };
+        };
+        responses: {
+            /** @description The outcome is recorded in the event log: RESCAN moves the case to ON_HOLD, PROCEED to READY_FOR_DESIGN */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowUpResultDto"];
+                };
+            };
+            /** @description outcome is not RESCAN or PROCEED, or note or recordedBy is blank or too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No case with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The case is not in FOLLOW_UP (an outcome may already be recorded); `status` is the status it has now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

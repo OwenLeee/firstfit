@@ -38,7 +38,8 @@ const decidedLabel = (run: number) => forRun('Decided', run);
 
 /**
  * The case's steps in time order, built from its event log: one QC result,
- * notification and decision per run, and each Rx confirm where it happened.
+ * notification and decision per run, each Rx confirm where it happened,
+ * and the lab's record of a follow-up call.
  * "Dentist notified" appears only for a run whose decision was sent or is
  * pending (QC_FLAGGED, PENDING_REVIEW), at most once per run.
  * Steps the current run has not reached yet follow with `at: null`.
@@ -75,6 +76,13 @@ export function buildTimeline(
           runNumber: run,
         });
       }
+    } else if (payload.kind === 'follow_up_resolved') {
+      steps.push({
+        key: `follow-up-${e.seq}`,
+        label: `Follow-up recorded by ${e.actor}`,
+        at,
+        runNumber,
+      });
     } else if (
       payload.kind === 'rx_confirmed' ||
       (e.fromStatus === CaseStatus.RX_REVIEW &&
