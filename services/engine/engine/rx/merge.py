@@ -8,7 +8,7 @@ from engine.rx.schema import (
     RxLlmOutput,
     StructuredRx,
 )
-from engine.rx.vocab import Material, normalize_material
+from engine.rx.vocab import Material, find_material_mentions, normalize_material
 
 CONFIDENCE_MIN = 0.8
 
@@ -94,8 +94,13 @@ def _merge_field(
 
 
 def merge_rx(
-    structured: StructuredRx, llm: RxLlmOutput | None, case_tooth_fdi: int
+    structured: StructuredRx,
+    llm: RxLlmOutput | None,
+    case_tooth_fdi: int,
+    *,
+    notes: str = "",
 ) -> MergeResult:
+    """notes: the text the LLM fields were read from."""
     unit = _pick_unit(llm, case_tooth_fdi)
     issues: list[RxIssue] = []
 
@@ -107,6 +112,15 @@ def merge_rx(
         lambda a, b: a == b,
         lambda v: v == "other",
     )
+    named = sorted({m for m, _ in find_material_mentions(notes)})
+    if mat.source == "llm" and resolved is not None and len(named) > 1:
+        # Which of several named materials belongs to this tooth is the technician's call.
+        resolved = None
+        issue = RxIssue(
+            type="rx_low_confidence",
+            field="material",
+            detail=f"notes name more than one material ({', '.join(named)})",
+        )
     if issue:
         issues.append(issue)
 

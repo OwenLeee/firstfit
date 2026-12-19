@@ -325,3 +325,110 @@ def test_normalize_round_trips_canonical(m):
 def test_normalize_two_materials_is_other():
     assert normalize_material("PFM/zirconia") == "other"
     assert normalize_material("zirc or ZR") == "zirconia"
+
+
+# evidence must support the value it is attached to
+
+
+def test_material_span_naming_another_material_is_dropped():
+    notes = "PFM crown on 36, patient's 37 is zirconia"
+    out = llm(unit(material=mf("pfm", "zirconia", 0.9)))
+    fixed, dropped = validate_llm_output(out, notes)
+    assert fixed.units[0].material.value is None
+    assert dropped == ["units[0].material"]
+
+
+def test_material_span_without_a_material_term_is_dropped():
+    out = llm(unit(material=mf("zirconia", "crown", 0.9)))
+    _, dropped = validate_llm_output(out, "FCZ crown on 36")
+    assert dropped == ["units[0].material"]
+
+
+def test_material_span_with_brand_name_is_kept():
+    out = llm(unit(material=mf("zirconia", "Katana crown", 0.9)))
+    fixed, dropped = validate_llm_output(out, "Katana crown on 36")
+    assert dropped == []
+    assert fixed.units[0].material.value == "zirconia"
+
+
+def test_other_material_needs_only_a_span_in_the_notes():
+    out = llm(unit(material=mf("other", "porcelain", 0.9)))
+    _, dropped = validate_llm_output(out, "porcelain crown")
+    assert dropped == []
+
+
+def test_fdi_span_without_that_tooth_is_dropped():
+    out = llm(unit(fdi=sf("36", "37", 0.9)))
+    fixed, dropped = validate_llm_output(out, "crown on 37")
+    assert fixed.units[0].fdi.value is None
+    assert dropped == ["units[0].fdi"]
+
+
+def test_fdi_span_with_a_longer_number_is_dropped():
+    out = llm(unit(fdi=sf("36", "136", 0.9)))
+    _, dropped = validate_llm_output(out, "order 136")
+    assert dropped == ["units[0].fdi"]
+
+
+@pytest.mark.parametrize("span", ["36", "#36", "tooth 36", "36 號牙"])
+def test_fdi_span_with_that_tooth_is_kept(span):
+    out = llm(unit(fdi=sf("36", span, 0.9)))
+    _, dropped = validate_llm_output(out, f"crown {span}")
+    assert dropped == []
+
+
+def test_model_material_held_when_notes_name_two_materials():
+    notes = "PFM crown on 36, patient's 37 is zirconia"
+    res = merge_rx(
+        StructuredRx(),
+        llm(unit(fdi=sf("36", "36", 0.9), material=mf("zirconia", "zirconia", 0.9))),
+        36,
+        notes=notes,
+    )
+    assert res.resolved_material is None
+    assert res.material.source == "llm"
+    assert res.candidate_materials == ["zirconia"]
+    assert ("rx_low_confidence", "material") in issues(res)
+
+
+def test_model_material_resolves_when_notes_name_one_material():
+    notes = "zirc or ZR crown on 36"
+    res = merge_rx(
+        StructuredRx(),
+        llm(unit(material=mf("zirconia", "ZR", 0.9))),
+        36,
+        notes=notes,
+    )
+    assert res.resolved_material == "zirconia"
+    assert ("rx_low_confidence", "material") not in issues(res)
+
+
+def test_structured_material_resolves_even_when_notes_name_two_materials():
+    res = merge_rx(
+        StructuredRx(material="pfm"),
+        llm(unit(material=mf("pfm", "PFM", 0.9))),
+        36,
+        notes="PFM on 36, 37 is zirconia",
+    )
+    assert res.resolved_material == "pfm"
+
+
+def test_extraction_holds_a_material_read_from_notes_naming_two():
+    from engine.rx.extractors import ExtractorResult
+    from engine.rx.schema import RxExtractRequest
+    from engine.rx.service import run_rx_extraction
+
+    class Fixed:
+        mode = "live"
+
+        def extract(self, notes):
+            out = llm(unit(fdi=sf("36", "36", 0.9), material=mf("zirconia", "zirconia", 0.9)))
+            return ExtractorResult(out, "test", None, None, 1, None)
+
+    notes = "PFM crown on 36, patient's 37 is zirconia"
+    resp = run_rx_extraction(
+        RxExtractRequest(structured=StructuredRx(), notes=notes, case_tooth_fdi=36), Fixed()
+    )
+    assert resp.merge.resolved_material is None
+    assert resp.merge.candidate_materials == ["zirconia"]
+    assert ("rx_low_confidence", "material") in issues(resp.merge)
