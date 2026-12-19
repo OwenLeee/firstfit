@@ -217,6 +217,12 @@ export class AutoSentDto {
     nullable: true,
   })
   choice: DecisionChoice | null;
+
+  @ApiProperty({
+    type: Boolean,
+    description: 'The case is generated history, not a real case',
+  })
+  synthetic: boolean;
 }
 
 /** One page of the requests sent automatically under a policy. */

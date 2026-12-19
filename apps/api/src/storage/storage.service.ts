@@ -1,5 +1,6 @@
 import {
   CopyObjectCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -64,6 +65,13 @@ export class StorageService {
         Key: toKey,
         CopySource: `${this.bucket}/${encodeURI(fromKey)}`,
       }),
+    );
+  }
+
+  /** Removes one object; a missing key is not an error. */
+  async deleteObject(key: string): Promise<void> {
+    await this.internal.send(
+      new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
     );
   }
 

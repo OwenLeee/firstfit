@@ -36,11 +36,16 @@
  *   as goodwill 10%, chooses another outcome with a note 5%; where the
  *   technician judges, the four outcomes are equally likely, always with a
  *   note. Every remake is decided, so no history case waits for the lab.
- * - 2% of remakes (at least one) are on cases with no QC run at all.
+ * - At least one clearance remake is on a proceed the lab recorded after a
+ *   call (the technician judges it).
+ * - 2% of remakes (at least one) are on cases with no QC run at all, checked
+ *   by hand outside FirstFit (QC_OUTSIDE_FIRSTFIT); at least one of them is
+ *   remade for a clearance reason.
  * - Every case passes `verifyCaseLog`: the status is the last event's, and
  *   each sent decision's hash is the one its sending event recorded.
  */
 import { createHash } from 'node:crypto';
+import { QC_OUTSIDE_FIRSTFIT } from '../cases/timeline.js';
 import { localDate, toStoredDate } from '../dates.js';
 import type {
   Case,
@@ -93,6 +98,8 @@ import {
 } from './rng.js';
 
 export const HISTORY_SEED = 20261218;
+
+export { QC_OUTSIDE_FIRSTFIT };
 export const HISTORY_CASES = 2000;
 /**
  * Share of cases shipped after Proceed as is on a clearance flag that come
@@ -303,6 +310,9 @@ type RemakeDraw = {
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
+/** The top of the clearance ruler; passing draws are capped here. */
+const MAX_DRAWN_MM = 2.0;
+
 function drawRun(
   rng: Rng,
   thresholdMm: number,
@@ -314,6 +324,8 @@ function drawRun(
     : r2(thresholdMm * between(rng, 1.03, 1.7));
   if (flagged && measuredMm >= thresholdMm) measuredMm = r2(thresholdMm - 0.01);
   if (!flagged && measuredMm < thresholdMm) measuredMm = thresholdMm;
+  // Every reading stays on the 0-2.0 mm ruler the pages draw.
+  if (!flagged) measuredMm = Math.min(measuredMm, MAX_DRAWN_MM);
   const point: [number, number, number] = [
     r2(center[0] + between(rng, -2, 2)),
     r2(center[1] + between(rng, -2, 2)),
@@ -538,7 +550,14 @@ export function generateHistory(opts: {
   const remakes = new Map<string, RemakeDraw>();
   const proceededCases = draws.filter(proceeded);
   const quota = Math.round(PROCEEDED_REMAKE_RATE * proceededCases.length);
-  const chosen = new Set(sample(rng, proceededCases, quota).map((d) => d.id));
+  const picked = sample(rng, proceededCases, quota);
+  // At least one clearance remake on a proceed the lab recorded after a call.
+  const labProceeded = (d: CaseDraw) => d.followUp?.outcome === 'PROCEED';
+  if (picked.length > 0 && !picked.some(labProceeded)) {
+    const swap = proceededCases.find(labProceeded);
+    if (swap) picked[picked.length - 1] = swap;
+  }
+  const chosen = new Set(picked.map((d) => d.id));
   for (const d of draws) {
     if (chosen.has(d.id)) {
       remakes.set(d.id, drawRemake(rng, CLEARANCE_REASONS));
@@ -548,15 +567,21 @@ export function generateHistory(opts: {
       remakes.set(d.id, drawRemake(rng, OTHER_REASONS));
     }
   }
-  // Cases with no QC run: taken from passed cases remade for another reason.
+  // Cases with no QC run: taken from remade cases that passed, at least one
+  // of them remade for a clearance reason.
   const noRecordPool = draws.filter(
-    (d) =>
-      !d.run1.flagged &&
-      remakes.has(d.id) &&
-      REASON_GROUP[remakes.get(d.id)!.reason] !== 'clearance',
+    (d) => !d.run1.flagged && remakes.has(d.id),
   );
   const noRecordCount = Math.max(1, Math.round(NO_RECORD_SHARE * remakes.size));
-  for (const d of sample(rng, noRecordPool, noRecordCount)) d.noRecord = true;
+  const noRecord = sample(rng, noRecordPool, noRecordCount);
+  const clearanceRemade = (d: CaseDraw) =>
+    REASON_GROUP[remakes.get(d.id)!.reason] === 'clearance';
+  if (noRecord.length > 0 && !noRecord.some(clearanceRemade)) {
+    const swap = noRecordPool.find(clearanceRemade);
+    if (swap) noRecord[noRecord.length - 1] = swap;
+    else remakes.get(noRecord[0].id)!.reason = CLEARANCE_REASONS[0][0];
+  }
+  for (const d of noRecord) d.noRecord = true;
 
   const rows: Rows = {
     cases: [],
@@ -748,7 +773,8 @@ function buildCase(
             decision_hash: null,
             approval_mode: 'technician',
             reviewed_by: x.review!.by,
-            edited_fields: [],
+            // As sendDecision records when no draft is stored.
+            edited_fields: ['subject', 'body', 'options'],
           },
       sentAt,
     );
@@ -775,9 +801,14 @@ function buildCase(
 
   if (d.noRecord) {
     // Checked by hand outside FirstFit: no run, no finding, no guarantee.
+    // No endpoint writes these two events; only generated history has them.
     const by = d.shippedBy;
-    step(CaseStatus.QC_RUNNING, by, { qc_record: 'none' }, t + 2 * SECOND);
-    step(CaseStatus.QC_PASSED, by, { qc_record: 'none' }, t + 30 * MINUTE);
+    const outside = {
+      kind: QC_OUTSIDE_FIRSTFIT,
+      note: 'Checked by hand; no FirstFit QC run',
+    };
+    step(CaseStatus.QC_RUNNING, by, outside, t + 2 * SECOND);
+    step(CaseStatus.QC_PASSED, by, outside, t + 30 * MINUTE);
     caseRow.qcDoneAt = t;
   } else {
     const run1 = runQc(1, d.run1, t + 2 * SECOND);

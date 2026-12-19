@@ -11,10 +11,8 @@ import {
   type DecisionRouter,
 } from '../src/qc/decision-router.js';
 import { EngineClient } from '../src/qc/engine.client.js';
-import {
-  resetCaseData,
-  seedReferenceData,
-} from '../src/reference/reference-data.js';
+import { seedReferenceData } from '../src/reference/reference-data.js';
+import { resetToReferenceDoctors } from './reference-only.js';
 import {
   clearanceResponse,
   harness,
@@ -85,7 +83,7 @@ export class LabApp {
   }
 
   async reset(): Promise<void> {
-    await resetCaseData(this.prisma);
+    await resetToReferenceDoctors(this.prisma);
     await seedReferenceData(this.prisma);
     this.h = harness(this.prisma);
     this.send.mockReset().mockResolvedValue('job-id');

@@ -39,6 +39,12 @@ const AFTER_SHIPPING: Record<string, string> = {
   remake_decided: 'Remake decided',
 };
 
+/**
+ * Payload kind of the QC events on a case checked by hand outside FirstFit,
+ * with no QC run. No endpoint writes it; only the generated history has it.
+ */
+export const QC_OUTSIDE_FIRSTFIT = 'qc_outside_firstfit';
+
 const qcDone = (run: number) => forRun('QC done', run);
 const notifiedLabel = (run: number) => forRun('Dentist notified', run);
 const decidedLabel = (run: number) => forRun('Decided', run);
@@ -72,7 +78,21 @@ export function buildTimeline(
     const at = e.createdAt.toISOString();
     const payload = (e.payload ?? {}) as Record<string, unknown>;
     const runNumber = Math.max(run, 1);
-    if (e.toStatus === CaseStatus.QC_RUNNING && e.fromStatus !== e.toStatus) {
+    if (payload.kind === QC_OUTSIDE_FIRSTFIT) {
+      // One step for the hand check, named once it is done.
+      if (e.toStatus !== CaseStatus.QC_RUNNING) {
+        hasQc = true;
+        steps.push({
+          key: `qc-outside-${e.seq}`,
+          label: 'Checked by hand outside FirstFit',
+          at,
+          runNumber,
+        });
+      }
+    } else if (
+      e.toStatus === CaseStatus.QC_RUNNING &&
+      e.fromStatus !== e.toStatus
+    ) {
       run += 1;
       hasQc = notified = decided = false;
       if (run > 1) {

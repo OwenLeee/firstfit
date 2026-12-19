@@ -637,6 +637,7 @@ describe('Decisions (integration)', () => {
       policyNumber: 3,
       status: 'SENT',
       choice: null,
+      synthetic: false,
     });
     expect(typeof res.body.items[0].doctorName).toBe('string');
     expect(typeof res.body.items[0].sentAt).toBe('string');

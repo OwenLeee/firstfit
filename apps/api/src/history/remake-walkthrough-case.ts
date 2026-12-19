@@ -31,17 +31,52 @@ export const REMAKE_WALKTHROUGH_CASE_ID =
 export const FLAGGED_SCAN_PREFIX = 'scenarios/flagged/';
 
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
 const THRESHOLD_MM = 1.0;
 const SHIPPED_BY = 'J. Park';
 
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
+/** `hours`:`minutes` local time on the calendar day `days` before `anchor`. */
+function localTimeBefore(
+  anchor: Date,
+  days: number,
+  hours: number,
+  minutes: number,
+): Date {
+  const d = new Date(anchor);
+  d.setDate(d.getDate() - days);
+  d.setHours(hours, minutes, 0, 0);
+  return d;
+}
+
+/**
+ * The walkthrough case's times, at fixed local times of day whatever the
+ * hour the seed runs: scanned and ingested at 16:38 29 days before `anchor`,
+ * QC within seconds, the request sent at 16:42, the dentist's Proceed at
+ * 09:17 the next morning, shipped at 15:30 21 days before `anchor`. The
+ * newest history case ships at least 22 days before, so this one stays the
+ * newest shipped.
+ */
+export function walkthroughTimes(anchor: Date) {
+  const scannedAt = localTimeBefore(anchor, 29, 16, 38);
+  const ingestedAt = new Date(scannedAt.getTime() + 20_000);
+  const startedAt = new Date(ingestedAt.getTime() + 3_000);
+  const measuredAt = new Date(startedAt.getTime() + 8_000);
+  return {
+    scannedAt,
+    ingestedAt,
+    startedAt,
+    measuredAt,
+    flaggedAt: new Date(measuredAt.getTime() + 400),
+    sentAt: localTimeBefore(anchor, 29, 16, 42),
+    decidedAt: localTimeBefore(anchor, 28, 9, 17),
+    shippedAt: localTimeBefore(anchor, 21, 15, 30),
+  };
+}
+
 /** A fixed v4-shaped id for one of the case's rows, so every seed gives the same ids. */
-function rowId(name: string): string {
-  const b = createHash('sha256')
-    .update(`${REMAKE_WALKTHROUGH_CASE_ID}:${name}`)
-    .digest();
+function rowIdOf(caseId: string, name: string): string {
+  const b = createHash('sha256').update(`${caseId}:${name}`).digest();
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = b.subarray(0, 16).toString('hex');
@@ -52,11 +87,13 @@ function rowId(name: string): string {
  * Dr. A. Lee's zirconia crown on tooth 36, made from the flagged real scan:
  * measured by the engine (a real run and its heatmap), auto-sent under
  * policy #3 with the engine's rendered message 29 days before `anchor`,
- * answered Proceed as is by the dentist a day later, and shipped 21 days
- * before `anchor`, so it is the newest shipped case and a remake can be
+ * answered Proceed as is by the dentist the next morning, and shipped 21
+ * days before `anchor` (times in `walkthroughTimes`), so it is the newest shipped case and a remake can be
  * logged on it. Every time is back-dated from `anchor`; the decision's hash
  * is recorded in the event that sent it, so its log check passes. Labelled
- * synthetic. `scanPrefix` is where the scan files are read from.
+ * synthetic. `scanPrefix` is where the scan files are read from; `caseId`
+ * (default REMAKE_WALKTHROUGH_CASE_ID) names the case and its storage keys,
+ * so a test can write one that never touches the walkthrough case's files.
  */
 export async function seedRemakeWalkthroughCase(deps: {
   prisma: PrismaService;
@@ -64,12 +101,12 @@ export async function seedRemakeWalkthroughCase(deps: {
   engine: Pick<EngineClient, 'clearance' | 'renderMessage'>;
   anchor: Date;
   scanPrefix?: string;
+  caseId?: string;
 }): Promise<void> {
   const { prisma, storage, engine } = deps;
   const prefix = deps.scanPrefix ?? FLAGGED_SCAN_PREFIX;
-  const caseId = REMAKE_WALKTHROUGH_CASE_ID;
-  const anchor = deps.anchor.getTime();
-  const at = (ms: number) => new Date(anchor + ms);
+  const caseId = deps.caseId ?? REMAKE_WALKTHROUGH_CASE_ID;
+  const rowId = (name: string) => rowIdOf(caseId, name);
 
   const scan = JSON.parse(
     new TextDecoder().decode(await storage.getObject(`${prefix}case.json`)),
@@ -124,15 +161,18 @@ export async function seedRemakeWalkthroughCase(deps: {
     },
   });
 
-  // Back-dated times, in order.
-  const scannedAt = at(-29 * DAY - 12 * MINUTE);
-  const createdAt = at(-29 * DAY - 11 * MINUTE);
-  const startedAt = at(-29 * DAY - 11 * MINUTE + 3_000);
-  const measuredAt = at(-29 * DAY);
-  const flaggedAt = at(-29 * DAY + 400);
-  const sentAt = at(-29 * DAY + 2 * MINUTE);
-  const decidedAt = at(-28 * DAY);
-  const shippedAt = at(-21 * DAY);
+  // Back-dated times, in order. The case's own fields and its events use
+  // the same times, so the timeline and the event log agree.
+  const {
+    scannedAt,
+    ingestedAt: createdAt,
+    startedAt,
+    measuredAt,
+    flaggedAt,
+    sentAt,
+    decidedAt,
+    shippedAt,
+  } = walkthroughTimes(deps.anchor);
 
   const finalMessage = rendered.message;
   const base = {

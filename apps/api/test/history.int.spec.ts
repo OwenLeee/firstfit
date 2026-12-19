@@ -15,8 +15,8 @@ import {
   type HistoryPlan,
 } from '../src/history/generate-history.js';
 import {
-  REMAKE_WALKTHROUGH_CASE_ID,
   seedRemakeWalkthroughCase,
+  walkthroughTimes,
 } from '../src/history/remake-walkthrough-case.js';
 import { writeHistory } from '../src/history/write-history.js';
 import {
@@ -31,7 +31,6 @@ import { LabApp, MESSAGE } from './lab-app.js';
 /** Writing 2,000 cases takes seconds; Vitest's 5 s default is too short. */
 const WRITE_TIMEOUT = 60_000;
 const ANCHOR = new Date('2026-12-18T09:00:00Z');
-const DAY = 86_400_000;
 
 const lab = new LabApp();
 const storage = new StorageService();
@@ -40,6 +39,9 @@ const plan: HistoryPlan = generateHistory({
   labId: REFERENCE_IDS.lab,
 });
 let scanPrefix = '';
+/** A case id of its own, so the test never writes the walkthrough case's files. */
+const walkthroughId = randomUUID();
+const SCAN_FILES = ['prep.stl', 'opposing.stl', 'case.json'] as const;
 
 /** The real flagged scan when it is on disk, else small stand-in files. */
 function scanFile(name: string): Uint8Array {
@@ -69,6 +71,7 @@ async function seedAll(): Promise<void> {
     engine: lab.engine as never,
     anchor: ANCHOR,
     scanPrefix,
+    caseId: walkthroughId,
   });
 }
 
@@ -93,7 +96,7 @@ beforeAll(async () => {
   await lab.setup();
   await lab.reset();
   scanPrefix = `test-history/${randomUUID()}/`;
-  for (const name of ['prep.stl', 'opposing.stl', 'case.json']) {
+  for (const name of SCAN_FILES) {
     await storage.putObject(
       scanPrefix + name,
       scanFile(name),
@@ -106,20 +109,19 @@ beforeAll(async () => {
 }, WRITE_TIMEOUT);
 
 afterAll(async () => {
-  // The test database is shared: leave only the reference doctors behind.
-  await resetCaseData(lab.prisma);
-  await lab.prisma.doctor.deleteMany({
-    where: {
-      id: { notIn: [REFERENCE_IDS.doctorLee, REFERENCE_IDS.doctorNovak] },
-    },
-  });
+  // The shared reset leaves only the reference doctors behind.
+  await lab.reset();
+  for (const name of SCAN_FILES) await storage.deleteObject(scanPrefix + name);
+  for (const name of ['prep.stl', 'opposing.stl']) {
+    await storage.deleteObject(`cases/${walkthroughId}/seed/${name}`);
+  }
   await lab.teardown();
 }, WRITE_TIMEOUT);
 
 describe('synthetic history', () => {
   it('writing the plan gives 2,000 synthetic cases that all pass the log check', async () => {
     const cases = await lab.prisma.case.findMany({
-      where: { id: { not: REMAKE_WALKTHROUGH_CASE_ID } },
+      where: { id: { not: walkthroughId } },
       include: {
         events: { orderBy: { seq: 'asc' } },
         decisions: true,
@@ -149,7 +151,7 @@ describe('synthetic history', () => {
 
   it('the walkthrough case is SHIPPED, EXCLUDED, tooth 36, Dr. A. Lee, synthetic, and the newest shipped case', async () => {
     const c = await lab.prisma.case.findUniqueOrThrow({
-      where: { id: REMAKE_WALKTHROUGH_CASE_ID },
+      where: { id: walkthroughId },
       include: { doctor: true },
     });
     expect(c).toMatchObject({
@@ -160,17 +162,17 @@ describe('synthetic history', () => {
       rxNotes: '#36 zirconia crown, A2',
     });
     expect(c.doctor.displayName).toBe('Dr. A. Lee');
-    expect(c.shippedAt).toEqual(new Date(ANCHOR.getTime() - 21 * DAY));
+    expect(c.shippedAt).toEqual(walkthroughTimes(ANCHOR).shippedAt);
     const newest = await lab.prisma.case.findFirstOrThrow({
       where: { shippedAt: { not: null } },
       orderBy: { shippedAt: 'desc' },
     });
-    expect(newest.id).toBe(REMAKE_WALKTHROUGH_CASE_ID);
+    expect(newest.id).toBe(walkthroughId);
   });
 
   it('the walkthrough case has a heatmap file, a 0.60 mm run and a decided PROCEED decision whose hash matches', async () => {
     const c = await lab.prisma.case.findUniqueOrThrow({
-      where: { id: REMAKE_WALKTHROUGH_CASE_ID },
+      where: { id: walkthroughId },
       include: {
         files: true,
         qcRuns: { include: { findings: true } },
@@ -181,15 +183,16 @@ describe('synthetic history', () => {
     const heatmap = c.files.find((f) => f.kind === CaseFileKind.HEATMAP)!;
     expect(heatmap.storageKey).toBe(`qc/${'a'.repeat(64)}.glb`);
     expect(c.files.map((f) => f.storageKey).sort()).toEqual([
-      `cases/${REMAKE_WALKTHROUGH_CASE_ID}/seed/opposing.stl`,
-      `cases/${REMAKE_WALKTHROUGH_CASE_ID}/seed/prep.stl`,
+      `cases/${walkthroughId}/seed/opposing.stl`,
+      `cases/${walkthroughId}/seed/prep.stl`,
       heatmap.storageKey,
     ]);
     expect(c.qcRuns).toHaveLength(1);
     const [run] = c.qcRuns;
     expect(run.minClearanceMm).toBe(0.6);
     expect(run.heatmapFileId).toBe(heatmap.id);
-    expect(run.clearanceDoneAt).toEqual(new Date(ANCHOR.getTime() - 29 * DAY));
+    const times = walkthroughTimes(ANCHOR);
+    expect(run.clearanceDoneAt).toEqual(times.measuredAt);
     expect(run.findings).toHaveLength(1);
     expect(run.findings[0]).toMatchObject({
       type: QcFindingType.CLEARANCE,
@@ -207,8 +210,8 @@ describe('synthetic history', () => {
       policyId: REFERENCE_IDS.policy3,
       choice: DecisionChoice.PROCEED,
       decidedBy: DecidedBy.DENTIST,
-      decidedAt: new Date(ANCHOR.getTime() - 28 * DAY),
-      sentAt: new Date(ANCHOR.getTime() - 29 * DAY + 2 * 60_000),
+      decidedAt: times.decidedAt,
+      sentAt: times.sentAt,
     });
     expect(d.finalMessage).toEqual(MESSAGE);
     expect(d.hash).toBe(
@@ -237,13 +240,22 @@ describe('synthetic history', () => {
     expect(c.events[5].payload).toMatchObject({
       guarantee_status: 'EXCLUDED',
     });
+    // The case's own times are its events' times, so the timeline and the
+    // event log agree.
+    expect(c.events.map((e) => e.createdAt)).toEqual([
+      c.createdAt,
+      times.startedAt,
+      c.qcDoneAt,
+      c.notifiedAt,
+      c.decidedAt,
+      c.shippedAt,
+    ]);
+    expect(c.ingestedAt).toEqual(c.createdAt);
+    expect(c.scanSubmittedAt).toEqual(times.scannedAt);
   });
 
   it('GET /cases/:id for the walkthrough case reports a valid log check', async () => {
-    const res = await lab
-      .http()
-      .get(`/cases/${REMAKE_WALKTHROUGH_CASE_ID}`)
-      .expect(200);
+    const res = await lab.http().get(`/cases/${walkthroughId}`).expect(200);
     expect(res.body.chain).toEqual({ valid: true, brokenAtSeq: null });
     expect(res.body.status).toBe('SHIPPED');
     expect(res.body.synthetic).toBe(true);

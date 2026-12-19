@@ -2078,6 +2078,24 @@ input[type='radio'] {
   margin: 0;
 }
 
+/* Generated history in the lists: a word under the case id, no colour. */
+.synthetic-mark {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--ff-font);
+  font-size: var(--ff-t-cap);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ff-ink-3);
+}
+
+.synthetic-note {
+  margin: 0 0 var(--ff-s-3);
+  font-size: var(--ff-t-sm);
+  color: var(--ff-ink-2);
+}
+
 .synthetic-cap {
   margin: var(--ff-s-1) 0 0;
   font-size: var(--ff-t-cap);

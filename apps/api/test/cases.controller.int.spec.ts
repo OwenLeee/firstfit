@@ -827,6 +827,7 @@ describe('CasesController (integration)', () => {
       updatedAt: fresh.updatedAt.toISOString(),
       shippedAt: null,
       thresholdRangeMm: null,
+      synthetic: false,
     });
   });
 

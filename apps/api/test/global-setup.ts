@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import type { TestProject } from 'vitest/node';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { resetToReferenceDoctors } from './reference-only.js';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -8,8 +10,12 @@ declare module 'vitest' {
   }
 }
 
-/** Applies all migrations to the test database once per run. */
-export default function setup(project: TestProject): void {
+/**
+ * Applies all migrations to the test database once per run, then clears
+ * what an interrupted earlier run may have left (case data and the
+ * synthetic history's doctors).
+ */
+export default async function setup(project: TestProject): Promise<void> {
   const rootEnv = new URL('../../../.env', import.meta.url);
   if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
@@ -32,5 +38,15 @@ export default function setup(project: TestProject): void {
     env: { ...process.env, DATABASE_URL: url },
     stdio: 'pipe',
   });
+  const previous = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = url;
+  const prisma = new PrismaService();
+  try {
+    await resetToReferenceDoctors(prisma);
+  } finally {
+    await prisma.$disconnect();
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+  }
   project.provide('databaseUrlTest', url);
 }

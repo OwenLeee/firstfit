@@ -354,6 +354,8 @@ export interface components {
             shippedAt: string | null;
             /** @description While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise */
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
+            /** @description Generated history, not a real case */
+            synthetic: boolean;
         };
         CasePageDto: {
             /** @description The cases on this page, newest first: by creation time, or by ship time in the shipped view, then by id; empty past the last page */
@@ -727,6 +729,8 @@ export interface components {
             shippedAt: string | null;
             /** @description While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise */
             thresholdRangeMm: components["schemas"]["ThresholdRangeDto"] | null;
+            /** @description Generated history, not a real case */
+            synthetic: boolean;
             material: components["schemas"]["Material"] | null;
             /** @description The material as a label on its own (the vocabulary name, capitalised), e.g. "Lithium disilicate (e.max)"; null when the case has none */
             materialName: string | null;
@@ -761,8 +765,6 @@ export interface components {
             decision: components["schemas"]["CaseDecisionDto"] | null;
             events: components["schemas"]["CaseEventDto"][];
             chain: components["schemas"]["ChainStatusDto"];
-            /** @description Generated history, not a real case */
-            synthetic: boolean;
             /** @description The remake logged on this shipped case, with the evidence from the original case; null when none was logged */
             remake: components["schemas"]["RemakeViewDto"] | null;
         };
@@ -819,6 +821,8 @@ export interface components {
             sentAt: string;
             status: components["schemas"]["DecisionStatus"];
             choice: components["schemas"]["DecisionChoice"] | null;
+            /** @description The case is generated history, not a real case */
+            synthetic: boolean;
         };
         AutoSentPageDto: {
             /** @description The requests on this page, newest sent first, then by decision id; empty past the last page */

@@ -90,6 +90,7 @@ function toSummary(
     updatedAt: c.updatedAt.toISOString(),
     shippedAt: iso(c.shippedAt),
     thresholdRangeMm,
+    synthetic: c.synthetic,
   };
 }
 
@@ -371,7 +372,6 @@ export class CasesService {
         createdAt: e.createdAt.toISOString(),
       })),
       chain,
-      synthetic: c.synthetic,
       remake: remake
         ? buildRemakeView({
             ...remake,

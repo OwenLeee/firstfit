@@ -387,6 +387,46 @@ describe('CaseDetailPage', () => {
     )
   })
 
+  it('does not claim a measured pass for a case checked by hand with no QC run', async () => {
+    serveCase(() =>
+      json(
+        200,
+        caseWith({
+          status: 'SHIPPED',
+          synthetic: true,
+          shippedAt: '2026-03-10T15:30:00.000Z',
+          guaranteeStatus: 'NOT_APPLICABLE',
+          minClearanceMm: null,
+          qcRun: null,
+          heatmapUrl: null,
+          heatmapFileId: null,
+          opposingUrl: null,
+          opposingFileId: null,
+          minPoint: null,
+          timeline: [
+            { key: 'scan-submitted', label: 'Scan submitted', at: '2026-03-04T09:14:00.000Z' },
+            { key: 'ingested', label: 'Ingested', at: '2026-03-04T09:15:00.000Z' },
+            {
+              key: 'qc-outside-3',
+              label: 'Checked by hand outside FirstFit',
+              at: '2026-03-04T09:45:00.000Z',
+              runNumber: 1,
+            },
+            { key: 'shipped-5', label: 'Shipped', at: '2026-03-10T15:30:00.000Z', runNumber: 1 },
+          ],
+        }),
+      ),
+    )
+    renderPage()
+    const m = within(await screen.findByRole('region', { name: 'Measurement' }))
+    expect(m.getByText('Not measured yet')).toBeTruthy()
+    expect(screen.queryByText('Recorded QC result')).toBeNull()
+    expect(screen.queryByText(/^pass$/i)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/0\.00\s*mm/)
+    expect(screen.getByText('Checked by hand outside FirstFit')).toBeTruthy()
+    expect(screen.queryByText(/appears once QC has run/)).toBeNull()
+  })
+
   describe('shipping and remakes', () => {
     /** Serves the case and answers each POST with the given reply, keeping its body. */
     function serve(c: CaseDetail, post: () => Response, after?: CaseDetail) {
@@ -469,8 +509,9 @@ describe('CaseDetailPage', () => {
       })
     })
 
-    it('shows one scan on a remake: the evidence, at the threshold used', async () => {
-      const remake = {
+    /** A shade remake on a case that passed QC with a heatmap. */
+    const shadeRemake = () =>
+      ({
         id: 'r-1',
         reason: 'SHADE',
         reasonLabel: 'Shade',
@@ -504,19 +545,53 @@ describe('CaseDetailPage', () => {
           shippedGuaranteeStatus: 'ELIGIBLE',
           chain: { valid: true, brokenAtSeq: null },
         },
-      } satisfies CaseDetail['remake']
+      }) satisfies CaseDetail['remake']
+
+    it('shows one scan on a remake: the evidence, at the threshold used', async () => {
+      const remake = shadeRemake()
       serveCase(() => json(200, caseWith({ status: 'REMAKE_REVIEW', remake })))
       renderPage()
       const evidence = await screen.findByRole('region', {
         name: 'Evidence from the original case',
       })
       expect(screen.getAllByTestId('viewer')).toHaveLength(1)
+      expect(screen.getAllByRole('region', { name: 'Scan' })).toHaveLength(1)
+      expect(within(evidence).getByRole('region', { name: 'Scan' })).toBeTruthy()
       expect(within(evidence).getByTestId('viewer')).toBeTruthy()
       expect(screen.queryByRole('slider')).toBeNull()
       expect(screen.getByText('Shade is outside the clearance guarantee')).toBeTruthy()
       expect(
         (screen.getByRole('radio', { name: /Normal remake/ }) as HTMLInputElement).checked,
       ).toBe(true)
+    })
+
+    it('shows no scan on a remake when the original case had no QC run', async () => {
+      const base = shadeRemake()
+      const remake = {
+        ...base,
+        suggestion: {
+          ...base.suggestion,
+          basis: { ...base.suggestion.basis, hasQcRecord: false, minClearanceMm: null },
+        },
+        evidence: { ...base.evidence, qcRun: null },
+      }
+      serveCase(() =>
+        json(
+          200,
+          caseWith({
+            status: 'REMAKE_REVIEW',
+            remake,
+            minClearanceMm: null,
+            heatmapUrl: null,
+            heatmapFileId: null,
+            minPoint: null,
+          }),
+        ),
+      )
+      renderPage()
+      await screen.findByRole('region', { name: 'Evidence from the original case' })
+      expect(screen.queryAllByRole('region', { name: 'Scan' })).toHaveLength(0)
+      expect(screen.queryAllByTestId('viewer')).toHaveLength(0)
     })
 
     it('captions a synthetic case', async () => {

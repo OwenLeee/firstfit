@@ -15,6 +15,7 @@ import {
   generateHistory,
   type HistoryPlan,
   PROCEEDED_REMAKE_RATE,
+  QC_OUTSIDE_FIRSTFIT,
 } from './generate-history.js';
 
 const ANCHOR = new Date('2026-12-18T09:00:00Z');
@@ -385,10 +386,12 @@ describe('generateHistory', () => {
         )
         .map((e) => e.caseId),
     );
-    expect(labProceeded.size).toBeGreaterThan(0);
-    for (const r of plan.remakes) {
-      if (!labProceeded.has(r.caseId) || REASON_GROUP[r.reason] !== 'clearance')
-        continue;
+    const matching = plan.remakes.filter(
+      (r) =>
+        labProceeded.has(r.caseId) && REASON_GROUP[r.reason] === 'clearance',
+    );
+    expect(matching.length).toBeGreaterThan(0);
+    for (const r of matching) {
       expect(r.suggestion).toBe(GuaranteeSuggestion.TECHNICIAN_JUDGES);
       expect(
         (r.suggestionBasis as { followUp: unknown }).followUp,
@@ -422,6 +425,9 @@ describe('generateHistory', () => {
   it('some remakes have no QC run', () => {
     const noRun = plan.remakes.filter((r) => !runsByCase.has(r.caseId));
     expect(noRun.length).toBeGreaterThan(0);
+    expect(
+      noRun.filter((r) => REASON_GROUP[r.reason] === 'clearance').length,
+    ).toBeGreaterThan(0);
     for (const r of noRun) {
       expect(r.qcRunId).toBeNull();
       expect((r.suggestionBasis as { hasQcRecord: boolean }).hasQcRecord).toBe(
@@ -431,6 +437,46 @@ describe('generateHistory', () => {
         expect(r.suggestion).toBe(GuaranteeSuggestion.TECHNICIAN_JUDGES);
       }
     }
+  });
+
+  it('a case with no QC run says in its log that it was checked by hand', () => {
+    const noRun = plan.cases.filter((c) => !runsByCase.has(c.id));
+    expect(noRun.length).toBeGreaterThan(0);
+    for (const c of noRun) {
+      const qc = plan.events.filter(
+        (e) =>
+          e.caseId === c.id &&
+          (e.toStatus === CaseStatus.QC_RUNNING ||
+            e.toStatus === CaseStatus.QC_PASSED),
+      );
+      expect(qc).toHaveLength(2);
+      for (const e of qc) {
+        expect(e.payload).toMatchObject({
+          kind: QC_OUTSIDE_FIRSTFIT,
+          note: 'Checked by hand; no FirstFit QC run',
+        });
+      }
+    }
+  });
+
+  it('a technician send lists every field as edited, as with no stored draft', () => {
+    const sends = plan.events.filter(
+      (e) =>
+        (e.payload as Record<string, unknown>).approval_mode === 'technician',
+    );
+    expect(sends.length).toBeGreaterThan(0);
+    for (const e of sends) {
+      expect((e.payload as Record<string, unknown>).edited_fields).toEqual([
+        'subject',
+        'body',
+        'options',
+      ]);
+    }
+  });
+
+  it('every measured clearance stays on the 0-2.0 mm ruler', () => {
+    expect(plan.runs.length).toBeGreaterThan(0);
+    for (const r of plan.runs) expect(r.minClearanceMm).toBeLessThanOrEqual(2);
   });
 
   it('case short ids (first 8 chars) are unique', () => {

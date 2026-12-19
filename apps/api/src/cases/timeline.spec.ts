@@ -16,6 +16,28 @@ const base = { scanSubmittedAt: at(0), ingestedAt: at(1) };
 const S = CaseStatus;
 
 describe('buildTimeline', () => {
+  it('names a check done by hand outside FirstFit in plain words', () => {
+    const outside = {
+      kind: 'qc_outside_firstfit',
+      note: 'Checked by hand; no FirstFit QC run',
+    };
+    const steps = buildTimeline({ ...base, status: S.SHIPPED }, [
+      event(1, null, S.RECEIVED, 'portal'),
+      event(2, S.RECEIVED, S.QC_RUNNING, 'J. Park', outside),
+      event(3, S.QC_RUNNING, S.QC_PASSED, 'J. Park', outside),
+      event(4, S.QC_PASSED, S.READY_FOR_DESIGN, 'J. Park', {
+        kind: 'released_to_design',
+      }),
+      event(5, S.READY_FOR_DESIGN, S.SHIPPED, 'J. Park', { kind: 'shipped' }),
+    ]);
+    expect(steps.map((s) => s.label)).toEqual([
+      'Scan submitted',
+      'Ingested',
+      'Checked by hand outside FirstFit',
+      'Shipped',
+    ]);
+  });
+
   it('shows a technician confirm that leaves RX_REVIEW', () => {
     const steps = buildTimeline({ ...base, status: S.QC_FLAGGED }, [
       event(1, null, S.RECEIVED),
