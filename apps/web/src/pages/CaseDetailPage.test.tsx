@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CaseDetail } from '../api'
@@ -161,5 +161,24 @@ describe('CaseDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByTestId('viewer')).toBeTruthy()
     expect(caseGets()).toHaveLength(2)
+  })
+
+  it('shows a value just under the minimum as under it, never as a pass', async () => {
+    serveCase(() =>
+      json(200, caseWith({ status: 'QC_FLAGGED', minClearanceMm: 0.996, thresholdMm: 1 })),
+    )
+    renderPage()
+    const m = within(await screen.findByRole('region', { name: 'Measurement' }))
+    expect(m.getByText(/^0\.996/).textContent).toBe('0.996mm')
+    expect(m.getByText('\u22120.004 mm')).toBeTruthy()
+    expect(m.getByText('Flag')).toBeTruthy()
+    expect(m.getByText(/short/).textContent).toBe(
+      'At 1.00 mm, the minimum point is 0.004 mm short.',
+    )
+    expect(m.getByRole('img').getAttribute('aria-label')).toBe(
+      '0.996 mm measured; required 1.00 mm',
+    )
+    expect(m.queryByText(/\+0\.00/)).toBeNull()
+    expect(m.queryByText(/0\.00 mm short/)).toBeNull()
   })
 })

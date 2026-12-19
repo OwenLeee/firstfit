@@ -5,7 +5,9 @@ import {
   formatEvent,
   formatFinding,
   formatShortDateTime,
+  formatShortfall,
   formatThreshold,
+  shownMm,
 } from './format'
 
 describe('formatThreshold', () => {
@@ -31,6 +33,37 @@ describe('formatDeviation', () => {
   })
   it('shows zero as a plus', () => {
     expect(formatDeviation(1, 1)).toBe('+0.00 mm')
+  })
+  it('never signs a value below the minimum with a plus', () => {
+    expect(formatDeviation(0.996, 1)).toBe('\u22120.004 mm')
+    expect(formatDeviation(0.9999, 1)).toBe('\u22120.0001 mm')
+  })
+  it('keeps two decimals for a value just above the minimum', () => {
+    expect(formatDeviation(1.004, 1)).toBe('+0.00 mm')
+  })
+})
+
+describe('shownMm', () => {
+  it('shows two decimals when they tell the values apart', () => {
+    expect(shownMm(0.6, 1)).toEqual({ measured: 0.6, required: 1, decimals: 2 })
+    expect(shownMm(1.004, 1)).toEqual({ measured: 1, required: 1, decimals: 2 })
+  })
+  it('shows more decimals when two would round a failing value up to the minimum', () => {
+    expect(shownMm(0.996, 1)).toEqual({ measured: 0.996, required: 1, decimals: 3 })
+    expect(shownMm(0.9996, 1)).toEqual({ measured: 0.9996, required: 1, decimals: 4 })
+  })
+  it('keeps a failing value below the minimum however close it is', () => {
+    const shown = shownMm(0.99999, 1)
+    expect(shown.measured).toBeLessThan(shown.required)
+    expect(shown.decimals).toBe(4)
+  })
+})
+
+describe('formatShortfall', () => {
+  it('is the gap between the values as shown', () => {
+    expect(formatShortfall(0.6, 1)).toBe('0.40 mm')
+    expect(formatShortfall(0.996, 1)).toBe('0.004 mm')
+    expect(formatShortfall(0.99999, 1)).toBe('0.0001 mm')
   })
 })
 

@@ -7,7 +7,14 @@ import { FindingsList } from '../cases/FindingsList'
 import { DecisionPanel } from '../decisions/DecisionPanel'
 import { DraftEditsProvider } from '../decisions/DraftEditsProvider'
 import { GuaranteeBadge } from '../decisions/GuaranteeBadge'
-import { formatDeviation, formatMm, formatThreshold, shortId } from '../format'
+import {
+  formatDeviation,
+  formatMm,
+  formatShortfall,
+  formatThreshold,
+  shortId,
+  shownMm,
+} from '../format'
 import { RxCard } from '../rx/RxCard'
 import { Glyph, Icon } from '../ui/Glyph'
 import { LoadError } from '../ui/LoadError'
@@ -252,6 +259,9 @@ function Measurement({
   const requiredText = range
     ? formatThreshold(c.thresholdMm, range)
     : formatMm(thresholdMm)
+  // As many decimals as keep a value under the minimum from showing as equal to it.
+  const shown = m === null ? null : shownMm(m, required)
+  const measuredText = shown ? shown.measured.toFixed(shown.decimals) : ''
   return (
     <section aria-labelledby="measure-h">
       <div className="sec-h">
@@ -273,7 +283,7 @@ function Measurement({
             <p className="rec-hero is-pending">Not measured yet</p>
           ) : (
             <p className="rec-hero num">
-              {m.toFixed(2)}
+              {measuredText}
               <span className="unit">mm</span>
             </p>
           )}
@@ -319,7 +329,7 @@ function Measurement({
             label={
               m === null
                 ? `Not measured yet; required ${requiredText}`
-                : `${formatMm(m)} measured; required ${requiredText}`
+                : `${measuredText} mm measured; required ${requiredText}`
             }
           />
           <ToleranceScale />
@@ -329,13 +339,13 @@ function Measurement({
         <p className="verdict-line" aria-live="polite">
           {range ? (
             <>
-              The minimum point measures <b className="num">{formatMm(m)}</b>; the
+              The minimum point measures <b className="num">{measuredText} mm</b>; the
               required minimum depends on the material.
             </>
           ) : short ? (
             <>
               At <b className="num">{formatMm(required)}</b>, the minimum point is{' '}
-              <b className="num">{formatMm(gap(required, m))}</b> short.
+              <b className="num">{formatShortfall(m, required)}</b> short.
             </>
           ) : (
             <>

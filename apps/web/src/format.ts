@@ -28,10 +28,49 @@ export function formatThreshold(
   return formatMm(range ? range.min : thresholdMm)
 }
 
-/** Measured minus required, signed, e.g. "−0.40 mm" or "+0.20 mm". */
+const roundTo = (mm: number, decimals: number) =>
+  Math.round(mm * 10 ** decimals) / 10 ** decimals
+
+/** The most decimals a measurement is shown with. */
+const MAX_DECIMALS = 4
+
+/**
+ * A measurement and the minimum it is held to, rounded as they are shown:
+ * two decimals, or up to four when two would round a value below the
+ * minimum up to it (0.996 against 1.00 shows as 0.996, not 1.00). A value
+ * below the minimum always shows below it, so the numbers agree with a flag.
+ */
+export function shownMm(
+  measuredMm: number,
+  requiredMm: number,
+): { measured: number; required: number; decimals: number } {
+  for (let decimals = 2; decimals <= MAX_DECIMALS; decimals++) {
+    const measured = roundTo(measuredMm, decimals)
+    const required = roundTo(requiredMm, decimals)
+    if (measuredMm >= requiredMm || measured < required) {
+      return { measured, required, decimals }
+    }
+  }
+  // Closer than four decimals: round down, so it still shows below.
+  const scale = 10 ** MAX_DECIMALS
+  return {
+    measured: Math.floor(measuredMm * scale) / scale,
+    required: roundTo(requiredMm, MAX_DECIMALS),
+    decimals: MAX_DECIMALS,
+  }
+}
+
+/** Measured minus required as shown, signed, e.g. "−0.40 mm" or "+0.20 mm". */
 export function formatDeviation(measuredMm: number, requiredMm: number): string {
-  const d = Math.round((measuredMm - requiredMm) * 100) / 100
-  return `${d < 0 ? '\u2212' : '+'}${mmValue(Math.abs(d))} mm`
+  const { measured, required, decimals } = shownMm(measuredMm, requiredMm)
+  const d = Math.abs(roundTo(measured - required, decimals))
+  return `${measuredMm < requiredMm ? '\u2212' : '+'}${d.toFixed(decimals)} mm`
+}
+
+/** How far a value falls below the minimum, as shown, e.g. "0.40 mm". */
+export function formatShortfall(measuredMm: number, requiredMm: number): string {
+  const { measured, required, decimals } = shownMm(measuredMm, requiredMm)
+  return `${roundTo(required - measured, decimals).toFixed(decimals)} mm`
 }
 
 /** Each finding type in plain words; the one place they are named. */
