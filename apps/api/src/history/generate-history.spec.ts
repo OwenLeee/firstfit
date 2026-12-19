@@ -385,10 +385,12 @@ describe('generateHistory', () => {
         )
         .map((e) => e.caseId),
     );
-    expect(labProceeded.size).toBeGreaterThan(0);
-    for (const r of plan.remakes) {
-      if (!labProceeded.has(r.caseId) || REASON_GROUP[r.reason] !== 'clearance')
-        continue;
+    const matching = plan.remakes.filter(
+      (r) =>
+        labProceeded.has(r.caseId) && REASON_GROUP[r.reason] === 'clearance',
+    );
+    expect(matching.length).toBeGreaterThan(0);
+    for (const r of matching) {
       expect(r.suggestion).toBe(GuaranteeSuggestion.TECHNICIAN_JUDGES);
       expect(
         (r.suggestionBasis as { followUp: unknown }).followUp,
@@ -422,6 +424,9 @@ describe('generateHistory', () => {
   it('some remakes have no QC run', () => {
     const noRun = plan.remakes.filter((r) => !runsByCase.has(r.caseId));
     expect(noRun.length).toBeGreaterThan(0);
+    expect(
+      noRun.filter((r) => REASON_GROUP[r.reason] === 'clearance').length,
+    ).toBeGreaterThan(0);
     for (const r of noRun) {
       expect(r.qcRunId).toBeNull();
       expect((r.suggestionBasis as { hasQcRecord: boolean }).hasQcRecord).toBe(

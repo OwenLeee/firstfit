@@ -543,7 +543,14 @@ export function generateHistory(opts: {
   const remakes = new Map<string, RemakeDraw>();
   const proceededCases = draws.filter(proceeded);
   const quota = Math.round(PROCEEDED_REMAKE_RATE * proceededCases.length);
-  const chosen = new Set(sample(rng, proceededCases, quota).map((d) => d.id));
+  const picked = sample(rng, proceededCases, quota);
+  // At least one clearance remake on a proceed the lab recorded after a call.
+  const labProceeded = (d: CaseDraw) => d.followUp?.outcome === 'PROCEED';
+  if (picked.length > 0 && !picked.some(labProceeded)) {
+    const swap = proceededCases.find(labProceeded);
+    if (swap) picked[picked.length - 1] = swap;
+  }
+  const chosen = new Set(picked.map((d) => d.id));
   for (const d of draws) {
     if (chosen.has(d.id)) {
       remakes.set(d.id, drawRemake(rng, CLEARANCE_REASONS));
@@ -553,15 +560,21 @@ export function generateHistory(opts: {
       remakes.set(d.id, drawRemake(rng, OTHER_REASONS));
     }
   }
-  // Cases with no QC run: taken from passed cases remade for another reason.
+  // Cases with no QC run: taken from remade cases that passed, at least one
+  // of them remade for a clearance reason.
   const noRecordPool = draws.filter(
-    (d) =>
-      !d.run1.flagged &&
-      remakes.has(d.id) &&
-      REASON_GROUP[remakes.get(d.id)!.reason] !== 'clearance',
+    (d) => !d.run1.flagged && remakes.has(d.id),
   );
   const noRecordCount = Math.max(1, Math.round(NO_RECORD_SHARE * remakes.size));
-  for (const d of sample(rng, noRecordPool, noRecordCount)) d.noRecord = true;
+  const noRecord = sample(rng, noRecordPool, noRecordCount);
+  const clearanceRemade = (d: CaseDraw) =>
+    REASON_GROUP[remakes.get(d.id)!.reason] === 'clearance';
+  if (noRecord.length > 0 && !noRecord.some(clearanceRemade)) {
+    const swap = noRecordPool.find(clearanceRemade);
+    if (swap) noRecord[noRecord.length - 1] = swap;
+    else remakes.get(noRecord[0].id)!.reason = CLEARANCE_REASONS[0][0];
+  }
+  for (const d of noRecord) d.noRecord = true;
 
   const rows: Rows = {
     cases: [],
