@@ -185,89 +185,105 @@ function CaseTable({
 }) {
   if (cases.length === 0) return <p className="state">{empty}</p>
   return (
-    <div className="table-scroll">
-      {/* Focused after a page change; not a tab stop. */}
-      <table
-        ref={tableRef}
-        tabIndex={-1}
-        aria-label={label}
-        className="cases register case-register"
-      >
-        <thead>
-          <tr>
-            <th>Case</th>
-            <th>Status</th>
-            <th className="col-opt">Doctor</th>
-            <th className="col-opt" title="FDI tooth number">
-              Tooth
-            </th>
-            <th className="col-opt">Guarantee</th>
-            <th className="col-reading">
-              <div className="reading reading-head">
-                <span>Min clearance</span>
-                <ToleranceScale ticks={[0, 1, 2]} />
-              </div>
-            </th>
-            <th className="col-opt">Threshold</th>
-            {shipped && <th className="when">Shipped</th>}
-            <th className="when col-opt">Created</th>
-            <th className="when col-opt">Updated</th>
-          </tr>
-        </thead>
-        <tbody>
-          {cases.map((c) => (
-            <tr key={c.id} className="case-row">
-              <td className="case-id">
-                {/* Stretched over the whole row by CSS, so the row is one link. */}
-                <Link to={`/lab/cases/${c.id}`} state={linkState} className="row-link">
-                  {shortId(c.id)}
-                </Link>
-              </td>
-              <td>
-                <StatusStamp status={c.status} />
-                {c.qcError && (
-                  <span className="qc-flagline error">
-                    <Glyph name="triangle" />
-                    QC error
-                  </span>
-                )}
-              </td>
-              <td className="nowrap col-opt">{c.doctorName}</td>
-              <td className="tooth num col-opt">{c.toothFdi}</td>
-              <td className="col-opt">
-                <GuaranteeBadge
-                  status={c.guaranteeStatus}
-                  toothFdi={c.toothFdi}
-                  compact
-                />
-              </td>
-              <td className="nowrap col-reading">
-                <Reading c={c} />
-              </td>
-              <td className={openRange(c) ? 'thr col-opt' : 'thr nowrap col-opt'}>
-                {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}
-              </td>
-              {shipped && (
-                <td className="when nowrap">
-                  {c.shippedAt ? (
-                    <time dateTime={c.shippedAt}>{formatDateTime(c.shippedAt)}</time>
-                  ) : (
-                    '—'
+    <>
+      {cases.some((c) => c.synthetic) && <SyntheticNote />}
+      <div className="table-scroll">
+        {/* Focused after a page change; not a tab stop. */}
+        <table
+          ref={tableRef}
+          tabIndex={-1}
+          aria-label={label}
+          className="cases register case-register"
+        >
+          <thead>
+            <tr>
+              <th>Case</th>
+              <th>Status</th>
+              <th className="col-opt">Doctor</th>
+              <th className="col-opt" title="FDI tooth number">
+                Tooth
+              </th>
+              <th className="col-opt">Guarantee</th>
+              <th className="col-reading">
+                <div className="reading reading-head">
+                  <span>Min clearance</span>
+                  <ToleranceScale ticks={[0, 1, 2]} />
+                </div>
+              </th>
+              <th className="col-opt">Threshold</th>
+              {shipped && <th className="when">Shipped</th>}
+              <th className="when col-opt">Created</th>
+              <th className="when col-opt">Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cases.map((c) => (
+              <tr key={c.id} className="case-row">
+                <td className="case-id">
+                  {/* Stretched over the whole row by CSS, so the row is one link. */}
+                  <Link to={`/lab/cases/${c.id}`} state={linkState} className="row-link">
+                    {shortId(c.id)}
+                  </Link>
+                  {c.synthetic && <SyntheticMark />}
+                </td>
+                <td>
+                  <StatusStamp status={c.status} />
+                  {c.qcError && (
+                    <span className="qc-flagline error">
+                      <Glyph name="triangle" />
+                      QC error
+                    </span>
                   )}
                 </td>
-              )}
-              <td className="when nowrap col-opt">
-                <ShortTime iso={c.createdAt} />
-              </td>
-              <td className="when nowrap col-opt">
-                <ShortTime iso={c.updatedAt} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+                <td className="nowrap col-opt">{c.doctorName}</td>
+                <td className="tooth num col-opt">{c.toothFdi}</td>
+                <td className="col-opt">
+                  <GuaranteeBadge
+                    status={c.guaranteeStatus}
+                    toothFdi={c.toothFdi}
+                    compact
+                  />
+                </td>
+                <td className="nowrap col-reading">
+                  <Reading c={c} />
+                </td>
+                <td className={openRange(c) ? 'thr col-opt' : 'thr nowrap col-opt'}>
+                  {formatThreshold(c.thresholdMm, c.thresholdRangeMm)}
+                </td>
+                {shipped && (
+                  <td className="when nowrap">
+                    {c.shippedAt ? (
+                      <time dateTime={c.shippedAt}>{formatDateTime(c.shippedAt)}</time>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                )}
+                <td className="when nowrap col-opt">
+                  <ShortTime iso={c.createdAt} />
+                </td>
+                <td className="when nowrap col-opt">
+                  <ShortTime iso={c.updatedAt} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
+}
+
+/** Said once above a table that lists generated history. */
+function SyntheticNote() {
+  return (
+    <p className="synthetic-note">Rows marked Synthetic are generated history, not real cases.</p>
+  )
+}
+
+/** A case from the generated history: a word, no colour. */
+function SyntheticMark() {
+  return <span className="synthetic-mark">Synthetic</span>
 }
 
 /** The range the material could still take, when it is still open. */
@@ -360,6 +376,7 @@ function AutoSentTab({
       )}
       {data && !pastEnd && data.items.length > 0 && (
         <>
+          {data.items.some((a) => a.synthetic) && <SyntheticNote />}
           <div className="table-scroll">
             {/* Focused after a page change; not a tab stop. */}
             <table
@@ -386,6 +403,7 @@ function AutoSentTab({
                       <Link to={`/lab/cases/${a.caseId}`} state={linkState}>
                         {shortId(a.caseId)}
                       </Link>
+                      {a.synthetic && <SyntheticMark />}
                     </td>
                     <td className="nowrap">{a.doctorName}</td>
                     <td className="tooth num">{a.toothFdi}</td>

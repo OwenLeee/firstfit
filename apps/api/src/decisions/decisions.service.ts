@@ -366,6 +366,7 @@ export class DecisionsService {
                   case: {
                     select: {
                       toothFdi: true,
+                      synthetic: true,
                       doctor: { select: { displayName: true } },
                     },
                   },
@@ -394,6 +395,7 @@ export class DecisionsService {
       sentAt: r.sentAt!.toISOString(),
       status: r.status,
       choice: r.choice,
+      synthetic: r.case.synthetic,
     }));
     return { items, total, page, pageSize };
   }

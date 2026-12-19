@@ -19,6 +19,7 @@ const base: CaseSummary = {
   updatedAt: '2026-03-04T09:20:00.000Z',
   shippedAt: null,
   thresholdRangeMm: null,
+  synthetic: false,
 }
 
 const cases: CaseSummary[] = [
@@ -68,6 +69,7 @@ type AutoSent = {
   sentAt: string
   status: string
   choice: string | null
+  synthetic: boolean
 }
 
 /**
@@ -589,6 +591,7 @@ function autoSent(n: number): AutoSent[] {
     sentAt: new Date(Date.UTC(2026, 11, 1) - i * 60_000).toISOString(),
     status: 'SENT',
     choice: null,
+    synthetic: false,
   }))
 }
 
@@ -716,6 +719,43 @@ describe('CaseListPage tabs', () => {
       console.error = original
     }
     expect(errors).toEqual([])
+  })
+
+  it('marks synthetic cases in the case table and says what the mark means', async () => {
+    const [real, generated] = shippedCases(2)
+    net.shipped = [real, { ...generated, synthetic: true }]
+    renderAt('/lab/cases?view=shipped')
+    await screen.findByText('case0501')
+
+    expect(within(rowOf('case0502')).getByText('Synthetic')).toBeTruthy()
+    expect(within(rowOf('case0501')).queryByText('Synthetic')).toBeNull()
+    expect(
+      screen.getByText('Rows marked Synthetic are generated history, not real cases.'),
+    ).toBeTruthy()
+    // The mark sits beside the link, so the link keeps the short id as its name.
+    expect(screen.getByRole('link', { name: 'case0502' })).toBeTruthy()
+  })
+
+  it('has no synthetic line over a table of real cases only', async () => {
+    net.shipped = shippedCases(2)
+    renderAt('/lab/cases?view=shipped')
+    await screen.findByText('case0501')
+
+    expect(screen.queryByText('Synthetic')).toBeNull()
+    expect(screen.queryByText(/Rows marked Synthetic/)).toBeNull()
+  })
+
+  it('marks synthetic cases in the Auto-sent table', async () => {
+    const [real, generated] = autoSent(2)
+    net.auto = [real, { ...generated, synthetic: true }]
+    renderAt('/lab/cases?view=auto')
+    await screen.findByText('auto0001')
+
+    expect(within(rowOf('auto0002')).getByText('Synthetic')).toBeTruthy()
+    expect(within(rowOf('auto0001')).queryByText('Synthetic')).toBeNull()
+    expect(
+      screen.getByText('Rows marked Synthetic are generated history, not real cases.'),
+    ).toBeTruthy()
   })
 
   it('a case opened from Shipped page 2 links back to Shipped page 2', async () => {

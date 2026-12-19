@@ -106,6 +106,12 @@ export class CaseSummaryDto {
       "While the material is unresolved (the case has none and the Rx resolved none) and QC has applied no threshold (Rx review, or QC still running for such a case), the range of the lab's thresholds for the candidate materials, or for every material when there are no candidates; null otherwise",
   })
   thresholdRangeMm: ThresholdRangeDto | null;
+
+  @ApiProperty({
+    type: Boolean,
+    description: 'Generated history, not a real case',
+  })
+  synthetic: boolean;
 }
 
 /** One page of the case list, with the counts the list's tabs show. */
@@ -629,12 +635,6 @@ export class CaseDetailDto extends CaseSummaryDto {
 
   @ApiProperty({ type: ChainStatusDto })
   chain: ChainStatusDto;
-
-  @ApiProperty({
-    type: Boolean,
-    description: 'Generated history, not a real case',
-  })
-  synthetic: boolean;
 
   @ApiProperty({
     type: RemakeViewDto,

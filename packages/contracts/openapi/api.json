@@ -1093,6 +1093,10 @@
                 "$ref": "#/components/schemas/ThresholdRangeDto"
               }
             ]
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "Generated history, not a real case"
           }
         },
         "required": [
@@ -1109,7 +1113,8 @@
           "createdAt",
           "updatedAt",
           "shippedAt",
-          "thresholdRangeMm"
+          "thresholdRangeMm",
+          "synthetic"
         ]
       },
       "CasePageDto": {
@@ -2534,6 +2539,10 @@
               }
             ]
           },
+          "synthetic": {
+            "type": "boolean",
+            "description": "Generated history, not a real case"
+          },
           "material": {
             "nullable": true,
             "allOf": [
@@ -2648,10 +2657,6 @@
           "chain": {
             "$ref": "#/components/schemas/ChainStatusDto"
           },
-          "synthetic": {
-            "type": "boolean",
-            "description": "Generated history, not a real case"
-          },
           "remake": {
             "nullable": true,
             "description": "The remake logged on this shipped case, with the evidence from the original case; null when none was logged",
@@ -2678,6 +2683,7 @@
           "updatedAt",
           "shippedAt",
           "thresholdRangeMm",
+          "synthetic",
           "material",
           "materialName",
           "materialSource",
@@ -2694,7 +2700,6 @@
           "decision",
           "events",
           "chain",
-          "synthetic",
           "remake"
         ]
       },
@@ -2896,6 +2901,10 @@
                 "$ref": "#/components/schemas/DecisionChoice"
               }
             ]
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "The case is generated history, not a real case"
           }
         },
         "required": [
@@ -2905,7 +2914,8 @@
           "policyNumber",
           "sentAt",
           "status",
-          "choice"
+          "choice",
+          "synthetic"
         ]
       },
       "AutoSentPageDto": {
