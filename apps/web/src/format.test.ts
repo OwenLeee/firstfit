@@ -79,6 +79,14 @@ describe('formatElapsed', () => {
   it('formats hours and zero-padded minutes', () => {
     expect(formatElapsed(3_780_000)).toBe('1 h 03 min')
   })
+  it('keeps hours and minutes just under 48 h', () => {
+    expect(formatElapsed((47 * 60 + 59) * 60_000)).toBe('47 h 59 min')
+  })
+  it('switches to days and hours at 48 h and over', () => {
+    expect(formatElapsed(48 * 3_600_000)).toBe('2 d 00 h')
+    expect(formatElapsed((696 * 60 + 22) * 60_000)).toBe('29 d 00 h')
+    expect(formatElapsed((711 * 60 + 56) * 60_000)).toBe('29 d 15 h')
+  })
   it('clamps negative durations', () => {
     expect(formatElapsed(-5)).toBe('0 s')
   })

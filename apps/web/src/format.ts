@@ -134,10 +134,16 @@ export function formatEvent(
   return `${from} → ${formatStatus(e.toStatus)}`
 }
 
-/** 160000 -> "2 min 40 s", 45000 -> "45 s", 3780000 -> "1 h 03 min". */
+/**
+ * 160000 -> "2 min 40 s", 45000 -> "45 s", 3780000 -> "1 h 03 min"; from
+ * 48 h on, days and hours: 2507000000 -> "29 d 00 h".
+ */
 export function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.round(ms / 1000))
   const hours = Math.floor(totalSeconds / 3600)
+  if (hours >= 48) {
+    return `${Math.floor(hours / 24)} d ${String(hours % 24).padStart(2, '0')} h`
+  }
   const minutes = Math.floor((totalSeconds % 3600) / 60)
   const seconds = totalSeconds % 60
   if (hours > 0) return `${hours} h ${String(minutes).padStart(2, '0')} min`
