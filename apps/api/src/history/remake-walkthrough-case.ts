@@ -38,10 +38,8 @@ const SHIPPED_BY = 'J. Park';
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
 /** A fixed v4-shaped id for one of the case's rows, so every seed gives the same ids. */
-function rowId(name: string): string {
-  const b = createHash('sha256')
-    .update(`${REMAKE_WALKTHROUGH_CASE_ID}:${name}`)
-    .digest();
+function rowIdOf(caseId: string, name: string): string {
+  const b = createHash('sha256').update(`${caseId}:${name}`).digest();
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = b.subarray(0, 16).toString('hex');
@@ -56,7 +54,9 @@ function rowId(name: string): string {
  * before `anchor`, so it is the newest shipped case and a remake can be
  * logged on it. Every time is back-dated from `anchor`; the decision's hash
  * is recorded in the event that sent it, so its log check passes. Labelled
- * synthetic. `scanPrefix` is where the scan files are read from.
+ * synthetic. `scanPrefix` is where the scan files are read from; `caseId`
+ * (default REMAKE_WALKTHROUGH_CASE_ID) names the case and its storage keys,
+ * so a test can write one that never touches the walkthrough case's files.
  */
 export async function seedRemakeWalkthroughCase(deps: {
   prisma: PrismaService;
@@ -64,10 +64,12 @@ export async function seedRemakeWalkthroughCase(deps: {
   engine: Pick<EngineClient, 'clearance' | 'renderMessage'>;
   anchor: Date;
   scanPrefix?: string;
+  caseId?: string;
 }): Promise<void> {
   const { prisma, storage, engine } = deps;
   const prefix = deps.scanPrefix ?? FLAGGED_SCAN_PREFIX;
-  const caseId = REMAKE_WALKTHROUGH_CASE_ID;
+  const caseId = deps.caseId ?? REMAKE_WALKTHROUGH_CASE_ID;
+  const rowId = (name: string) => rowIdOf(caseId, name);
   const anchor = deps.anchor.getTime();
   const at = (ms: number) => new Date(anchor + ms);
 
