@@ -10,6 +10,8 @@ const LAB_VIEWPORT = { width: 1440, height: 900 }
 const PHONE_VIEWPORT = { width: 390, height: 844 }
 /** Space kept around a section when it is shot on its own, in CSS px. */
 const SECTION_PAD = 16
+/** Words the step 2 header relies on: the form's material and the notes' own word for zirconia. */
+const CONFLICT_WORDS = ['e.max', 'zirc']
 const REMAKE_REASON = 'Too thin or perforated after adjustment'
 const REMAKE_DECISION = 'Waived as goodwill'
 const REMAKE_NOTE = 'Agreed with the practice as a one-off.'
@@ -145,6 +147,11 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   await lab.getByRole('heading', { level: 1, name: /Clearance inspection report/ }).waitFor()
   const decision = region(lab, 'Decision')
   await decision.getByRole('button', { name: 'Send to dentist' }).waitFor({ timeout: 30_000 })
+  // The step 2 header says "Form says e.max, notes say zirconia": the page must show both.
+  const conflictText = await lab.locator('main').innerText()
+  for (const word of CONFLICT_WORDS) {
+    if (!conflictText.includes(word)) throw new Error(`The conflict case page does not show "${word}", which the step 2 header names`)
+  }
   await shotRegion(lab, region(lab, 'Prescription'), 'rx-conflict')
   await shotRegion(lab, decision, 'review-draft')
 
