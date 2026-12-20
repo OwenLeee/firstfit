@@ -61,14 +61,18 @@ function isImage(file: string): boolean {
   return ext === '.png' || ext === '.gif'
 }
 
+/** A failed swap whose old files could not all be put back; they stay in the backup folder. */
+class IncompleteRestore extends Error {}
+
 /**
  * Publishes outDir to publishDir only if the whole set passes checkBudget.
  * The new files are first copied into a temporary folder beside publishDir, so a
  * failure while copying leaves publishDir untouched. The managed files already in
  * publishDir are then moved to a backup folder and the new ones renamed into place;
  * if any of that fails, what was renamed in is removed and the backups are moved
- * back, so publishDir is left as it was. Last, any other PNG or GIF left in
- * publishDir is removed, and its name printed.
+ * back, so publishDir is left as it was. If moving a backup back fails as well, the
+ * backup folder is kept and the error names it. Last, any other PNG or GIF file left
+ * in publishDir is removed, and its name printed.
  */
 export async function publish(outDir: string, publishDir: string): Promise<void> {
   const problems = await checkBudget(outDir)
@@ -81,22 +85,28 @@ export async function publish(outDir: string, publishDir: string): Promise<void>
   const parent = dirname(publishDir)
   const name = basename(publishDir)
   await mkdir(parent, { recursive: true })
-  const staging = await mkdtemp(join(parent, `.${name}-new-`))
-  const backup = await mkdtemp(join(parent, `.${name}-old-`))
+  let staging: string | undefined
+  let backup: string | undefined
+  let keepBackup = false
   try {
+    staging = await mkdtemp(join(parent, `.${name}-new-`))
+    backup = await mkdtemp(join(parent, `.${name}-old-`))
     for (const file of ALL_FILES) await copyFile(join(outDir, file), join(staging, file))
     await mkdir(publishDir, { recursive: true })
     await swapIn(staging, backup, publishDir)
     const managed = new Set(ALL_FILES)
     for (const file of await readdir(publishDir)) {
-      if (!managed.has(file) && isImage(file)) {
+      if (!managed.has(file) && isImage(file) && (await isFile(join(publishDir, file)))) {
         await rm(join(publishDir, file))
         console.log(`removed ${join(name, file)}: an image this tool does not make`)
       }
     }
+  } catch (err) {
+    keepBackup = err instanceof IncompleteRestore
+    throw err
   } finally {
-    await rm(staging, { recursive: true, force: true })
-    await rm(backup, { recursive: true, force: true })
+    if (staging) await rm(staging, { recursive: true, force: true })
+    if (backup && !keepBackup) await rm(backup, { recursive: true, force: true })
   }
 }
 
@@ -120,10 +130,21 @@ async function swapIn(staging: string, backup: string, publishDir: string): Prom
       movedIn.push(file)
     }
   } catch (err) {
+    const shown = `${basename(dirname(publishDir))}/${basename(publishDir)}`
     for (const file of movedIn) await rm(join(publishDir, file), { force: true })
-    for (const file of movedOut) await rename(join(backup, file), join(publishDir, file))
-    throw new Error(
-      `Publishing failed (${(err as Error).message}); ${basename(dirname(publishDir))}/${basename(publishDir)} was restored and nothing was published.`,
-    )
+    const stuck: string[] = []
+    for (const file of movedOut) {
+      try {
+        await rename(join(backup, file), join(publishDir, file))
+      } catch {
+        stuck.push(file)
+      }
+    }
+    if (stuck.length > 0) {
+      throw new IncompleteRestore(
+        `Publishing failed (${(err as Error).message}), and ${stuck.length} old file(s) could not be put back: ${stuck.join(', ')}. ${shown} is incomplete. The old files are in ${backup}: move them back into ${shown}, or run \`git checkout -- ${shown}\`.`,
+      )
+    }
+    throw new Error(`Publishing failed (${(err as Error).message}); ${shown} was restored and nothing was published.`)
   }
 }

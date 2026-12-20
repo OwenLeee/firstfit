@@ -1,10 +1,31 @@
+import * as fs from 'node:fs/promises'
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFacts, writeFacts, type Facts } from '../src/facts.ts'
 import { ALL_FILES } from '../src/manifest.ts'
 import { checkBudget, publish } from '../src/publish.ts'
+
+// rename and mkdtemp pass through to the real ones unless a test makes a call fail.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...real, rename: vi.fn(real.rename), mkdtemp: vi.fn(real.mkdtemp) }
+})
+
+const realFs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+
+/** Makes the calls of `fn` with these 1-based numbers throw, counting from now. */
+function failCalls(fn: unknown, numbers: number[], message: string): void {
+  const mock = vi.mocked(fn as (...args: unknown[]) => Promise<unknown>)
+  const real = (fn === fs.rename ? realFs.rename : realFs.mkdtemp) as (...args: unknown[]) => Promise<unknown>
+  let n = 0
+  mock.mockImplementation(async (...args: unknown[]) => {
+    n += 1
+    if (numbers.includes(n)) throw new Error(message)
+    return real(...args)
+  })
+}
 
 const FACTS: Facts = {
   flaggedMinMm: '0.60',
@@ -38,6 +59,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.mocked(fs.rename).mockImplementation(realFs.rename)
+  vi.mocked(fs.mkdtemp).mockImplementation(realFs.mkdtemp)
   await rm(root, { recursive: true, force: true })
 })
 
@@ -100,6 +123,42 @@ describe('publish', () => {
       expect(await readFile(join(publishDir, file), 'utf8'), file).toBe('old')
     }
     expect(await readdir(join(publishDir, '..'))).toEqual(['readme'])
+  })
+
+  it('keeps the old files in the backup folder when putting them back fails too', async () => {
+    for (const file of ALL_FILES) await writeFile(join(publishDir, file), 'old')
+    await fillOut()
+    // 15 moves out, 5 moves in succeed; the 6th move in fails, and so does the first move back.
+    failCalls(fs.rename, [21, 22], 'simulated failure')
+    const err = await publish(outDir, publishDir).then(() => null, (e: unknown) => e as Error)
+    expect(err!.message).toMatch(/docs\/readme is incomplete/)
+    expect(err!.message).toContain('git checkout -- docs/readme')
+    const backups = (await readdir(join(publishDir, '..'))).filter((d) => d.startsWith('.readme-old-'))
+    expect(backups).toHaveLength(1)
+    expect(err!.message).toContain(backups[0])
+    // Every old file is either back in place or still in the backup folder; none is lost.
+    for (const file of ALL_FILES) {
+      const inPlace = await readFile(join(publishDir, file), 'utf8').catch(() => undefined)
+      const inBackup = await readFile(join(publishDir, '..', backups[0]!, file), 'utf8').catch(() => undefined)
+      expect(inPlace === 'old' || inBackup === 'old', file).toBe(true)
+    }
+    expect((await readdir(join(publishDir, '..'))).filter((d) => d.startsWith('.readme-new-'))).toEqual([])
+  })
+
+  it('leaves a folder named like an image alone after a successful swap', async () => {
+    await mkdir(join(publishDir, 'notes.png'))
+    await fillOut()
+    await publish(outDir, publishDir)
+    expect(await readdir(publishDir)).toContain('notes.png')
+    expect(await readFile(join(publishDir, 'banner.png'), 'utf8')).toBe('new')
+  })
+
+  it('leaves no temporary folder behind when the second one cannot be made', async () => {
+    await fillOut()
+    failCalls(fs.mkdtemp, [2], 'simulated mkdtemp failure')
+    await expect(publish(outDir, publishDir)).rejects.toThrow(/simulated mkdtemp failure/)
+    expect(await readdir(join(publishDir, '..'))).toEqual(['readme'])
+    expect(await readFile(join(publishDir, 'banner.png'), 'utf8')).toBe('old')
   })
 
   it('creates the publish folder when it does not exist yet', async () => {
