@@ -57,12 +57,12 @@ Each dentist has a page with first-time pass, rescan and remake rates as counts,
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/readme/inside-engine.png" width="100%" alt="Heatmap of the prepared tooth with the pin at 0.60 mm"><br><b>Clearance engine</b><br>Signed distance on the server with libigl, written as a GLB mesh with a per-vertex clearance value that the browser colours. <a href="docs/adr/0003-server-side-geometry.md">ADR 0003</a></td>
-    <td width="50%"><img src="docs/readme/inside-event-log.png" width="100%" alt="The event log of the passed case under Chain verified: seven status changes from Received to QC passed, each row with the previous hash and its own hash"><br><b>Hash-chained event log</b><br>Every status change is one event that carries the hash of the one before, and the case page checks the chain each time it loads. <a href="docs/adr/0001-state-machine-and-hash-chained-log.md">ADR 0001</a></td>
+    <td width="50%" valign="top"><img src="docs/readme/inside-engine.png" width="100%" alt="Heatmap of the prepared tooth with the pin at 0.60 mm"><br><b>Clearance engine</b><br>Signed distance on the server with libigl, written as a GLB mesh with a per-vertex clearance value that the browser colours. <a href="docs/adr/0003-server-side-geometry.md">ADR 0003</a></td>
+    <td width="50%" valign="top"><img src="docs/readme/inside-event-log.png" width="100%" alt="The event log of the passed case under Chain verified: seven status changes from Received to QC passed, each row with the previous hash and its own hash"><br><b>Hash-chained event log</b><br>Every status change is one event that carries the hash of the one before, and the case page checks the chain each time it loads. <a href="docs/adr/0001-state-machine-and-hash-chained-log.md">ADR 0001</a></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/readme/inside-model.png" width="100%" alt="Rx notes with the words the model relied on highlighted"><br><b>The model reads and writes, never decides</b><br>Rx extraction must quote its evidence, drafts must pass a rule-based guardrail or fall back to a template, and a mock mode runs everything without a model. <a href="docs/adr/0008-rx-extraction-trust-boundary.md">ADR 0008</a>, <a href="docs/adr/0006-llm-guardrail-fallback-and-mock-mode.md">ADR 0006</a></td>
-    <td width="50%"><img src="docs/readme/inside-approval.png" width="100%" alt="A drafted message that passed the guardrail, waiting for a technician"><br><b>Tiered approval</b><br>Cases that match a pre-approved policy are recorded as sent at once, from a fixed template; everything else waits for a technician. <a href="docs/adr/0007-tiered-approval.md">ADR 0007</a></td>
+    <td width="50%" valign="top"><img src="docs/readme/inside-model.png" width="100%" alt="Rx notes with the words the model relied on highlighted"><br><b>The model reads and writes, never decides</b><br>Rx extraction must quote its evidence, drafts must pass a rule-based guardrail or fall back to a template, and a mock mode runs everything without a model. <a href="docs/adr/0008-rx-extraction-trust-boundary.md">ADR 0008</a>, <a href="docs/adr/0006-llm-guardrail-fallback-and-mock-mode.md">ADR 0006</a></td>
+    <td width="50%" valign="top"><img src="docs/readme/inside-approval.png" width="100%" alt="A drafted message that passed the guardrail, waiting for a technician"><br><b>Tiered approval</b><br>Cases that match a pre-approved policy are recorded as sent at once, from a fixed template; everything else waits for a technician. <a href="docs/adr/0007-tiered-approval.md">ADR 0007</a></td>
   </tr>
 </table>
 
@@ -84,7 +84,7 @@ firstfit/
 ├── services/
 │   └── engine/          Python engine: clearance geometry, Rx extraction, message drafts
 ├── packages/
-│   └── contracts/       OpenAPI documents and typed clients for the API and the engine, generated
+│   └── contracts/       OpenAPI documents and the typed clients generated from them
 ├── tools/
 │   └── readme-images/   Regenerates the images on this page
 ├── infra/               Database init script for the test database
