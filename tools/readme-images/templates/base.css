@@ -68,6 +68,7 @@ img { display: block; }
 body.thumb, .thumb #fig { width: 480px; }
 .thumb #fig { height: 300px; overflow: hidden; background: var(--ff-sheet); border: 1px solid var(--ff-rule); }
 .thumb #fig img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.thumb #fig img.actual { width: auto; height: auto; max-width: none; transform-origin: 0 0; }
 
 /* architecture */
 .arch { padding: 26px 28px 26px; }

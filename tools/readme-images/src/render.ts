@@ -7,7 +7,7 @@ import { architectureHtml } from '../templates/architecture.ts'
 import { bannerHtml } from '../templates/banner.ts'
 import { problemHtml } from '../templates/problem.ts'
 import { stepData, stepHtml } from '../templates/step.ts'
-import { thumbHtml } from '../templates/thumb.ts'
+import { thumbHtml, thumbView } from '../templates/thumb.ts'
 import { LANES } from './arch.ts'
 import { readFacts, type Facts } from './facts.ts'
 import { FACTS_FILE, IMAGES, type ImageSpec, type RawShotId } from './manifest.ts'
@@ -34,7 +34,7 @@ function documentFor(spec: ImageSpec, facts: Facts): string {
     case 'step':
       return stepHtml(stepData(spec.id, facts), spec.raw.map(rawUrl))
     case 'thumb':
-      return thumbHtml(rawUrl(spec.raw[0]!))
+      return thumbHtml(rawUrl(spec.raw[0]!), thumbView(spec.id))
     case 'architecture':
       return architectureHtml(LANES)
   }

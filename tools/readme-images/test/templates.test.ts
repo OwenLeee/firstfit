@@ -5,7 +5,7 @@ import { bannerHtml } from '../templates/banner.ts'
 import { escapeHtml } from '../templates/page.ts'
 import { problemHtml } from '../templates/problem.ts'
 import { stepData, stepHtml } from '../templates/step.ts'
-import { thumbHtml } from '../templates/thumb.ts'
+import { thumbHtml, thumbView } from '../templates/thumb.ts'
 
 const facts: Facts = {
   flaggedMinMm: '0.60',
@@ -68,6 +68,12 @@ describe('templates', () => {
   it('stacks two shots on the left of step 3 and crops the phone on the right', () => {
     const html = stepHtml(stepData('step-3-dentist', facts), ['list.png', 'answer.png', 'phone.png'])
     expect(html).toMatch(/<div class="stack"><img[^>]*list\.png[^>]*><img[^>]*answer\.png[^>]*><\/div><div class="crop"><img[^>]*phone\.png/)
+  })
+  it('draws app sections in thumbnails at their own size and the heatmap to fill', () => {
+    expect(thumbView('inside-engine')).toBe('cover')
+    for (const id of ['inside-event-log', 'inside-model', 'inside-approval'] as const) expect(thumbView(id)).toBe(1)
+    expect(thumbHtml('x.png', 1)).toContain('transform: scale(0.5)')
+    expect(thumbHtml('x.png')).not.toContain('style="transform')
   })
   it('wraps every figure in #fig', () => {
     const docs = [bannerHtml(facts, String), problemHtml(), thumbHtml('x.png'), stepHtml(stepData('step-1-measured', facts), ['a.png'])]
