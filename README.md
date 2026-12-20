@@ -7,7 +7,7 @@
 
 # FirstFit
 
-FirstFit measures the room between a prepared tooth and the opposing tooth, straight from the intra-oral scan, and tells the clinic while a rescan is still easy. The dentist answers with one tap on a phone. Every status change, every message sent and every decision goes into an event log that can be verified later, so a remake months on is matched to what was actually measured and decided.
+FirstFit measures the room between a prepared tooth and the opposing tooth, straight from the intra-oral scan as soon as it arrives, and has the question for the dentist ready while a rescan is still easy. The dentist answers with one tap on a phone. Every status change, every message sent and every decision goes into an event log that can be verified later, so a remake months on is matched to what was actually measured and decided.
 
 <p align="center"><img src="docs/readme/overview.gif" width="100%" alt="A 12-second loop of the lab's case page beside the dentist's phone page: the 3D view turns on a 0.60 mm flag, the dentist taps Rescan now, the phone thanks them and the lab page changes to On hold by itself. The rescan measures 1.20 mm: the lab page shows Pass, QC passed and FirstFit Guaranteed, and the phone says the new scan passed."></p>
 
@@ -21,7 +21,7 @@ FirstFit measures the room between a prepared tooth and the opposing tooth, stra
 
 The engine computes the distance from every vertex of the prepared tooth to the opposing arch and checks the smallest value against the minimum for the material. The lab sees a 3D heatmap with a pin at the tightest point. For the zirconia crown on tooth 36 shown here, that is 0.60 mm against the 1.00 mm zirconia needs.
 
-<p align="center"><img src="docs/readme/step-1-measured.png" width="100%" alt="The lab's case page for Dr. A. Lee's zirconia crown on tooth 36: a 3D heatmap with a pin at the tightest point, minimum clearance 0.60 mm against 1.00 mm required, result Flag, status Awaiting decision. Beside it, the Decision section with the message already sent to the dentist under policy #3 and its three options: Rescan now, Proceed as is, Call me."></p>
+<p align="center"><img src="docs/readme/step-1-measured.png" width="100%" alt="The lab's case page for Dr. A. Lee's zirconia crown on tooth 36: a 3D heatmap with a pin at the tightest point, minimum clearance 0.60 mm against 1.00 mm required, result Flag, status Awaiting decision. Beside it, the Decision section with the message recorded as auto-sent under policy #3 and its three options: Rescan now, Proceed as is, Call me."></p>
 
 ### 2. The prescription is read, and unclear ones wait for a person
 
@@ -31,9 +31,9 @@ A model reads the free-text notes and must quote the words it relied on. Code, n
 
 ### 3. The dentist decides on a phone
 
-Cases that match a policy the lab approved in advance go out at once; the rest wait for a technician to review the drafted message. The dentist opens a link, sees the measurement and what each option means, and taps one. The lab page updates live.
+Cases that match a policy the lab approved in advance are recorded as sent at once; the rest wait for a technician to review the drafted message. The link for the dentist is shown to the lab on the case page to pass on; sending it by email or text message is not built. The dentist opens the link, sees the measurement and what each option means, and taps one. The lab page updates live.
 
-<p align="center"><img src="docs/readme/step-3-dentist.png" width="100%" alt="On the left, the lab's Decision section after the dentist answered: sent automatically under policy #3, Rescan now ticked, decided by the dentist. On the right, the phone-sized dentist page with the 0.60 mm measurement and the three options: Rescan now, Proceed as is, Call me."></p>
+<p align="center"><img src="docs/readme/step-3-dentist.png" width="100%" alt="On the left, the lab's Decision section after the dentist answered: auto-sent under policy #3, Rescan now ticked, decided by the dentist. On the right, the phone-sized dentist page with the 0.60 mm measurement and the three options: Rescan now, Proceed as is, Call me."></p>
 
 ### 4. A rescan is checked the same way, and a pass is guaranteed
 
@@ -62,7 +62,7 @@ Each dentist has a page with first-time pass, rescan and remake rates as counts,
   </tr>
   <tr>
     <td width="50%"><img src="docs/readme/inside-model.png" width="100%" alt="Rx notes with the words the model relied on highlighted"><br><b>The model reads and writes, never decides</b><br>Rx extraction must quote its evidence, drafts must pass a rule-based guardrail or fall back to a template, and a mock mode runs everything without a model. <a href="docs/adr/0008-rx-extraction-trust-boundary.md">ADR 0008</a>, <a href="docs/adr/0006-llm-guardrail-fallback-and-mock-mode.md">ADR 0006</a></td>
-    <td width="50%"><img src="docs/readme/inside-approval.png" width="100%" alt="A drafted message that passed the guardrail, waiting for a technician"><br><b>Tiered approval</b><br>Cases that match a pre-approved policy are sent at once from a fixed template; everything else waits for a technician. <a href="docs/adr/0007-tiered-approval.md">ADR 0007</a></td>
+    <td width="50%"><img src="docs/readme/inside-approval.png" width="100%" alt="A drafted message that passed the guardrail, waiting for a technician"><br><b>Tiered approval</b><br>Cases that match a pre-approved policy are recorded as sent at once, from a fixed template; everything else waits for a technician. <a href="docs/adr/0007-tiered-approval.md">ADR 0007</a></td>
   </tr>
 </table>
 
