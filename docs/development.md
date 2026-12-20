@@ -26,4 +26,4 @@ make test         # engine (pytest) and node packages; needs Postgres up
 
 ## README images
 
-The images in `docs/readme/` are made by the `tools/readme-images` package from the running app on a freshly seeded throwaway database. `make readme-images` rebuilds all of them in one run and replaces the folder only when every image is within its size budget. What it needs, what it refuses and when to rerun it are in `tools/readme-images/README.md`.
+The images in `docs/readme/` are made by the `tools/readme-images` package from the running app on a freshly seeded throwaway database. `make readme-images` walks the app, renders the pictures and the overview GIF, and replaces the images in `docs/readme/` only when every file is present and within its size budget; it refuses a database that is not freshly seeded, so seed before each run. What it needs, what it refuses and when to rerun it are in [tools/readme-images/README.md](../tools/readme-images/README.md).
