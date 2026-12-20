@@ -1,28 +1,121 @@
+<p align="center"><img src="docs/readme/banner.png" width="100%" alt="FirstFit, a chairside scan check for dental labs: a 3D heatmap of a crown preparation with a pin at the tightest point, minimum clearance 0.60 mm against 1.00 mm needed for zirconia."></p>
+
+<p align="center">
+  <a href="docs/walkthrough.md">Walkthrough</a> · <a href="docs/architecture.md">Architecture</a> · <a href="docs/adr/">Decision records</a> · <a href="#run-it-locally">Run it locally</a>
+</p>
+<p align="center"><a href="https://github.com/OwenLeee/firstfit/actions/workflows/ci.yml"><img src="https://github.com/OwenLeee/firstfit/actions/workflows/ci.yml/badge.svg" alt="CI status"></a></p>
+
 # FirstFit
 
-FirstFit checks a crown preparation for occlusal clearance while the patient is still in the chair.
+FirstFit measures the room between a prepared tooth and the opposing tooth, straight from the intra-oral scan, and tells the clinic while a rescan is still easy. The dentist answers with one tap on a phone. Every status change, every message sent and every decision goes into an event log that can be verified later, so a remake months on is matched to what was actually measured and decided.
 
-A crown needs enough room between the prepared tooth and the opposing tooth. Zirconia, for example, needs about 1 mm. When the clearance is too small, the problem usually surfaces days later at the dental lab, and the fix is a rescan, a remake or a crown that is too thin. FirstFit measures the clearance from the intra-oral scan as soon as the scan arrives. It shows the result as a 3D heatmap with a pin at the tightest point, so the clinic can decide on a rescan before the patient leaves.
+<p align="center"><img src="docs/readme/overview.gif" width="100%" alt="A 12-second loop in four parts. The lab's case page flags 0.60 mm next to the dentist's phone page; the dentist taps Rescan now; the lab page changes to On hold by itself; the rescan measures 1.20 mm and passes, FirstFit Guaranteed."></p>
 
-## What it does end to end
+## The problem
 
-1. A clinic submits an intra-oral scan and a prescription (Rx) through the portal simulator.
-2. The engine extracts the material and tooth from the Rx text and measures the clearance from the scan.
-3. The result is checked against the clearance threshold for that material. Cases that match an enabled auto-send policy go out automatically. Cases with an unclear or conflicting Rx wait in the lab's review queue with a drafted message.
-4. The dentist gets a link to a phone-sized page that shows the measurement and lists the options, such as rescanning now, with what each one means. The lab detail page updates live when the dentist answers.
-5. A rescan is checked the same way. A passing rescan carries the "FirstFit Guaranteed" badge, which means the lab covers a remake caused by insufficient occlusal clearance on that tooth (and nothing wider). Choosing to proceed as is means that clearance guarantee will not apply to the tooth. The case history is a hash-chained event log that can be verified.
+<p align="center"><img src="docs/readme/problem.png" width="100%" alt="Three cards. Found too late: a prep with too little clearance is usually noticed at the lab, days after the patient has left the chair. Every fix costs: by then the choices are a second visit for a rescan, a crown that is too thin, or a remake after it fails. No record of the choice: when a crown comes back, nobody can show what was measured, what the dentist was told and what they chose."></p>
 
-How it is built:
+## How it works
 
-- A Python engine (FastAPI, libigl) computes the signed distance from every vertex of the prepared tooth to the opposing arch. It writes the result as a GLB mesh with a per-vertex `_clearance` attribute. It also extracts the Rx fields and drafts the dentist message.
-- A NestJS API stores cases and runs QC as a background job (pg-boss). Each status change is recorded in a hash-chained event log, and live updates reach the lab UI over server-sent events.
-- A React app (Vite, React Three Fiber) has the portal simulator, the lab case list and detail with the heatmap, the review queue and the dentist page.
+### 1. A scan arrives and is measured
 
-## Engineering docs
+The engine computes the distance from every vertex of the prepared tooth to the opposing arch and checks the smallest value against the minimum for the material. The lab sees a 3D heatmap with a pin at the tightest point. For the zirconia crown on tooth 36 shown here, that is 0.60 mm against the 1.00 mm zirconia needs.
 
-- [`docs/walkthrough.md`](docs/walkthrough.md): an end-to-end walkthrough, step by step, and how to check it on a throwaway database.
-- [`docs/architecture.md`](docs/architecture.md): the system as built, the decision loop, trust boundaries and what changes at larger scale.
-- [`docs/adr/`](docs/adr/): decision records.
+<p align="center"><img src="docs/readme/step-1-measured.png" width="100%" alt="The lab's case page for Dr. A. Lee's zirconia crown on tooth 36: a 3D heatmap with a pin at the tightest point, minimum clearance 0.60 mm against 1.00 mm required, result Flag. Beside it, the message to the dentist with three options: Rescan now, Proceed as is, Call me."></p>
+
+### 2. The prescription is read, and unclear ones wait for a person
+
+A model reads the free-text notes and must quote the words it relied on. Code, not the model, decides the material and the threshold. When the form and the notes disagree, the case waits in Needs review, and nothing goes to the dentist until a technician sends it.
+
+<p align="center"><img src="docs/readme/step-2-rx.png" width="100%" alt="A prescription whose form says lithium disilicate (e.max) while the notes say &quot;#36 zirc crown, shade A3&quot;, so the material is unresolved until a technician confirms it. Beside it, a drafted message to the dentist that passed the guardrail, ready to edit and send."></p>
+
+### 3. The dentist decides on a phone
+
+Cases that match a policy the lab approved in advance go out at once; the rest wait for a technician to review the drafted message. The dentist opens a link, sees the measurement and what each option means, and taps one. The lab page updates live.
+
+<p align="center"><img src="docs/readme/step-3-dentist.png" width="100%" alt="On the left, the lab's Decision section after the dentist answered: sent automatically under policy #3, Rescan now ticked, decided by the dentist. On the right, the phone-sized dentist page with the 0.60 mm measurement and the three options: Rescan now, Proceed as is, Call me."></p>
+
+### 4. A rescan is checked the same way, and a pass is guaranteed
+
+A passing rescan carries the "FirstFit Guaranteed" mark: the lab covers a remake caused by too little occlusal clearance on that tooth, and nothing wider. Choosing to proceed as is means that guarantee does not apply.
+
+<p align="center"><img src="docs/readme/step-4-pass.png" width="100%" alt="The same case after the rescan: minimum clearance 1.20 mm against 1.00 mm required, result Pass, status QC passed, resolved by the rescan the dentist chose. The header reads FirstFit Guaranteed."></p>
+
+### 5. A remake is matched to the record
+
+When a shipped crown comes back, the lab logs the reason. FirstFit shows the original scan, the dentist's decision with the hash recorded when the message was sent, and whether the log still verifies. It suggests an outcome from the lab's policy; a person makes the final decision, with a note when it differs from the suggestion.
+
+<p align="center"><img src="docs/readme/step-5-remake.png" width="100%" alt="A remake logged for &quot;Too thin or perforated after adjustment&quot;. The suggestion is Charge per policy (50%), because the dentist chose Proceed as is after a 0.60 mm finding; the lab's decision is Waived as goodwill, marked as differing from the suggestion, beside the original heatmap, the dentist's decision with its recorded hash, and Chain verified."></p>
+
+### 6. The lab sees the pattern for each dentist
+
+Each dentist has a page with first-time pass, rescan and remake rates as counts, with rates adjusted for small samples, plus two dollar figures labelled as estimates with their formula and inputs. The history behind these pages is synthetic. The dentist list is never ordered by a rate, and nothing charges or notifies a dentist automatically.
+
+<p align="center"><img src="docs/readme/step-6-dentist-page.png" width="100%" alt="Dr. A. Lee's page for the last 90 days: first-time pass, response time, rescans and remakes as counts with adjusted rates, then the flag mix. Below, two estimates, Remakes prevented by rescans and Guarantee cost, each with its formula and inputs."></p>
+
+## What is inside
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/inside-engine.png" width="100%" alt="Heatmap of the prepared tooth with the pin at 0.60 mm"><br><b>Clearance engine</b><br>Signed distance on the server with libigl, written as a GLB mesh with a per-vertex clearance value that the browser colours. <a href="docs/adr/0003-server-side-geometry.md">ADR 0003</a></td>
+    <td width="50%"><img src="docs/readme/inside-event-log.png" width="100%" alt="Event log with its hash column and the Chain verified mark"><br><b>Hash-chained event log</b><br>Every status change is one event that carries the hash of the one before, and the case page checks the chain each time it loads. <a href="docs/adr/0001-state-machine-and-hash-chained-log.md">ADR 0001</a></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/readme/inside-model.png" width="100%" alt="Rx notes with the words the model relied on highlighted"><br><b>The model reads and writes, never decides</b><br>Rx extraction must quote its evidence, drafts must pass a rule-based guardrail or fall back to a template, and a mock mode runs everything without a model. <a href="docs/adr/0008-rx-extraction-trust-boundary.md">ADR 0008</a>, <a href="docs/adr/0006-llm-guardrail-fallback-and-mock-mode.md">ADR 0006</a></td>
+    <td width="50%"><img src="docs/readme/inside-approval.png" width="100%" alt="A drafted message that passed the guardrail, waiting for a technician"><br><b>Tiered approval</b><br>Cases that match a pre-approved policy are sent at once from a fixed template; everything else waits for a technician. <a href="docs/adr/0007-tiered-approval.md">ADR 0007</a></td>
+  </tr>
+</table>
+
+## Architecture
+
+The web app, the API and the engine run as three local processes, with Postgres and MinIO in Docker. The numbered boxes are where steps 1, 2, 3 and 5 above happen.
+
+<p align="center"><img src="docs/readme/architecture.png" width="100%" alt="Three lanes: the web app (scanner portal, lab console, dentist page) calls the NestJS API over REST and gets live updates over server-sent events. The API keeps the case state machine, the event log and the background jobs, stores data in PostgreSQL and scan files in MinIO, and calls the Python engine over HTTP for geometry and language tasks, which calls the Anthropic API only in live mode."></p>
+
+More detail, the trust boundaries and what changes at larger scale are in [docs/architecture.md](docs/architecture.md); the reasons are in the [decision records](docs/adr/).
+
+## Repository layout
+
+```
+firstfit/
+├── apps/
+│   ├── api/             NestJS API: cases, decisions, remakes, dentist metrics, jobs
+│   └── web/             React app: scanner portal, lab console, dentist page
+├── services/
+│   └── engine/          Python engine: clearance geometry, Rx extraction, message drafts
+├── packages/
+│   └── contracts/       OpenAPI documents and typed clients for the API and the engine, generated
+├── tools/
+│   └── readme-images/   Regenerates the images on this page
+├── infra/               Database init script for the test database
+├── data/                Notes on the scan data (the scans themselves are not in git)
+└── docs/                Walkthrough, architecture, decision records, reference pages
+```
+
+## Run it locally
+
+Needs Docker, Node 26, pnpm 12 and uv. Everything runs in mock mode with no API key.
+
+```sh
+cp .env.example .env
+pnpm install && (cd services/engine && uv sync)
+
+make up           # Postgres and MinIO
+make dev-engine   # terminal 1
+make dev-api      # terminal 2
+make dev-web      # terminal 3
+make seed         # about 2,000 synthetic cases and two live ones
+```
+
+Open `http://localhost:5173/lab/cases`. `make seed` deletes all case data in the database that `DATABASE_URL` names, so point it only at a database you can lose.
+
+Then follow the [walkthrough](docs/walkthrough.md) step by step. Seeding, AI mode, tests and contracts are in [docs/development.md](docs/development.md).
+
+## Docs
+
+- [Walkthrough](docs/walkthrough.md): the seven steps to click through, and how to check on a throwaway database.
+- [Architecture](docs/architecture.md): the system as built, the decision loop, trust boundaries and what changes at larger scale.
+- Decision records:
   - [0001](docs/adr/0001-state-machine-and-hash-chained-log.md) Case state machine and hash-chained event log
   - [0002](docs/adr/0002-large-files-and-presigned-urls.md) Large files in object storage, read through presigned URLs
   - [0003](docs/adr/0003-server-side-geometry.md) Clearance computed on the server with libigl
@@ -31,126 +124,9 @@ How it is built:
   - [0006](docs/adr/0006-llm-guardrail-fallback-and-mock-mode.md) LLM drafts behind a rule-based guardrail, with a template fallback and a mock mode
   - [0007](docs/adr/0007-tiered-approval.md) Tiered approval: auto-send policies and technician review
   - [0008](docs/adr/0008-rx-extraction-trust-boundary.md) Rx extraction: the model reads, deterministic code decides
+- [Synthetic history](docs/synthetic-history.md): how the generated cases behind the dentist pages are made.
+- [Evals](docs/evals.md): Rx extraction and dentist message results, mock and live.
+- [Limits](docs/limits.md): what is not built yet and what the checks do not prove.
+- [Development notes](docs/development.md): seeding, AI mode, tests, contracts and the README images.
 
-## Layout
-
-- `services/engine`: Python geometry engine (FastAPI)
-- `apps/api`: NestJS API
-- `apps/web`: React web app
-- `packages/contracts`: generated OpenAPI contracts shared by the apps
-- `data`: data notes (see `data/README.md`)
-
-## Prerequisites
-
-Docker, Node 26, pnpm 12, uv.
-
-## Setup
-
-```sh
-cp .env.example .env
-pnpm install
-cd services/engine && uv sync
-```
-
-## Run
-
-```sh
-make up           # Postgres and MinIO
-make dev-engine   # terminal 1: engine on :8000
-make dev-api      # terminal 2: API on 127.0.0.1:3000
-# A database created before the latest migration needs `make reset` once: the migration adds required columns.
-make seed         # needs engine and API running; resets case data, writes ~2,000 synthetic cases, then starts 2 cases
-make dev-web      # terminal 3, then open http://localhost:5173/lab/cases
-```
-
-`make seed` clears all case data in the database named by `DATABASE_URL`, writes about 2,000 synthetic shipped cases (see [Synthetic history](#synthetic-history)) and one shipped case on the flagged real scan, then starts the `fcz-auto` and `rx-conflict` scenarios through the API at `API_URL`. Running it again gives the same 2,003 cases, with the history dated back from the time of the run. It refuses a database that is not on `localhost` or `127.0.0.1` unless `FORCE_SEED=1` is set, and stops without changing anything when the API or the engine is not running (the engine measures the shipped case's scan). It uses the scans in `data/cases/b2b-flagged` and `data/cases/b2b-passed` when present, otherwise procedural scans.
-
-## Synthetic history
-
-The per-dentist figures need months of cases, so `make seed` writes a synthetic history (`apps/api/src/history/`). Every one of these cases is marked synthetic in the database and the UI; none is a real patient case. The history is generated from a fixed seed (`HISTORY_SEED = 20261218`), so every run writes the same cases, dated back from the time of the run.
-
-- **Dentists:** 30 synthetic dentists: Dr. A. Lee and Dr. M. Novak (also used by the two live cases) and Dr. P. Haddad, Dr. J. Moreau, Dr. S. Okafor, Dr. R. Lindqvist, Dr. K. Tanaka, Dr. L. Fischer, Dr. N. Patel, Dr. E. Rossi, Dr. T. Nguyen, Dr. H. Schmidt, Dr. C. Alvarez, Dr. D. Kowalski, Dr. F. Mensah, Dr. G. O'Brien, Dr. I. Petrov, Dr. Y. Cohen, Dr. B. Silva, Dr. V. Andersen, Dr. W. Chen, Dr. O. Dubois, Dr. U. Kaya, Dr. Z. Hosseini, Dr. Q. Murphy, Dr. M. Varga, Dr. S. Ito, Dr. R. Costa, Dr. A. Brennan and Dr. E. Juarez. Dr. P. Haddad has 12 cases, too few to compare; Dr. J. Moreau answers slowly (median about 3 hours); Dr. A. Lee's scans are flagged far more often than the lab's.
-- **Cases:** 2,000, scans submitted between 182 and 25 days before the run, split between the dentists by a weight each. Material: zirconia 60%, lithium disilicate 25%, PFM 10%, full metal 5%, with the seeded lab's thresholds.
-- **Flags:** each dentist has a clearance-flag rate (mostly 6-15%, three at 22-28%, Dr. A. Lee 35%), x1.6 for lithium disilicate and PFM, whose threshold is 1.5 mm. About 16% of the synthetic cases are clearance-flagged (331 of 2,000). That is high on purpose, so each dentist has enough flagged cases to show a rate; it is not an estimate of how often real scans are flagged.
-- **Decisions:** a flagged zirconia case is sent at once under auto-send policy #3; other materials go through technician review first. The dentist chooses Rescan now 60%, Proceed as is 30%, Call me 10%, after a log-normal time around their median (10% take 2-20 hours). A Call me case is closed by the lab 1-3 days later, rescan or proceed, half each. A rescan's second run passes 90% of the time; otherwise the dentist proceeds.
-- **Shipping:** every case ships 4-11 days after its last QC and at least 22 days before the run, so no history case is open or waiting for review. Scans arrive and cases ship between 08:00 and 18:00 local time.
-- **Remakes:** clearance-related remakes on 7% of the cases that shipped after Proceed as is on a clearance flag, 0.5% of the others; other reasons (margin or seating, contacts, shade, fracture, other) at each dentist's rate, mostly 1-3%, three at 6-10%. They are logged 7-40 days after shipping and all decided: the lab follows the suggestion 85% of the time, waives as goodwill 10% and chooses another outcome with a note 5%; where the technician judges, the four outcomes are equally likely. At least one clearance remake is on a case the lab closed as Proceed after a call, which the technician judges. About 2% of remakes are on cases with no QC run at all, at least one of them for a clearance reason. These few cases record a check done by hand outside FirstFit (`qc_outside_firstfit` in the event log): only the generated history contains such events, since a live case always runs QC in FirstFit.
-- **Measurements:** a passing scan measures from just over its threshold up to 1.7 times it, and stays below 2.0 mm, the top of the clearance ruler.
-- **Records:** every case has a valid hash-chained event log with back-dated times and passes the same log check as a live case. The history has no scan files; its case pages show no 3D view.
-
-The shipped walkthrough case is also synthetic: Dr. A. Lee's zirconia crown on tooth 36, made from the flagged real scan (`data/cases/b2b-flagged`, or the procedural flagged scan when the real one is not downloaded). The engine measures it (0.60 mm) when the seed runs; it was sent under policy #3, answered Proceed as is, and shipped 21 days before the run, so it is the newest shipped case and a remake can be logged on it.
-
-## AI mode
-
-`AI_MODE=mock` (the default in `.env.example`) uses deterministic stand-ins for Rx extraction and message drafting, so everything runs offline. To run against the model, set `AI_MODE=live` and provide credentials:
-
-```sh
-ant auth login   # or set ANTHROPIC_API_KEY
-```
-
-## Evals
-
-```sh
-make eval-rx             # Rx extraction, mock, checks the gates
-make eval-messages       # dentist message guardrails, mock, checks the gates
-make eval-rx-live        # needs credentials
-make eval-messages-live  # needs credentials
-```
-
-`make test` runs both mock evals as part of the engine tests.
-
-| Eval | Metric | Mock (committed) | Live (committed) |
-|---|---|---|---|
-| Rx extraction, live model claude-haiku-5-5 (n=30) | wrong but high confidence | 0 | 0 |
-| | conflict recall | 1.0 | 1.0 |
-| | material accuracy | 0.80 | 1.0 |
-| | tooth number (FDI) accuracy | 0.90 | 1.0 |
-| | unresolved rate | 0.4667 | 0.2667 |
-| | mean latency | – | 1.3 s |
-| Dentist messages, live model claude-sonnet-5-5 (n=10) | guardrail pass | 10/10 | 10/10 |
-| | fallbacks to the template | 0 | 0 |
-
-"Guardrail pass" counts the drafts the drafter wrote that passed the same checks the service applies before any message is sent: no blaming or forbidden wording, rescan and proceed options with no option repeated, every measured value quoted, no millimetre value other than a measured value or a threshold, and a proceed option that says the clearance guarantee does not apply. A draft replaced by the template fallback does not count as a pass.
-
-Mock results are in `services/engine/engine/evals/results/`. The mock extractor only handles clear cases, so its accuracy is lower and it leaves many cases unresolved. The live runs write `rx-live.json` and `messages-live.json` next to them.
-
-The first live Rx run scored 0.9333 on material: the model did not know that Katana and Lava Plus are zirconia brands, so it held those cases for a technician. A rerun of a conflict case also showed the model sometimes returned no unit when the notes had no tooth number, which let the form's material through unchallenged. The fix gives the prompt the material glossary from `engine/rx/vocab.py`, with more brand names, and asks for one unit even without a tooth number. Live runs vary a little between runs; the gates (no wrong-but-confident result, full conflict recall, material accuracy of at least 0.95) held on two consecutive runs.
-
-## Limits
-
-- Clearance thresholds per material are reference values, not clinical advice.
-- The bite is assumed to be aligned: the two arches are used in the pose they were scanned in.
-- The tooth numbering assumes the scan frame is RAS (see `data/README.md`).
-- Live updates use an in-process event stream, so they work with a single API process only.
-- The lab API has no authentication yet. Presigned file URLs contain case ids, so opaque keys are needed before any deployment.
-- Dentist links are shown in the lab UI instead of being emailed.
-- A technician can't confirm, on a flagged case, a material whose minimum the scan already meets; the lab checks the material with the dentist instead.
-- A tooth that differs from the scanned tooth cannot be settled in the app, so the case stays pending until the dentist is asked or a new scan is sent.
-- When the lab confirms the material after the message was sent, the dentist is not notified, so the dentist page and the message can still ask about the material. A follow-up message is not built yet.
-- The evidence the model quotes for a material must name that material, and the evidence for a tooth must contain that tooth number. When the notes name several materials, which one belongs to the tooth is the model's reading, accepted at a confidence of 0.8 or higher; it is not checked further.
-- A case in follow-up is closed by the lab recording what was agreed on a call; the dentist does not confirm that record.
-- "Charged per policy" is a decision the lab records on a remake, not an invoice. Nothing charges, notifies or rates a dentist automatically.
-- Names on remakes, remake decisions and follow-up records are free text, since there is no sign-in.
-- Dentist metrics are computed on every request from the case rows, over mostly synthetic history.
-- The shipped walkthrough case reuses the flagged real scan and is labelled synthetic.
-- Calendar dates (a remake's requested date, checked against the ship date and today) use the server's time zone. A time-zone setting per lab is not built.
-- A request sent automatically has no dentist link until the lab issues one.
-- The measured region is a sphere supplied with the scan, not a segmented tooth.
-- The minimum is the single lowest vertex in the region, so scan noise at one vertex moves it.
-- A region whose median distance is inside the opposing arch is treated as having inverted normals, and its sign is flipped.
-- Prep vertices whose nearest opposing point is on the open border of the opposing scan have no opposing surface above them and are left out of the measurement, with a warning.
-- The event-log check proves that no recorded event was edited, removed from the middle or reordered, that the case's status agrees with the last event, and that each sent message still matches the hash recorded when it was sent. Removing the newest events shows only when the last event left records a status other than the case's current one, or when a removed event sent a message. It does not detect someone with database access who rewrites the whole chain, the stored messages and their hashes together.
-
-## Tests
-
-```sh
-make test         # engine (pytest) and node packages; needs Postgres up
-```
-
-## Contracts
-
-`pnpm contracts:gen` regenerates the engine and API OpenAPI documents and the typed clients. CI fails if the result differs from what is committed (`git diff --exit-code packages/contracts`).
-
-## Data
-
-No scan data is committed. Unit tests use procedural fixtures. The demo can also use one real intra-oral scan pair from the Bits2Bites dataset (CC BY-NC-SA 4.0), which you download yourself. It has a simulated crown preparation. See `data/README.md` for download steps, licence and citations.
+Scan images: Bits2Bites dataset, CC BY-NC-SA 4.0. The crown preparation is simulated. See [`data/README.md`](data/README.md).
