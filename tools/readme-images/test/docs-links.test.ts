@@ -1,29 +1,20 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { REPO_ROOT } from '../src/paths.ts'
 import { deadLinks, deadLinksIn, headingSlugs } from '../src/markdown-links.ts'
 
-function markdownUnder(dir: string): string[] {
-  const out: string[] = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) out.push(...markdownUnder(path))
-    else if (entry.name.endsWith('.md')) out.push(path)
-  }
-  return out
-}
-
-const markdownFiles: string[] = [
-  join(REPO_ROOT, 'README.md'),
-  ...markdownUnder(join(REPO_ROOT, 'docs')),
-  join(REPO_ROOT, 'data', 'README.md'),
-  join(REPO_ROOT, 'tools', 'readme-images', 'README.md'),
-]
-  .filter((f) => existsSync(f))
-  .map((f) => relative(REPO_ROOT, f))
+/** Every Markdown file git tracks, relative to the repo root. */
+const markdownFiles: string[] = execFileSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: REPO_ROOT, encoding: 'utf8' })
+  .split('\0')
+  .filter((f) => f !== '' && existsSync(join(REPO_ROOT, f)))
 
 describe('relative links in the markdown files', () => {
+  it('reads every tracked Markdown file, apps included', () => {
+    for (const f of ['README.md', 'apps/api/README.md', 'apps/web/DESIGN.md', 'docs/limits.md']) expect(markdownFiles).toContain(f)
+  })
+
   it.each(markdownFiles)('%s has no dead relative link', (file) => {
     expect(deadLinks(join(REPO_ROOT, file))).toEqual([])
   })

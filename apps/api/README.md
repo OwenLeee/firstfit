@@ -47,7 +47,7 @@ Read elsewhere:
 
 - `PORT` (default 3000) and `HOST` (default `127.0.0.1`; there is no auth yet, so keep it on loopback), in `src/main.ts`.
 - `DATABASE_URL_TEST`: database used by the tests. Its name must end in `_test`.
-- `API_URL` and `FORCE_SEED`: used by the seed script (see the root README).
+- `API_URL` and `FORCE_SEED`: used by the seed script (see [Seeding](../../docs/development.md#seeding)).
 
 ## Tests
 
