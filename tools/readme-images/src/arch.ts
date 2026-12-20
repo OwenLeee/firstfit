@@ -53,7 +53,7 @@ export const LANES: readonly ArchLane[] = [
     tech: 'Docker Compose',
     boxes: [
       { title: 'PostgreSQL', stands: ['Pg'], text: 'Cases, events, decisions, remakes, job queue.' },
-      { title: 'MinIO (S3)', stands: ['Minio'], text: 'Scans and heatmap meshes.' },
+      { title: 'MinIO (S3)', stands: ['Minio'], text: 'Scans and heatmap meshes. Browsers read them through presigned URLs.' },
     ],
   },
   {
