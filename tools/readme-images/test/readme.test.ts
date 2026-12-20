@@ -25,6 +25,7 @@ function imagesIn(text: string): Img[] {
 }
 
 const readme = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8')
+
 const imgs = imagesIn(readme)
 const local = imgs.filter((i) => !/^https?:/.test(i.src))
 const alt = (name: string): string => local.find((i) => i.src.endsWith(`/${name}`))?.alt ?? ''
@@ -89,5 +90,21 @@ describe('README', () => {
 
   it('avoids blame wording', () => {
     expect(readme).not.toMatch(/\bfault\b|\bliable\b|dentist error/i)
+  })
+
+  it('uses only the figures the app produced in this run, in prose and alt text', async () => {
+    const f = await readFacts(PUBLISH_DIR)
+    const allowed = new Set([f.flaggedMinMm, f.thresholdMm, f.rescanMinMm])
+    const figures = [...readme.matchAll(/(\d+\.\d\d)\s*mm/g)].map((m) => m[1]!)
+    expect(figures.length).toBeGreaterThan(0)
+    for (const figure of figures) expect(allowed, `${figure} mm`).toContain(figure)
+  })
+
+  it('rounds the generated case count to the nearest hundred wherever it says "about N cases"', async () => {
+    const f = await readFacts(PUBLISH_DIR)
+    const expected = (Math.round(f.syntheticCaseCount / 100) * 100).toLocaleString('en-US')
+    const counts = [...readme.matchAll(/about ([\d,]+)[^.\n]*?cases/gi)].map((m) => m[1]!)
+    expect(counts.length).toBeGreaterThan(0)
+    for (const n of counts) expect(n).toBe(expected)
   })
 })
