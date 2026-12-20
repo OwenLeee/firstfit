@@ -4,13 +4,18 @@ import { writeFacts, type Facts } from './facts.ts'
 import type { RawShotId } from './manifest.ts'
 import { recordOverview } from './overview.ts'
 import { emptyDirs, FRAMES_DIR, HTML_DIR, OUT_DIR, RAW_DIR } from './paths.ts'
-import { getJson, preflight, WEB_URL, type CaseDetailDto, type CasePageDto, type StartCases } from './preflight.ts'
+import { checkReviewRow, getJson, preflight, WEB_URL, type CaseDetailDto, type CasePageDto, type StartCases } from './preflight.ts'
 
 /** The narrowest width at which the case page keeps Scan, Measurement and Decision side by side without awkward wrapping. */
 const LAB_VIEWPORT = { width: 1280, height: 900 }
 const PHONE_VIEWPORT = { width: 390, height: 844 }
 /** A narrower lab page for the event log, so its hash columns fit a thumbnail at a readable size. */
 const EVENT_LOG_VIEWPORT = { width: 760, height: 900 }
+/**
+ * The case list for the step 2 row. From 641 to 800 px the list keeps all its columns and scrolls sideways;
+ * at 640 px it shows each case as one row of its own (id, status, clearance) with nothing cut off.
+ */
+const REVIEW_LIST_VIEWPORT = { width: 640, height: 900 }
 /** Space kept below the last section of a sheet shot, in CSS px. */
 const SHEET_END_PAD = 32
 /** Space kept around a section when it is shot on its own, in CSS px. */
@@ -148,6 +153,41 @@ async function countSynthetic(): Promise<number> {
   }
 }
 
+/** The case list on the Needs review tab, on a narrower page of its own: the tab row and the conflict case's row. */
+async function shotReviewRow(browser: Browser, conflictId: string): Promise<void> {
+  const list = await newPage(browser, REVIEW_LIST_VIEWPORT)
+  await list.goto(`${WEB_URL}/lab/cases`)
+  const tabs = list.getByRole('tablist', { name: 'Case filter' })
+  await tabs.getByRole('tab', { name: /^Needs review/ }).click()
+  await tabs.getByRole('tab', { name: /^Needs review/, selected: true }).waitFor()
+  const table = list.getByRole('table', { name: /^Cases/ })
+  const links = table.getByRole('link')
+  await links.filter({ hasText: short(conflictId) }).waitFor()
+  checkReviewRow(await tabs.locator('[aria-selected="true"]').allInnerTexts(), await links.allInnerTexts(), short(conflictId))
+  const scroll = await table.evaluate((t) => {
+    const wrap = t.parentElement
+    return wrap ? [wrap.scrollWidth, wrap.clientWidth] : [0, 0]
+  })
+  if (scroll[0]! > scroll[1]!) {
+    throw new Error(`The Needs review list scrolls sideways at ${REVIEW_LIST_VIEWPORT.width} px (${scroll[0]} px of rows in ${scroll[1]} px), so the step 2 row would be cut off`)
+  }
+  // All rows when there are one or two, otherwise down to the conflict case's row.
+  const rows = table.locator('tbody tr')
+  const last = (await rows.count()) <= 2 ? table : rows.filter({ hasText: short(conflictId) })
+  const sheetBox = await pageBox(await sheet(list), 0)
+  const top = (await pageBox(tabs, SECTION_PAD)).y
+  const end = await pageBox(last, SECTION_PAD)
+  await list.evaluate(() => window.scrollTo(0, 0))
+  await settle(list)
+  await list.screenshot({
+    path: rawFile('review-row'),
+    clip: { x: sheetBox.x, y: top, width: sheetBox.width, height: end.y + end.height - top },
+    fullPage: true,
+    animations: 'disabled',
+  })
+  await list.close()
+}
+
 async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   const { flagged, conflict, shipped } = start
   const lab = await newPage(browser, LAB_VIEWPORT)
@@ -167,6 +207,7 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   // 3. The conflict case from Needs review.
   await lab.goto(`${WEB_URL}/lab/cases`)
   await lab.getByRole('tab', { name: /^Needs review/ }).click()
+  await shotReviewRow(browser, conflict.id)
   await lab.getByRole('table', { name: /^Cases/ }).getByRole('link', { name: short(conflict.id) }).click()
   await lab.getByRole('heading', { level: 1, name: /Clearance inspection report/ }).waitFor()
   const decision = region(lab, 'Decision')

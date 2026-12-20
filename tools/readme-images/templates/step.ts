@@ -20,6 +20,8 @@ interface StepData {
   pairRatio?: [number, number] | 'match-heights'
   /** For 'pair': both shots top-aligned in white cells of equal height, so a shorter shot has white under it, not the desk. */
   fillColumns?: boolean
+  /** For 'pair': how many shots each column holds, in order; shots in one column are stacked at its full width. One each by default. */
+  cellShots?: [number, number]
 }
 
 function lowerFirst(s: string): string {
@@ -49,6 +51,7 @@ export function stepData(id: ImageId, facts: Facts): StepData {
         layout: 'pair',
         pairRatio: [1.75, 1],
         fillColumns: true,
+        cellShots: [2, 1],
       }
     case 'step-3-dentist':
       return {
@@ -107,7 +110,14 @@ export function stepHtml(data: StepData, rawUrls: string[], { aspects = [], raw 
     } else {
       ratio = data.pairRatio ?? [1, 1]
     }
-    const cells = data.fillColumns ? shots.map((shot) => `<div class="cell">${shot}</div>`) : shots
+    const [first, second] = data.cellShots ?? [1, 1]
+    if (shots.length !== first + second) throw new Error(`Step ${data.num} needs ${first + second} shots, got ${shots.length}`)
+    const columns = [shots.slice(0, first), shots.slice(first)]
+    const cells = columns.map((col) => {
+      if (col.length === 1 && !data.fillColumns) return col[0]!
+      const cls = col.length > 1 ? 'cell stack' : 'cell'
+      return `<div class="${cls}">${col.join('')}</div>`
+    })
     const fill = data.fillColumns ? ' filled' : ''
     body = `<div class="pair${fill}" style="grid-template-columns: ${ratio[0]}fr ${ratio[1]}fr">${cells.join('')}</div>`
   } else {

@@ -4,6 +4,7 @@ export type RawShotId =
   | 'heatmap'
   | 'rx-conflict'
   | 'review-draft'
+  | 'review-row'
   | 'dentist'
   | 'decision-answered'
   | 'case-pass'
@@ -60,7 +61,7 @@ export const IMAGES: readonly ImageSpec[] = [
   image('banner', 'banner', ['heatmap']),
   image('problem', 'problem', []),
   image('step-1-measured', 'step', ['case-flag']),
-  image('step-2-rx', 'step', ['rx-conflict', 'review-draft']),
+  image('step-2-rx', 'step', ['rx-conflict', 'review-row', 'review-draft']),
   image('step-3-dentist', 'step', ['decision-answered', 'dentist']),
   image('step-4-pass', 'step', ['case-pass']),
   image('step-5-remake', 'step', ['remake']),

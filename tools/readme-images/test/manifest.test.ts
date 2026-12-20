@@ -15,7 +15,11 @@ describe('manifest', () => {
   it('takes step 3 from the answered decision and the phone, and step 6 from one shot', () => {
     expect(IMAGES.find((i) => i.id === 'step-3-dentist')?.raw).toEqual(['decision-answered', 'dentist'])
     expect(IMAGES.find((i) => i.id === 'step-6-dentist-page')?.raw).toEqual(['dentist-page'])
-    expect(new Set(IMAGES.flatMap((i) => i.raw)).size).toBe(10)
+    expect(new Set(IMAGES.flatMap((i) => i.raw)).size).toBe(11)
+  })
+
+  it('takes step 2 from the Prescription, the Needs review row and the Decision, in that order', () => {
+    expect(IMAGES.find((i) => i.id === 'step-2-rx')?.raw).toEqual(['rx-conflict', 'review-row', 'review-draft'])
   })
 
   it('names every published file once', () => {

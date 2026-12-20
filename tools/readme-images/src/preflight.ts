@@ -68,6 +68,21 @@ export function checkStartState(
   return { flagged, conflict: liveConflict[0]!, shipped: newestShipped }
 }
 
+/**
+ * Checks the case list before the step 2 row is shot: the "Needs review" tab, which the step 2 header
+ * names, is the selected one, and it lists the conflict case. Pure: the caller reads the page.
+ */
+export function checkReviewRow(selectedTabs: string[], rowIds: string[], conflictShortId: string): void {
+  const selected = selectedTabs.map((t) => t.trim())
+  if (selected.length !== 1 || !/^Needs review\b/.test(selected[0]!)) {
+    throw new Error(`The case list is not on the Needs review tab, which the step 2 header names (selected: ${selected.join(', ') || 'none'})`)
+  }
+  const rows = rowIds.map((r) => r.trim())
+  if (!rows.includes(conflictShortId)) {
+    throw new Error(`The Needs review tab does not list the conflict case ${conflictShortId} (rows: ${rows.join(', ') || 'none'})`)
+  }
+}
+
 const SCAN_FILES = ['data/cases/b2b-flagged/prep.stl', 'data/cases/b2b-passed/prep.stl']
 
 /** The images credit the Bits2Bites scan, so the real scan must be what the seed used. */

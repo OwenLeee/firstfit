@@ -12,7 +12,7 @@ Fifteen files in `docs/readme/`:
 | `overview.gif` | About 12 seconds, looping: the 3D view turns, the dentist taps Rescan now on a phone, the lab page goes On hold by itself, then the rescan passes |
 | `problem.png` | The three problem cards |
 | `step-1-measured.png` | The flagged case as the lab sees it: the lab's page from its top bar through Scan, Measurement and Decision |
-| `step-2-rx.png` | A prescription whose form and notes disagree (the Prescription section), and the drafted message waiting for a technician (the Decision section) |
+| `step-2-rx.png` | A prescription whose form and notes disagree (the Prescription section), under it the case's row on the case list's Needs review tab, and beside them the drafted message waiting for a technician (the Decision section) |
 | `step-3-dentist.png` | The lab's Decision section after the dentist answered, beside the dentist's phone page down to the three options |
 | `step-4-pass.png` | The same case after the rescan passed, framed like step 1 |
 | `step-5-remake.png` | A remake on a shipped case: the suggestion, the evidence and the lab's decision |
@@ -40,7 +40,7 @@ make readme-images
 
 The run walks the app the way a lab and a dentist would: it issues a dentist link, taps Rescan now, submits the rescan, logs a remake and records a decision. That changes the cases, so **every run needs a fresh `make seed`**. A run takes about a minute on a Mac with hardware graphics, longer where the 3D view is drawn in software.
 
-Lab pages are captured 1,280 px wide, the narrowest width at which the case page keeps Scan, Measurement and Decision side by side without awkward wrapping, and each shot is clipped to the page's white sheet, not the browser window. The dentist's phone page is 390 px wide.
+Lab pages are captured 1,280 px wide, the narrowest width at which the case page keeps Scan, Measurement and Decision side by side without awkward wrapping, and each shot is clipped to the page's white sheet, not the browser window. The dentist's phone page is 390 px wide. The Needs review row in step 2 is taken from a 640 px wide list, where each case is one row of its own; wider than that, up to 800 px, the list keeps all its columns and scrolls sideways.
 
 Each step can also run on its own: `pnpm --filter readme-images capture` (walk the app, save screenshots, facts and GIF frames to `.work/`), `render` (screenshots to pictures), `gif` (frames to the GIF). Only `make readme-images` copies the result to `docs/readme/`.
 

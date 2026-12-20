@@ -58,6 +58,11 @@ img { display: block; }
 .pair.filled { align-items: stretch; }
 .pair.filled .cell { border: 1px solid var(--ff-rule); background: var(--ff-sheet); }
 .pair.filled .cell .shot { border: 0; }
+/* Two shots in one column, at its full width with the column gap between them; the last one keeps
+   the white under it so the columns still end level. */
+.pair.filled .cell.stack { display: flex; flex-direction: column; gap: 16px; border: 0; background: transparent; }
+.pair.filled .cell.stack .shot { border: 1px solid var(--ff-rule); }
+.pair.filled .cell.stack .shot:last-child { flex: 1 1 auto; min-height: 0; object-fit: contain; object-position: center top; }
 /* The scan credit under a step's screenshots, and over the top left of a thumbnail (empty grid in the heatmap). */
 .step > .credit { margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--ff-ink-3); }
 .thumb #fig { position: relative; }

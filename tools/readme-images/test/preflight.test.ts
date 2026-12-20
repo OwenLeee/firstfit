@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkStartState, scanSource, type CaseSummaryDto, type ShippedCase } from '../src/preflight.ts'
+import { checkReviewRow, checkStartState, scanSource, type CaseSummaryDto, type ShippedCase } from '../src/preflight.ts'
 
 let n = 0
 function c(overrides: Partial<CaseSummaryDto> = {}): CaseSummaryDto {
@@ -101,5 +101,20 @@ describe('scanSource', () => {
   it('refuses when the real scan is not downloaded', () => {
     tmp = mkdtempSync(join(tmpdir(), 'readme-images-scan-'))
     expect(() => scanSource(tmp!)).toThrow(/data\/cases\/b2b-flagged/)
+  })
+})
+
+describe('checkReviewRow', () => {
+  it('passes when the Needs review tab is selected and lists the conflict case', () => {
+    expect(() => checkReviewRow(['Needs review (1)'], ['3f2a9c01'], '3f2a9c01')).not.toThrow()
+    expect(() => checkReviewRow(['Needs review'], ['aa11bb22', '3f2a9c01'], '3f2a9c01')).not.toThrow()
+  })
+  it('names the tab when another one is selected', () => {
+    expect(() => checkReviewRow(['Open'], ['3f2a9c01'], '3f2a9c01')).toThrow(/Needs review.*Open/)
+    expect(() => checkReviewRow([], ['3f2a9c01'], '3f2a9c01')).toThrow(/Needs review.*none/)
+  })
+  it('names the case when its row is not on the tab', () => {
+    expect(() => checkReviewRow(['Needs review (1)'], ['aa11bb22'], '3f2a9c01')).toThrow(/3f2a9c01.*aa11bb22/)
+    expect(() => checkReviewRow(['Needs review'], [], '3f2a9c01')).toThrow(/3f2a9c01/)
   })
 })

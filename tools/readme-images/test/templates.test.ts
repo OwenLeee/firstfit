@@ -36,7 +36,7 @@ describe('step data', () => {
     )
   })
   it('gives steps 2 and 3 their pair ratios and step 6 a single shot', () => {
-    expect(stepData('step-2-rx', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.75, 1], fillColumns: true, stamp: 'hold' })
+    expect(stepData('step-2-rx', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.75, 1], fillColumns: true, cellShots: [2, 1], stamp: 'hold' })
     expect(stepData('step-3-dentist', facts)).toMatchObject({ layout: 'pair', pairRatio: 'match-heights' })
     expect(stepData('step-3-dentist', facts).stamp).toBeUndefined()
     expect(stepData('step-6-dentist-page', facts).layout).toBe('single')
@@ -51,6 +51,7 @@ describe('scan credit', () => {
     expect(showsScan(['case-flag'])).toBe(true)
     expect(showsScan(['heatmap'])).toBe(true)
     expect(showsScan(['rx-conflict', 'review-draft'])).toBe(false)
+    expect(showsScan(['rx-conflict', 'review-row', 'review-draft'])).toBe(false)
     expect(showsScan(['decision-answered', 'dentist'])).toBe(false)
   })
   it('puts the credit in every step and thumbnail whose shots show the scan, and in no other', () => {
@@ -85,13 +86,27 @@ describe('templates', () => {
     expect(escapeHtml(`a & "b" 'c'`)).toBe('a &amp; &quot;b&quot; &#39;c&#39;')
   })
   it('puts one image per raw shot in a step', () => {
-    const html = stepHtml(stepData('step-2-rx', facts), ['one.png', 'two.png'])
+    const html = stepHtml(stepData('step-2-rx', facts), ['one.png', 'two.png', 'three.png'])
     expect(html).toContain('src="one.png"')
     expect(html).toContain('src="two.png"')
+    expect(html).toContain('src="three.png"')
   })
-  it('puts each step 2 shot in a white cell so the columns end level', () => {
-    const html = stepHtml(stepData('step-2-rx', facts), ['one.png', 'two.png'])
-    expect(html).toMatch(/<div class="pair filled"[^>]*><div class="cell"><img[^>]*one\.png[^>]*><\/div><div class="cell"><img[^>]*two\.png/)
+  it('puts the step 2 shots in two white cells so the columns end level, the first two stacked in the left cell', () => {
+    const html = stepHtml(stepData('step-2-rx', facts), ['one.png', 'two.png', 'three.png'])
+    expect(html).toMatch(
+      /<div class="pair filled"[^>]*><div class="cell stack"><img[^>]*one\.png[^>]*><img[^>]*two\.png[^>]*><\/div><div class="cell"><img[^>]*three\.png[^>]*><\/div><\/div>/,
+    )
+  })
+  it('stacks two shots in one cell with no credit line when neither shows the scan', () => {
+    const raw = ['rx-conflict', 'review-row', 'review-draft'] as const
+    const html = stepHtml(stepData('step-2-rx', facts), raw.map((r) => `${r}.png`), { raw })
+    expect(html.match(/<div class="cell[^"]*">/g)).toHaveLength(2)
+    expect(html).toMatch(/<div class="cell stack"><img[^>]*rx-conflict\.png[^>]*><img[^>]*review-row\.png[^>]*><\/div>/)
+    expect(html).not.toContain(SCAN_CREDIT)
+    expect(html).not.toContain('class="credit"')
+  })
+  it('refuses a step whose shots do not match its cells', () => {
+    expect(() => stepHtml(stepData('step-2-rx', facts), ['one.png', 'two.png'])).toThrow(/3 shots/)
   })
   it('sizes the step 3 columns by the shots\' aspect ratios so both end at the same height', () => {
     const html = stepHtml(stepData('step-3-dentist', facts), ['answer.png', 'phone.png'], { aspects: [0.62, 0.53] })
