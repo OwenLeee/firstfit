@@ -88,6 +88,20 @@ describe('publish', () => {
     expect(await readdir(join(publishDir, '..'))).toEqual(['readme'])
   })
 
+  it('restores every managed file when a rename fails half way', async () => {
+    for (const file of ALL_FILES) await writeFile(join(publishDir, file), 'old')
+    // A non-empty folder where step-4-pass.png goes makes its rename fail after earlier ones succeeded.
+    await rm(join(publishDir, 'step-4-pass.png'))
+    await mkdir(join(publishDir, 'step-4-pass.png', 'inside'), { recursive: true })
+    await fillOut()
+    await expect(publish(outDir, publishDir)).rejects.toThrow(/docs\/readme was restored and nothing was published/)
+    for (const file of ALL_FILES) {
+      if (file === 'step-4-pass.png') continue
+      expect(await readFile(join(publishDir, file), 'utf8'), file).toBe('old')
+    }
+    expect(await readdir(join(publishDir, '..'))).toEqual(['readme'])
+  })
+
   it('creates the publish folder when it does not exist yet', async () => {
     await rm(publishDir, { recursive: true })
     await fillOut()
