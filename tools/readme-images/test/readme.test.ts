@@ -25,7 +25,29 @@ function imagesIn(text: string): Img[] {
 }
 
 const readme = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8')
+const makefile = readFileSync(join(REPO_ROOT, 'Makefile'), 'utf8')
 
+/** The text of each `### N.` step: from its heading to the next heading of any level. */
+function stepSections(text: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = /^### (\d)\. /.exec(lines[i]!)
+    if (!m) continue
+    let j = i + 1
+    while (j < lines.length && !/^#{1,6} /.test(lines[j]!)) j += 1
+    out.set(m[1]!, lines.slice(i + 1, j).join('\n'))
+  }
+  return out
+}
+
+/** Code in fenced blocks and inline code spans. */
+function codeIn(text: string): string[] {
+  const fenced = [...text.matchAll(/^```[^\n]*\n([\s\S]*?)^```/gm)].map((m) => m[1]!)
+  const withoutFenced = text.replace(/^```[^\n]*\n[\s\S]*?^```/gm, '')
+  const inline = [...withoutFenced.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]!)
+  return [...fenced, ...inline]
+}
 const imgs = imagesIn(readme)
 const local = imgs.filter((i) => !/^https?:/.test(i.src))
 const alt = (name: string): string => local.find((i) => i.src.endsWith(`/${name}`))?.alt ?? ''
@@ -106,5 +128,28 @@ describe('README', () => {
     const counts = [...readme.matchAll(/about ([\d,]+)[^.\n]*?cases/gi)].map((m) => m[1]!)
     expect(counts.length).toBeGreaterThan(0)
     for (const n of counts) expect(n).toBe(expected)
+  })
+
+  it('shows each step its own image and no other', () => {
+    const steps = stepSections(readme)
+    expect([...steps.keys()]).toEqual(['1', '2', '3', '4', '5', '6'])
+    for (const [n, text] of steps) {
+      const srcs = imagesIn(text).map((i) => i.src)
+      expect(srcs, `step ${n}`).toHaveLength(1)
+      expect(srcs[0], `step ${n}`).toMatch(new RegExp(`^docs/readme/step-${n}-`))
+    }
+  })
+
+  it('ends with the Bits2Bites credit and its licence', () => {
+    const last = readme.trimEnd().split('\n').at(-1)!
+    expect(last).toContain('Bits2Bites dataset')
+    expect(last).toContain('CC BY-NC-SA 4.0')
+  })
+
+  it('names only make targets the Makefile has', () => {
+    const targets = new Set([...makefile.matchAll(/^([a-z][\w-]*):/gm)].map((m) => m[1]!))
+    const used = codeIn(readme).flatMap((code) => [...code.matchAll(/(?:^|\s|&&\s*)make ([a-z][\w-]*)/gm)].map((m) => m[1]!))
+    expect(used.length).toBeGreaterThan(0)
+    for (const t of used) expect(targets, `make ${t}`).toContain(t)
   })
 })
