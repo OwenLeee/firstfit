@@ -14,6 +14,11 @@ export interface StepData {
   layout: 'single' | 'pair' | 'stack'
   /** Grid column ratio for 'pair'. */
   pairRatio?: [number, number]
+  /**
+   * For 'pair': how many shots the left column stacks (default 1). When more than one,
+   * the last shot fills the right column and is cropped from the top to the left column's height.
+   */
+  leftStack?: number
 }
 
 function lowerFirst(s: string): string {
@@ -50,6 +55,7 @@ export function stepData(id: ImageId, facts: Facts): StepData {
         aside: 'Rescan now · Proceed as is · Call me',
         layout: 'pair',
         pairRatio: [1.6, 1],
+        leftStack: 2,
       }
     case 'step-4-pass':
       return {
@@ -82,15 +88,23 @@ const STAMP_LABEL = { flag: 'Flag', hold: 'Hold', pass: 'Pass' } as const
 
 export function stepHtml(data: StepData, rawUrls: string[]): string {
   const stamp = data.stamp ? `<span class="stamp ${data.stamp}">${STAMP_LABEL[data.stamp]}</span>` : ''
-  const shots = rawUrls.map((u) => `<img class="shot" src="${escapeHtml(u)}" alt="">`).join('')
+  const shots = rawUrls.map((u) => `<img class="shot" src="${escapeHtml(u)}" alt="">`)
   let body: string
   if (data.layout === 'pair') {
     const [a, b] = data.pairRatio ?? [1, 1]
-    body = `<div class="pair" style="grid-template-columns: ${a}fr ${b}fr">${shots}</div>`
+    const columns = `grid-template-columns: ${a}fr ${b}fr`
+    const left = data.leftStack ?? 1
+    if (left > 1) {
+      const leftShots = shots.slice(0, left).join('')
+      const right = shots.slice(left).join('')
+      body = `<div class="pair cropped" style="${columns}"><div class="stack">${leftShots}</div><div class="crop">${right}</div></div>`
+    } else {
+      body = `<div class="pair" style="${columns}">${shots.join('')}</div>`
+    }
   } else if (data.layout === 'stack') {
-    body = `<div class="stack">${shots}</div>`
+    body = `<div class="stack">${shots.join('')}</div>`
   } else {
-    body = shots
+    body = shots.join('')
   }
   return page(
     'step',

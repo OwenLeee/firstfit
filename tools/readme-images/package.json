@@ -11,6 +11,7 @@
     "lint": "oxlint src templates test"
   },
   "devDependencies": {
+    "@firstfit/contracts": "workspace:*",
     "@fontsource-variable/archivo": "^5.3.1",
     "@types/node": "^26.6.12",
     "oxlint": "^1.97.0",

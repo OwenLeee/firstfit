@@ -1,6 +1,8 @@
+import { capture } from './capture.ts'
 import { renderAll } from './render.ts'
 
 const commands: Record<string, () => Promise<void>> = {
+  capture,
   render: renderAll,
 }
 

@@ -12,6 +12,11 @@ describe('manifest', () => {
     for (const i of IMAGES) expect(i.maxBytes).toBe(i.template === 'thumb' ? 150_000 : 500_000)
   })
 
+  it('takes step 3 from the list, the answered decision and the phone', () => {
+    expect(IMAGES.find((i) => i.id === 'step-3-dentist')?.raw).toEqual(['list-open', 'decision-answered', 'dentist'])
+    expect(new Set(IMAGES.flatMap((i) => i.raw)).size).toBe(12)
+  })
+
   it('names every published file once', () => {
     expect(ALL_FILES).toHaveLength(15)
     expect(new Set(ALL_FILES).size).toBe(15)

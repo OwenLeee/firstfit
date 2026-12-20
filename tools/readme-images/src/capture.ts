@@ -1,0 +1,293 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { chromium, type Browser, type Locator, type Page } from 'playwright'
+import { writeFacts, type Facts } from './facts.ts'
+import type { RawShotId } from './manifest.ts'
+import { RAW_DIR } from './paths.ts'
+import { getJson, preflight, WEB_URL, type CaseDetailDto, type CasePageDto, type StartCases } from './preflight.ts'
+
+const LAB_VIEWPORT = { width: 1440, height: 900 }
+const PHONE_VIEWPORT = { width: 390, height: 844 }
+/** Space kept around a section when it is shot on its own, in CSS px. */
+const SECTION_PAD = 16
+const REMAKE_REASON = 'Too thin or perforated after adjustment'
+const REMAKE_DECISION = 'Waived as goodwill'
+const REMAKE_NOTE = 'Agreed with the practice as a one-off.'
+
+/** Things worth knowing about a run that did not stop it, printed at the end. */
+const notes: string[] = []
+
+const mm = (v: number | null): string => {
+  if (v === null) throw new Error('A measurement the images need is missing from the API')
+  return v.toFixed(2)
+}
+const short = (id: string) => id.slice(0, 8)
+const rawFile = (id: RawShotId) => join(RAW_DIR, `${id}.png`)
+
+async function newPage(browser: Browser, viewport: { width: number; height: number }): Promise<Page> {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 2 })
+  return context.newPage()
+}
+
+/** Two animation frames, so a just-drawn WebGL frame is on screen. */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  )
+}
+
+/** Opens a case page; reloads once if it is still on "Loading…" after five seconds. */
+async function openCase(page: Page, id: string): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1, name: /Clearance inspection report/ })
+  await page.goto(`${WEB_URL}/lab/cases/${id}`)
+  try {
+    await heading.waitFor({ timeout: 5_000 })
+  } catch {
+    notes.push(`case ${short(id)} still showed "Loading…" after 5 s; reloaded once`)
+    await page.reload()
+    await heading.waitFor({ timeout: 30_000 })
+  }
+}
+
+/** Waits until the 3D view in `scope` shows its pin label with a measurement. */
+async function waitForPin(page: Page, scope: Locator, value?: string): Promise<void> {
+  const label = value ? scope.getByText(`${value} mm`, { exact: true }) : scope.getByText(/^\d+\.\d\d mm$/)
+  await scope.locator('canvas').first().waitFor({ timeout: 30_000 })
+  await label.first().waitFor({ timeout: 30_000 })
+  await settle(page)
+}
+
+async function shotViewport(page: Page, id: RawShotId): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await settle(page)
+  await page.screenshot({ path: rawFile(id), animations: 'disabled' })
+}
+
+/** Page coordinates of an element, grown by `pad` and kept inside the page. */
+async function pageBox(el: Locator, pad: number) {
+  const r = await el.evaluate((node) => {
+    const b = node.getBoundingClientRect()
+    return { x: b.x + scrollX, y: b.y + scrollY, width: b.width, height: b.height, pageWidth: document.documentElement.scrollWidth }
+  })
+  const x = Math.max(0, r.x - pad)
+  const y = Math.max(0, r.y - pad)
+  return { x, y, width: Math.min(r.pageWidth, r.x + r.width + pad) - x, height: r.y + r.height + pad - y }
+}
+
+async function shotRegion(page: Page, el: Locator, id: RawShotId, pad = SECTION_PAD): Promise<void> {
+  await el.scrollIntoViewIfNeeded()
+  await settle(page)
+  await page.screenshot({ path: rawFile(id), clip: await pageBox(el, pad), fullPage: true, animations: 'disabled' })
+}
+
+const region = (scope: Page | Locator, name: string) => scope.getByRole('region', { name, exact: true })
+
+async function caseDetail(id: string): Promise<CaseDetailDto> {
+  return getJson<CaseDetailDto>(`/api/cases/${id}`)
+}
+
+async function waitForStatus(id: string, status: CaseDetailDto['status'], timeoutMs = 90_000): Promise<CaseDetailDto> {
+  const until = Date.now() + timeoutMs
+  for (;;) {
+    const detail = await caseDetail(id)
+    if (detail.status === status) return detail
+    if (Date.now() > until) throw new Error(`Case ${short(id)} did not reach ${status} (it is ${detail.status})`)
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}
+
+/** The text of the <dd> after the <dt> with this label, first text only (not the paragraphs under it). */
+async function definitionText(scope: Locator, term: string): Promise<string> {
+  return scope.locator('dt', { hasText: new RegExp(`^${term}$`) }).first().evaluate((dt) => {
+    const dd = dt.nextElementSibling
+    const first = dd ? [...dd.childNodes].find((n) => (n.textContent ?? '').trim() !== '') : undefined
+    return (first?.textContent ?? '').trim()
+  })
+}
+
+async function countSynthetic(): Promise<number> {
+  let synthetic = 0
+  for (let page = 1; ; page += 1) {
+    const res = await getJson<CasePageDto>(`/api/cases?view=all&pageSize=100&page=${page}`)
+    synthetic += res.items.filter((c) => c.synthetic).length
+    if (res.items.length === 0 || page * res.pageSize >= res.total) return synthetic
+  }
+}
+
+export interface RescanSteps {
+  browser: Browser
+  labUrl: string
+  dentistUrl: string
+  /** Called once the lab page reads On hold, before the rescan is submitted. */
+  afterHold: () => Promise<void>
+  submitRescan: () => Promise<void>
+}
+
+/** Step 5 without frames: tap Rescan now, wait for On hold, submit the rescan, wait for QC passed. */
+async function rescanWithoutFrames(steps: RescanSteps, caseId: string): Promise<void> {
+  const phone = await newPage(steps.browser, PHONE_VIEWPORT)
+  await phone.goto(steps.dentistUrl)
+  await phone.getByRole('button', { name: /^Rescan now/ }).click()
+  await waitForStatus(caseId, 'ON_HOLD')
+  await steps.afterHold()
+  await steps.submitRescan()
+  await phone.close()
+}
+
+async function walk(browser: Browser, start: StartCases): Promise<Facts> {
+  const { flagged, conflict, shipped } = start
+  const lab = await newPage(browser, LAB_VIEWPORT)
+
+  // 1. The open list.
+  await lab.goto(`${WEB_URL}/lab/cases`)
+  const table = lab.getByRole('table', { name: /^Cases/ })
+  await table.getByRole('link', { name: short(flagged.id) }).waitFor()
+  // From the top of the page to just below the table: the rest of the viewport is empty.
+  const tableBox = await pageBox(table, 24)
+  await lab.screenshot({
+    path: rawFile('list-open'),
+    clip: { x: 0, y: 0, width: LAB_VIEWPORT.width, height: tableBox.y + tableBox.height },
+    animations: 'disabled',
+  })
+
+  // 2. The flagged case, before any dentist link is issued.
+  await openCase(lab, flagged.id)
+  const before = await caseDetail(flagged.id)
+  await waitForPin(lab, region(lab, 'Scan'), mm(before.minClearanceMm))
+  const flaggedText = await lab.locator('main').innerText()
+  await shotViewport(lab, 'case-flag')
+  await shotRegion(lab, region(lab, 'Scan').locator('canvas').first(), 'heatmap', 0)
+
+  // 3. The conflict case from Needs review.
+  await lab.goto(`${WEB_URL}/lab/cases`)
+  await lab.getByRole('tab', { name: /^Needs review/ }).click()
+  await lab.getByRole('table', { name: /^Cases/ }).getByRole('link', { name: short(conflict.id) }).click()
+  await lab.getByRole('heading', { level: 1, name: /Clearance inspection report/ }).waitFor()
+  const decision = region(lab, 'Decision')
+  await decision.getByRole('button', { name: 'Send to dentist' }).waitFor({ timeout: 30_000 })
+  await shotRegion(lab, region(lab, 'Prescription'), 'rx-conflict')
+  await shotRegion(lab, decision, 'review-draft')
+
+  // 4. A dentist link for the flagged case, opened on a phone-sized page.
+  const issuer = await newPage(browser, LAB_VIEWPORT)
+  await openCase(issuer, flagged.id)
+  await region(issuer, 'Decision').getByRole('button', { name: 'Issue new dentist link' }).click()
+  const dentistUrl = await region(issuer, 'Decision').getByRole('link', { name: 'Open link' }).getAttribute('href')
+  if (!dentistUrl) throw new Error('The Decision section showed no dentist link after "Issue new dentist link"')
+  await issuer.close()
+  const phone = await newPage(browser, PHONE_VIEWPORT)
+  await phone.goto(dentistUrl)
+  await phone.getByRole('button', { name: /^Rescan now/ }).waitFor()
+  await waitForPin(phone, phone.locator('main'), mm(before.minClearanceMm))
+  await phone.screenshot({ path: rawFile('dentist'), fullPage: true, animations: 'disabled' })
+  await phone.close()
+
+  // 5. Rescan now, On hold, the rescan, QC passed.
+  await rescanWithoutFrames(
+    {
+      browser,
+      labUrl: `${WEB_URL}/lab/cases/${flagged.id}`,
+      dentistUrl,
+      afterHold: async () => {
+        const answered = await newPage(browser, LAB_VIEWPORT)
+        await openCase(answered, flagged.id)
+        const section = region(answered, 'Decision')
+        await section.getByText(/chosen by/).waitFor()
+        await shotRegion(answered, section, 'decision-answered')
+        await answered.close()
+      },
+      submitRescan: async () => {
+        const portal = await newPage(browser, LAB_VIEWPORT)
+        await portal.goto(`${WEB_URL}/portal`)
+        await region(portal, 'Cases on hold')
+          .getByRole('listitem')
+          .filter({ hasText: short(flagged.id) })
+          .getByRole('button', { name: 'Submit rescan' })
+          .click()
+        await waitForStatus(flagged.id, 'QC_PASSED')
+        await portal.close()
+      },
+    },
+    flagged.id,
+  )
+
+  // 6. The flagged case, now passed.
+  const after = await caseDetail(flagged.id)
+  await openCase(lab, flagged.id)
+  await lab.getByText('QC passed', { exact: true }).first().waitFor()
+  await waitForPin(lab, region(lab, 'Scan'), mm(after.minClearanceMm))
+  const passedText = await lab.locator('main').innerText()
+  await shotViewport(lab, 'case-pass')
+  await shotRegion(lab, region(lab, 'Event log'), 'event-log')
+
+  // 7. A remake on the newest shipped case, and the lab's decision.
+  await lab.goto(`${WEB_URL}/lab/cases`)
+  await lab.getByRole('tab', { name: 'Shipped' }).click()
+  const shippedRows = lab.getByRole('table', { name: /^Cases/ }).getByRole('link')
+  await lab.getByRole('tab', { name: 'Shipped', selected: true }).waitFor()
+  await shippedRows.filter({ hasText: short(shipped.id) }).waitFor()
+  if ((await shippedRows.first().innerText()).trim() !== short(shipped.id)) {
+    throw new Error(`The newest shipped case on the page is not ${short(shipped.id)}`)
+  }
+  await shippedRows.first().click()
+  await lab.getByRole('heading', { level: 1, name: /Clearance inspection report/ }).waitFor()
+  await region(lab, 'Shipping').getByRole('button', { name: 'Log remake' }).click()
+  const form = lab.getByRole('form', { name: 'Log remake' })
+  await form.getByRole('combobox', { name: 'Reason' }).selectOption({ label: REMAKE_REASON })
+  await form.getByRole('button', { name: 'Log remake' }).click()
+  const remake = region(lab, 'Remake')
+  await remake.getByRole('radio', { name: REMAKE_DECISION }).check()
+  await remake.getByRole('textbox', { name: 'Note' }).fill(REMAKE_NOTE)
+  await remake.getByRole('button', { name: 'Record decision' }).click()
+  await remake.locator('dt', { hasText: /^Decision$/ }).waitFor()
+  await waitForPin(lab, region(remake, 'Scan'))
+  const remakeSuggestion = await definitionText(remake, 'Suggestion')
+  const remakeDecision = await definitionText(remake, 'Decision')
+  await shotRegion(lab, remake, 'remake')
+
+  // 8. The dentist's page.
+  await lab.goto(`${WEB_URL}/lab/doctors`)
+  await lab.getByRole('link', { name: flagged.doctorName, exact: true }).click()
+  await lab.getByRole('heading', { level: 1, name: flagged.doctorName }).waitFor()
+  await lab.getByRole('tab', { name: 'Last 90 days' }).click()
+  const estimates = lab.locator('[data-testid="estimate"]')
+  await estimates.nth(1).waitFor()
+  await shotViewport(lab, 'dentist-page-top')
+  // The smallest element that holds both estimates.
+  await estimates.first().evaluate((first) => {
+    const second = document.querySelectorAll('[data-testid="estimate"]')[1]
+    let el: Element | null = first.parentElement
+    while (el && second && !el.contains(second)) el = el.parentElement
+    el?.setAttribute('data-readme-capture', 'estimates')
+  })
+  await shotRegion(lab, lab.locator('[data-readme-capture="estimates"]'), 'dentist-page-estimates')
+
+  const facts: Facts = {
+    flaggedMinMm: mm(before.minClearanceMm),
+    thresholdMm: mm(before.thresholdMm),
+    material: before.materialName ?? '',
+    rescanMinMm: mm(after.minClearanceMm),
+    remakeSuggestion,
+    remakeDecision,
+    syntheticCaseCount: await countSynthetic(),
+    scanSource: 'bits2bites',
+  }
+  if (!flaggedText.includes(facts.flaggedMinMm)) throw new Error(`The flagged page does not show ${facts.flaggedMinMm}`)
+  if (!passedText.includes(facts.rescanMinMm)) throw new Error(`The passed page does not show ${facts.rescanMinMm}`)
+  return facts
+}
+
+/** Walks the freshly seeded app and writes the raw screenshots and facts.json to RAW_DIR. */
+export async function capture(): Promise<void> {
+  const start = await preflight()
+  await mkdir(RAW_DIR, { recursive: true })
+  const browser = await chromium.launch()
+  try {
+    const facts = await walk(browser, start)
+    await writeFacts(RAW_DIR, facts)
+    console.log(`facts.json: ${JSON.stringify(facts)}`)
+  } finally {
+    await browser.close()
+  }
+  for (const note of notes) console.log(`note: ${note}`)
+}

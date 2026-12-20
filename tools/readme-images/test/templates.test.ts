@@ -36,7 +36,7 @@ describe('step data', () => {
   })
   it('gives steps 2 and 3 their pair ratios and step 6 a stack', () => {
     expect(stepData('step-2-rx', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.75, 1], stamp: 'hold' })
-    expect(stepData('step-3-dentist', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.6, 1] })
+    expect(stepData('step-3-dentist', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.6, 1], leftStack: 2 })
     expect(stepData('step-3-dentist', facts).stamp).toBeUndefined()
     expect(stepData('step-6-dentist-page', facts).layout).toBe('stack')
   })
@@ -64,6 +64,10 @@ describe('templates', () => {
     const html = stepHtml(stepData('step-2-rx', facts), ['one.png', 'two.png'])
     expect(html).toContain('src="one.png"')
     expect(html).toContain('src="two.png"')
+  })
+  it('stacks two shots on the left of step 3 and crops the phone on the right', () => {
+    const html = stepHtml(stepData('step-3-dentist', facts), ['list.png', 'answer.png', 'phone.png'])
+    expect(html).toMatch(/<div class="stack"><img[^>]*list\.png[^>]*><img[^>]*answer\.png[^>]*><\/div><div class="crop"><img[^>]*phone\.png/)
   })
   it('wraps every figure in #fig', () => {
     const docs = [bannerHtml(facts, String), problemHtml(), thumbHtml('x.png'), stepHtml(stepData('step-1-measured', facts), ['a.png'])]

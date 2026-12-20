@@ -54,7 +54,11 @@ img { display: block; }
 .step .head .cap { font-size: 20px; font-weight: 700; }
 .step .head .aside { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 15px; color: var(--ff-ink-3); text-align: right; }
 .pair { display: grid; gap: 16px; align-items: start; }
-.stack { display: grid; gap: 14px; }
+.stack { display: grid; gap: 14px; align-content: start; }
+/* Right column cropped from the top to the height of the left column. */
+.pair.cropped { align-items: stretch; }
+.pair.cropped .crop { position: relative; overflow: hidden; border: 1px solid var(--ff-rule); background: var(--ff-sheet); }
+.pair.cropped .crop .shot { position: absolute; top: 0; left: 0; border: 0; }
 .stamp { display: inline-block; font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border: 1.5px solid currentColor; }
 .stamp.flag { color: var(--ff-flag); background: var(--ff-flag-wash); }
 .stamp.pass { color: var(--ff-pass); background: var(--ff-pass-wash); }
