@@ -68,7 +68,7 @@ Each dentist has a page with first-time pass, rescan and remake rates as counts,
 
 ## Architecture
 
-The web app, the API and the engine run as three local processes, with Postgres and MinIO in Docker. The numbered boxes are where steps 1, 2, 3 and 5 above happen.
+The web app, the API and the engine run as three local processes, with Postgres and MinIO in Docker. The numbered boxes are where steps 1, 2, 3 and 5 above start: the scan is sent from the scanner portal, the prescription is read in a background job, the dentist answers on the dentist page, and a remake is logged in the lab console.
 
 <p align="center"><img src="docs/readme/architecture.png" width="100%" alt="The web app (scanner portal, lab console, dentist page) calls the NestJS API over REST and gets live updates over server-sent events. The API keeps the case state machine, the event log and the background jobs, stores data in PostgreSQL and scan files in MinIO, and calls the Python engine over HTTP for geometry and language tasks, which calls the Anthropic API only in live mode."></p>
 
