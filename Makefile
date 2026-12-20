@@ -1,7 +1,7 @@
 .PHONY: up down test reset dev-engine dev-api dev-web seed readme-images eval-rx eval-rx-live eval-messages eval-messages-live
 
 up:
-	docker compose up -d
+	docker compose up -d --wait
 
 down:
 	docker compose down
