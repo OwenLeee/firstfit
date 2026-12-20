@@ -53,7 +53,9 @@ It checks before it clicks anything, and stops without changing anything when:
 - the real scan is not downloaded: "The real scan is not downloaded …";
 - the database is not freshly seeded: "Not a freshly seeded database: …", naming what it found, for example that the live case for Dr. A. Lee is no longer awaiting the dentist's decision.
 
-The pictures in `docs/readme/` are replaced only when all fifteen files are present and each is within its size limit (500 kB for a full-width picture, 150 kB for a small one, 5 MB for the GIF, 10 MB for the folder). If anything fails on the way, the folder is left as it was.
+It cannot tell a throwaway database from your development database. Any database straight after `make seed` passes the check, and the run then changes those cases (it issues a dentist link, taps Rescan now, submits the rescan, logs a remake) and rewrites `docs/readme/`. Point the servers at a throwaway database before running it.
+
+The pictures in `docs/readme/` are replaced only when all fifteen files are present and each is within its size limit (500 kB for a full-width picture, 150 kB for a small one, 5 MB for the GIF, 10 MB for the folder). If publishing fails, the old files are put back; if even that fails, the error names the folder they were kept in. If a run is interrupted (for example with Ctrl-C) while it publishes, `git checkout -- docs/readme` restores the committed images.
 
 ## When to run it again
 
