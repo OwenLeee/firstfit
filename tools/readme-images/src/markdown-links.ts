@@ -110,7 +110,7 @@ export function deadLinksIn(
     if (fragment === undefined || fragment === '') continue
     const targetText = pathPart === '' ? text : read(resolved)
     if (targetText === undefined || !resolved.endsWith('.md')) continue
-    if (!headingSlugs(targetText).has(fragment.toLowerCase())) dead.push({ target, kind: 'missing-anchor' })
+    if (!headingSlugs(targetText).has(fragment)) dead.push({ target, kind: 'missing-anchor' })
   }
   return dead
 }

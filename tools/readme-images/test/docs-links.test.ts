@@ -37,6 +37,12 @@ describe('relative links in the markdown files', () => {
     expect(found.map((d) => d.target)).toEqual(['./missing.md', './limits.md#no-such-heading'])
   })
 
+  it('compares anchors case by case, as browsers do', () => {
+    const text = '# Title\n\n## Run it locally\n\n[ok](#run-it-locally)\n[wrong case](#Run-It-Locally)\n'
+    const found = deadLinksIn(text, '/repo/README.md', () => undefined)
+    expect(found).toEqual([{ target: '#Run-It-Locally', kind: 'missing-anchor' }])
+  })
+
   it('finds dead targets in every link form', () => {
     const forms = [
       '[double](./a.md "title")',
