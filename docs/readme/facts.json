@@ -1,0 +1,10 @@
+{
+  "flaggedMinMm": "0.60",
+  "thresholdMm": "1.00",
+  "material": "Zirconia",
+  "rescanMinMm": "1.20",
+  "remakeSuggestion": "Charge per policy (50%)",
+  "remakeDecision": "Waived as goodwill",
+  "syntheticCaseCount": 2001,
+  "scanSource": "bits2bites"
+}
