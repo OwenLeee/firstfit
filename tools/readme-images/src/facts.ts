@@ -21,6 +21,12 @@ export interface Facts {
   scanSource: 'bits2bites'
 }
 
+/** Millimetres as the app shows them: two decimals. */
+const MM_FIELDS = ['flaggedMinMm', 'thresholdMm', 'rescanMinMm'] as const satisfies readonly (keyof Facts)[]
+const MM = /^\d+\.\d{2}$/
+/** The step 6 header rounds the count to the nearest 100, so a smaller count would read "about 0". */
+const MIN_SYNTHETIC_CASES = 100
+
 const STRING_FIELDS = [
   'flaggedMinMm',
   'thresholdMm',
@@ -48,8 +54,14 @@ export async function readFacts(dir: string): Promise<Facts> {
     const value = record[field]
     if (typeof value !== 'string' || value.trim() === '') bad.push(field)
   }
+  for (const field of MM_FIELDS) {
+    const value = record[field]
+    if (typeof value === 'string' && value.trim() !== '' && !MM.test(value)) bad.push(`${field} (not two decimals)`)
+  }
   const count = record.syntheticCaseCount
-  if (typeof count !== 'number' || !Number.isInteger(count) || count <= 0) bad.push('syntheticCaseCount')
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < MIN_SYNTHETIC_CASES) {
+    bad.push(`syntheticCaseCount (at least ${MIN_SYNTHETIC_CASES})`)
+  }
   if (record.scanSource !== 'bits2bites') bad.push('scanSource')
   if (bad.length > 0) {
     throw new Error(`${path} has missing or empty fields: ${bad.join(', ')}`)

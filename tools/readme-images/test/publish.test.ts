@@ -122,6 +122,21 @@ describe('facts', () => {
     await expect(readFacts(outDir)).rejects.toThrow(/rescanMinMm/)
   })
 
+  it('readFacts wants millimetres with two decimals', async () => {
+    await writeFile(join(outDir, 'facts.json'), JSON.stringify({ ...FACTS, flaggedMinMm: '0.6', rescanMinMm: 'abc' }))
+    const err = await readFacts(outDir).then(() => null, (e: unknown) => e as Error)
+    expect(err?.message).toMatch(/flaggedMinMm/)
+    expect(err?.message).toMatch(/rescanMinMm/)
+    expect(err?.message).not.toMatch(/thresholdMm/)
+  })
+
+  it('readFacts wants at least 100 generated cases', async () => {
+    await writeFile(join(outDir, 'facts.json'), JSON.stringify({ ...FACTS, syntheticCaseCount: 40 }))
+    await expect(readFacts(outDir)).rejects.toThrow(/syntheticCaseCount/)
+    await writeFile(join(outDir, 'facts.json'), JSON.stringify({ ...FACTS, syntheticCaseCount: 100 }))
+    await expect(readFacts(outDir)).resolves.toMatchObject({ syntheticCaseCount: 100 })
+  })
+
   it('readFacts names an empty field', async () => {
     await writeFile(join(outDir, 'facts.json'), JSON.stringify({ ...FACTS, material: '  ' }))
     await expect(readFacts(outDir)).rejects.toThrow(/material/)
