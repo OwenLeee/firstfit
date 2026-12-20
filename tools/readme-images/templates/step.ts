@@ -1,5 +1,6 @@
 import type { Facts } from '../src/facts.ts'
-import type { ImageId } from '../src/manifest.ts'
+import { showsScan, type ImageId, type RawShotId } from '../src/manifest.ts'
+import { creditLine } from './credit.ts'
 import { escapeHtml, page } from './page.ts'
 
 export { escapeHtml }
@@ -86,8 +87,14 @@ export function stepData(id: ImageId, facts: Facts): StepData {
 
 const STAMP_LABEL = { flag: 'Flag', hold: 'Hold', pass: 'Pass' } as const
 
-/** `aspects` holds each shot's width over height, needed when the pair ratio is 'match-heights'. */
-export function stepHtml(data: StepData, rawUrls: string[], aspects: number[] = []): string {
+interface StepShots {
+  /** Each shot's width over height, needed when the pair ratio is 'match-heights'. */
+  aspects?: number[]
+  /** The raw shots the URLs come from; when one shows the scan, the sheet ends with the scan credit. */
+  raw?: readonly RawShotId[]
+}
+
+export function stepHtml(data: StepData, rawUrls: string[], { aspects = [], raw = [] }: StepShots = {}): string {
   const stamp = data.stamp ? `<span class="stamp ${data.stamp}">${STAMP_LABEL[data.stamp]}</span>` : ''
   const shots = rawUrls.map((u) => `<img class="shot" src="${escapeHtml(u)}" alt="">`)
   let body: string
@@ -106,6 +113,7 @@ export function stepHtml(data: StepData, rawUrls: string[], aspects: number[] = 
   } else {
     body = shots.join('')
   }
+  if (showsScan(raw)) body += creditLine()
   return page(
     'step',
     `<div class="head"><span class="num">${data.num}</span><span class="cap">${escapeHtml(data.caption)}</span><span class="aside">${stamp}<span>${escapeHtml(data.aside)}</span></span></div>${body}`,

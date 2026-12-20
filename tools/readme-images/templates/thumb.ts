@@ -1,4 +1,5 @@
-import type { ImageId } from '../src/manifest.ts'
+import { showsScan, type ImageId, type RawShotId } from '../src/manifest.ts'
+import { creditLine } from './credit.ts'
 import { escapeHtml, page } from './page.ts'
 
 /**
@@ -23,13 +24,14 @@ export function thumbView(id: ImageId): ThumbView {
 /** Screenshots are taken at device scale 2, so a page px is two image px. */
 const SHOT_SCALE = 2
 
-/** A 480 × 300 crop of one screenshot, anchored top left. */
-export function thumbHtml(rawUrl: string, view: ThumbView = 'cover'): string {
+/** A 480 × 300 crop of one screenshot, anchored top left, with the scan credit when `raw` shows the scan. */
+export function thumbHtml(rawUrl: string, view: ThumbView = 'cover', raw: readonly RawShotId[] = []): string {
   const style =
     view === 'cover'
       ? ''
       : view === 'width'
         ? ' class="across"'
         : ` class="actual" style="transform: scale(${view / SHOT_SCALE})"`
-  return page('', `<img src="${escapeHtml(rawUrl)}" alt=""${style}>`, 'thumb')
+  const credit = showsScan(raw) ? creditLine() : ''
+  return page('', `<img src="${escapeHtml(rawUrl)}" alt=""${style}>${credit}`, 'thumb')
 }

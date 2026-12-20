@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Facts } from '../src/facts.ts'
-import { IMAGES } from '../src/manifest.ts'
+import { IMAGES, showsScan } from '../src/manifest.ts'
+import { SCAN_CREDIT } from '../templates/credit.ts'
 import { bannerHtml } from '../templates/banner.ts'
 import { escapeHtml } from '../templates/page.ts'
 import { problemHtml } from '../templates/problem.ts'
@@ -45,6 +46,29 @@ describe('step data', () => {
   })
 })
 
+describe('scan credit', () => {
+  it('knows which raw shots show the scan', () => {
+    expect(showsScan(['case-flag'])).toBe(true)
+    expect(showsScan(['heatmap'])).toBe(true)
+    expect(showsScan(['rx-conflict', 'review-draft'])).toBe(false)
+    expect(showsScan(['decision-answered', 'dentist'])).toBe(false)
+  })
+  it('puts the credit in every step and thumbnail whose shots show the scan, and in no other', () => {
+    for (const i of IMAGES.filter((x) => x.template === 'step' || x.template === 'thumb')) {
+      const html =
+        i.template === 'step'
+          ? stepHtml(stepData(i.id, facts), i.raw.map((r) => `${r}.png`), { aspects: i.raw.map(() => 1), raw: i.raw })
+          : thumbHtml(`${i.raw[0]}.png`, thumbView(i.id), i.raw)
+      expect(html.includes(SCAN_CREDIT), i.id).toBe(showsScan(i.raw))
+    }
+    const scanned = IMAGES.filter((i) => showsScan(i.raw)).map((i) => i.id)
+    expect(scanned).toEqual(['banner', 'step-1-measured', 'step-4-pass', 'step-5-remake', 'inside-engine'])
+  })
+  it('keeps the credit in the banner', () => {
+    expect(bannerHtml(facts, String)).toContain(SCAN_CREDIT)
+  })
+})
+
 describe('templates', () => {
   it('puts both banner figures and the credit in the banner', () => {
     const html = bannerHtml(facts, (id) => `raw/${id}.png`)
@@ -70,7 +94,7 @@ describe('templates', () => {
     expect(html).toMatch(/<div class="pair filled"[^>]*><div class="cell"><img[^>]*one\.png[^>]*><\/div><div class="cell"><img[^>]*two\.png/)
   })
   it('sizes the step 3 columns by the shots\' aspect ratios so both end at the same height', () => {
-    const html = stepHtml(stepData('step-3-dentist', facts), ['answer.png', 'phone.png'], [0.62, 0.53])
+    const html = stepHtml(stepData('step-3-dentist', facts), ['answer.png', 'phone.png'], { aspects: [0.62, 0.53] })
     expect(html).toContain('grid-template-columns: 0.62fr 0.53fr')
     expect(html).toMatch(/<div class="pair"[^>]*><img[^>]*answer\.png[^>]*><img[^>]*phone\.png/)
     expect(() => stepHtml(stepData('step-3-dentist', facts), ['answer.png', 'phone.png'])).toThrow(/aspect ratio/)
@@ -98,7 +122,7 @@ describe('templates', () => {
     const all = [
       bannerHtml(facts, String),
       problemHtml(),
-      ...IMAGES.filter((i) => i.template === 'step').map((i) => stepHtml(stepData(i.id, facts), i.raw, i.raw.map(() => 1))),
+      ...IMAGES.filter((i) => i.template === 'step').map((i) => stepHtml(stepData(i.id, facts), i.raw, { aspects: i.raw.map(() => 1) })),
     ].join(' ')
     expect(all).not.toMatch(/\bfault\b|\bliable\b|dentist error/i)
   })

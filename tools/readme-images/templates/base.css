@@ -58,6 +58,11 @@ img { display: block; }
 .pair.filled { align-items: stretch; }
 .pair.filled .cell { border: 1px solid var(--ff-rule); background: var(--ff-sheet); }
 .pair.filled .cell .shot { border: 0; }
+/* The scan credit under a step's screenshots, and over the top left of a thumbnail (empty grid in the heatmap). */
+.step > .credit { margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--ff-ink-3); }
+.thumb #fig { position: relative; }
+.thumb #fig > .credit { position: absolute; left: 0; top: 0; padding: 4px 8px; font-size: 12px; line-height: 1.3;
+  color: var(--ff-ink-3); background: rgba(255, 255, 255, .88); border-bottom: 1px solid var(--ff-rule); border-right: 1px solid var(--ff-rule); }
 .stamp { display: inline-block; font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border: 1.5px solid currentColor; }
 .stamp.flag { color: var(--ff-flag); background: var(--ff-flag-wash); }
 .stamp.pass { color: var(--ff-pass); background: var(--ff-pass-wash); }

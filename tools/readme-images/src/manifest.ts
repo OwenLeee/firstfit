@@ -11,6 +11,13 @@ export type RawShotId =
   | 'remake'
   | 'dentist-page'
 
+/** Raw shots that show the Bits2Bites scan (the 3D view or the heatmap). An image using one carries the scan credit. */
+const SCAN_SHOTS: ReadonlySet<RawShotId> = new Set<RawShotId>(['heatmap', 'case-flag', 'case-pass', 'remake'])
+
+export function showsScan(raw: readonly RawShotId[]): boolean {
+  return raw.some((id) => SCAN_SHOTS.has(id))
+}
+
 export type ImageId =
   | 'banner'
   | 'problem'

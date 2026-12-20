@@ -21,6 +21,8 @@ Fifteen files in `docs/readme/`:
 | `architecture.png` | The parts of the system, drawn from the same boxes as the diagram in `docs/architecture.md` |
 | `facts.json` | The figures read from the app during the run; every number in the pictures comes from here |
 
+Every image that shows the Bits2Bites scan carries the line "Scan: Bits2Bites dataset (CC BY-NC-SA 4.0)" inside the image: the banner, steps 1, 4 and 5, the `inside-engine` thumbnail and the GIF. Which screenshots show the scan is set once in `src/manifest.ts`, and the templates add the line to any image that uses one.
+
 ## What it needs
 
 - Docker running Postgres and MinIO (`make up`).

@@ -39,9 +39,9 @@ async function documentFor(spec: ImageSpec, facts: Facts): Promise<string> {
     case 'problem':
       return problemHtml()
     case 'step':
-      return stepHtml(stepData(spec.id, facts), spec.raw.map(rawUrl), await Promise.all(spec.raw.map(aspect)))
+      return stepHtml(stepData(spec.id, facts), spec.raw.map(rawUrl), { aspects: await Promise.all(spec.raw.map(aspect)), raw: spec.raw })
     case 'thumb':
-      return thumbHtml(rawUrl(spec.raw[0]!), thumbView(spec.id))
+      return thumbHtml(rawUrl(spec.raw[0]!), thumbView(spec.id), spec.raw)
     case 'architecture':
       return architectureHtml(LANES)
   }

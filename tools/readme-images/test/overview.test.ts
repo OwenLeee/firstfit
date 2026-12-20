@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ffmpegArgs, SIZE_STEPS } from '../src/gif.ts'
 import { frameFile, PARTS } from '../src/overview.ts'
+import { SCAN_CREDIT } from '../templates/credit.ts'
 import { stageHtml } from '../templates/stage.ts'
 
 describe('overview', () => {
@@ -20,6 +21,10 @@ describe('overview', () => {
     expect(html).toContain('id="phone"')
     expect(html).toContain('src="http://localhost:5173/lab/cases/abc"')
     expect(html).not.toMatch(/\d\.\d\d\s*mm/)
+  })
+
+  it('credits the scan along the bottom of the stage', () => {
+    expect(stageHtml('http://a/lab', 'http://a/d')).toContain(SCAN_CREDIT)
   })
 
   it('builds a looping palette GIF command', () => {

@@ -132,4 +132,4 @@ Then follow the [walkthrough](docs/walkthrough.md) step by step. Seeding, AI mod
 - [Limits](docs/limits.md): what is not built yet and what the checks do not prove.
 - [Development notes](docs/development.md): seeding, AI mode, tests, contracts and the README images.
 
-Scan images: Bits2Bites dataset, CC BY-NC-SA 4.0. The crown preparation is simulated. See [`data/README.md`](data/README.md).
+Scan images: Bits2Bites dataset, CC BY-NC-SA 4.0. The crown preparation is simulated. The images in `docs/readme/` that show the scan are shared under the same licence. See [`data/README.md`](data/README.md).
