@@ -11,14 +11,14 @@ export interface StepData {
   /** Right-hand text in the header strip. */
   aside: string
   stamp?: 'flag' | 'hold' | 'pass'
-  layout: 'single' | 'pair' | 'stack'
-  /** Grid column ratio for 'pair'. */
-  pairRatio?: [number, number]
+  layout: 'single' | 'pair'
   /**
-   * For 'pair': how many shots the left column stacks (default 1). When more than one,
-   * the last shot fills the right column and is cropped from the top to the left column's height.
+   * Grid column ratio for 'pair'. 'match-heights' sizes each column by its shot's width over height,
+   * so both shots are drawn at the same height and the columns end level.
    */
-  leftStack?: number
+  pairRatio?: [number, number] | 'match-heights'
+  /** For 'pair': both shots top-aligned in white cells of equal height, so a shorter shot has white under it, not the desk. */
+  fillColumns?: boolean
 }
 
 function lowerFirst(s: string): string {
@@ -47,6 +47,7 @@ export function stepData(id: ImageId, facts: Facts): StepData {
         stamp: 'hold',
         layout: 'pair',
         pairRatio: [1.75, 1],
+        fillColumns: true,
       }
     case 'step-3-dentist':
       return {
@@ -54,8 +55,7 @@ export function stepData(id: ImageId, facts: Facts): StepData {
         caption: 'One tap, with the consequence on the button',
         aside: 'Rescan now · Proceed as is · Call me',
         layout: 'pair',
-        pairRatio: [1.6, 1],
-        leftStack: 2,
+        pairRatio: 'match-heights',
       }
     case 'step-4-pass':
       return {
@@ -77,7 +77,7 @@ export function stepData(id: ImageId, facts: Facts): StepData {
         num: 6,
         caption: 'Counts first, estimates labelled',
         aside: `Synthetic history, about ${aboutCount(facts.syntheticCaseCount)} cases`,
-        layout: 'stack',
+        layout: 'single',
       }
     default:
       throw new Error(`${id} is not a step image`)
@@ -86,23 +86,23 @@ export function stepData(id: ImageId, facts: Facts): StepData {
 
 const STAMP_LABEL = { flag: 'Flag', hold: 'Hold', pass: 'Pass' } as const
 
-export function stepHtml(data: StepData, rawUrls: string[]): string {
+/** `aspects` holds each shot's width over height, needed when the pair ratio is 'match-heights'. */
+export function stepHtml(data: StepData, rawUrls: string[], aspects: number[] = []): string {
   const stamp = data.stamp ? `<span class="stamp ${data.stamp}">${STAMP_LABEL[data.stamp]}</span>` : ''
   const shots = rawUrls.map((u) => `<img class="shot" src="${escapeHtml(u)}" alt="">`)
   let body: string
   if (data.layout === 'pair') {
-    const [a, b] = data.pairRatio ?? [1, 1]
-    const columns = `grid-template-columns: ${a}fr ${b}fr`
-    const left = data.leftStack ?? 1
-    if (left > 1) {
-      const leftShots = shots.slice(0, left).join('')
-      const right = shots.slice(left).join('')
-      body = `<div class="pair cropped" style="${columns}"><div class="stack">${leftShots}</div><div class="crop">${right}</div></div>`
+    let ratio: [number, number]
+    if (data.pairRatio === 'match-heights') {
+      const [a, b] = aspects
+      if (a === undefined || b === undefined) throw new Error('A pair with matching heights needs the aspect ratio of both shots')
+      ratio = [a, b]
     } else {
-      body = `<div class="pair" style="${columns}">${shots.join('')}</div>`
+      ratio = data.pairRatio ?? [1, 1]
     }
-  } else if (data.layout === 'stack') {
-    body = `<div class="stack">${shots.join('')}</div>`
+    const cells = data.fillColumns ? shots.map((shot) => `<div class="cell">${shot}</div>`) : shots
+    const fill = data.fillColumns ? ' filled' : ''
+    body = `<div class="pair${fill}" style="grid-template-columns: ${ratio[0]}fr ${ratio[1]}fr">${cells.join('')}</div>`
   } else {
     body = shots.join('')
   }

@@ -34,11 +34,11 @@ describe('step data', () => {
       'Synthetic history, about 12,400 cases',
     )
   })
-  it('gives steps 2 and 3 their pair ratios and step 6 a stack', () => {
-    expect(stepData('step-2-rx', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.75, 1], stamp: 'hold' })
-    expect(stepData('step-3-dentist', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.6, 1], leftStack: 2 })
+  it('gives steps 2 and 3 their pair ratios and step 6 a single shot', () => {
+    expect(stepData('step-2-rx', facts)).toMatchObject({ layout: 'pair', pairRatio: [1.75, 1], fillColumns: true, stamp: 'hold' })
+    expect(stepData('step-3-dentist', facts)).toMatchObject({ layout: 'pair', pairRatio: 'match-heights' })
     expect(stepData('step-3-dentist', facts).stamp).toBeUndefined()
-    expect(stepData('step-6-dentist-page', facts).layout).toBe('stack')
+    expect(stepData('step-6-dentist-page', facts).layout).toBe('single')
   })
   it('rejects a non-step id', () => {
     expect(() => stepData('banner', facts)).toThrow()
@@ -65,14 +65,22 @@ describe('templates', () => {
     expect(html).toContain('src="one.png"')
     expect(html).toContain('src="two.png"')
   })
-  it('stacks two shots on the left of step 3 and crops the phone on the right', () => {
-    const html = stepHtml(stepData('step-3-dentist', facts), ['list.png', 'answer.png', 'phone.png'])
-    expect(html).toMatch(/<div class="stack"><img[^>]*list\.png[^>]*><img[^>]*answer\.png[^>]*><\/div><div class="crop"><img[^>]*phone\.png/)
+  it('puts each step 2 shot in a white cell so the columns end level', () => {
+    const html = stepHtml(stepData('step-2-rx', facts), ['one.png', 'two.png'])
+    expect(html).toMatch(/<div class="pair filled"[^>]*><div class="cell"><img[^>]*one\.png[^>]*><\/div><div class="cell"><img[^>]*two\.png/)
   })
-  it('draws app sections in thumbnails at their own size and the heatmap to fill', () => {
+  it('sizes the step 3 columns by the shots\' aspect ratios so both end at the same height', () => {
+    const html = stepHtml(stepData('step-3-dentist', facts), ['answer.png', 'phone.png'], [0.62, 0.53])
+    expect(html).toContain('grid-template-columns: 0.62fr 0.53fr')
+    expect(html).toMatch(/<div class="pair"[^>]*><img[^>]*answer\.png[^>]*><img[^>]*phone\.png/)
+    expect(() => stepHtml(stepData('step-3-dentist', facts), ['answer.png', 'phone.png'])).toThrow(/aspect ratio/)
+  })
+  it('draws app sections in thumbnails at their own size, the event log across and the heatmap to fill', () => {
     expect(thumbView('inside-engine')).toBe('cover')
-    for (const id of ['inside-event-log', 'inside-model', 'inside-approval'] as const) expect(thumbView(id)).toBe(1)
+    expect(thumbView('inside-event-log')).toBe('width')
+    for (const id of ['inside-model', 'inside-approval'] as const) expect(thumbView(id)).toBe(1)
     expect(thumbHtml('x.png', 1)).toContain('transform: scale(0.5)')
+    expect(thumbHtml('x.png', 'width')).toContain('class="across"')
     expect(thumbHtml('x.png')).not.toContain('style="transform')
   })
   it('wraps every figure in #fig', () => {
@@ -90,7 +98,7 @@ describe('templates', () => {
     const all = [
       bannerHtml(facts, String),
       problemHtml(),
-      ...IMAGES.filter((i) => i.template === 'step').map((i) => stepHtml(stepData(i.id, facts), i.raw)),
+      ...IMAGES.filter((i) => i.template === 'step').map((i) => stepHtml(stepData(i.id, facts), i.raw, i.raw.map(() => 1))),
     ].join(' ')
     expect(all).not.toMatch(/\bfault\b|\bliable\b|dentist error/i)
   })

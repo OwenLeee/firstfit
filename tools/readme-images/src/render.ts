@@ -24,15 +24,22 @@ function rawUrl(id: RawShotId): string {
   return pathToFileURL(rawPath(id)).href
 }
 
+/** Width over height of a raw screenshot. */
+async function aspect(id: RawShotId): Promise<number> {
+  const { width, height } = await sharp(rawPath(id)).metadata()
+  if (!width || !height) throw new Error(`${rawPath(id)} has no size`)
+  return width / height
+}
+
 /** The HTML document for one image. */
-function documentFor(spec: ImageSpec, facts: Facts): string {
+async function documentFor(spec: ImageSpec, facts: Facts): Promise<string> {
   switch (spec.template) {
     case 'banner':
       return bannerHtml(facts, rawUrl)
     case 'problem':
       return problemHtml()
     case 'step':
-      return stepHtml(stepData(spec.id, facts), spec.raw.map(rawUrl))
+      return stepHtml(stepData(spec.id, facts), spec.raw.map(rawUrl), await Promise.all(spec.raw.map(aspect)))
     case 'thumb':
       return thumbHtml(rawUrl(spec.raw[0]!), thumbView(spec.id))
     case 'architecture':
@@ -99,7 +106,7 @@ export async function renderAll(): Promise<void> {
     })
     const page = await context.newPage()
     for (const spec of IMAGES) {
-      const html = documentFor(spec, facts)
+      const html = await documentFor(spec, facts)
       const htmlPath = join(HTML_DIR, `${spec.id}.html`)
       await writeFile(htmlPath, html)
       await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' })

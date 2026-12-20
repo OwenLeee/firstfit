@@ -11,13 +11,13 @@ Fifteen files in `docs/readme/`:
 | `banner.png` | The name, one line on what FirstFit does, and the heatmap of the flagged scan with its two figures |
 | `overview.gif` | About 12 seconds, looping: the 3D view turns, the dentist taps Rescan now on a phone, the lab page goes On hold by itself, then the rescan passes |
 | `problem.png` | The three problem cards |
-| `step-1-measured.png` | The flagged case as the lab sees it |
-| `step-2-rx.png` | A prescription whose form and notes disagree, and the drafted message waiting for a technician |
-| `step-3-dentist.png` | The case list and the lab's view of the dentist's answer, beside the dentist's phone page |
-| `step-4-pass.png` | The same case after the rescan passed |
+| `step-1-measured.png` | The flagged case as the lab sees it: the lab's page from its top bar through Scan, Measurement and Decision |
+| `step-2-rx.png` | A prescription whose form and notes disagree (the Prescription section), and the drafted message waiting for a technician (the Decision section) |
+| `step-3-dentist.png` | The lab's Decision section after the dentist answered, beside the dentist's phone page down to the three options |
+| `step-4-pass.png` | The same case after the rescan passed, framed like step 1 |
 | `step-5-remake.png` | A remake on a shipped case: the suggestion, the evidence and the lab's decision |
-| `step-6-dentist-page.png` | A dentist's page: counts first, then the two estimates |
-| `inside-engine.png`, `inside-event-log.png`, `inside-model.png`, `inside-approval.png` | Small pictures for the "What is inside" table |
+| `step-6-dentist-page.png` | A dentist's page in one piece, from the top bar to the end of Estimates: counts first, the flag mix, then the two estimates |
+| `inside-engine.png`, `inside-event-log.png`, `inside-model.png`, `inside-approval.png` | Small pictures for the "What is inside" table: the heatmap, the event log with its hashes and "Chain verified" (taken from a 760 px wide page so the whole table fits), the prescription and the drafted message |
 | `architecture.png` | The parts of the system, drawn from the same boxes as the diagram in `docs/architecture.md` |
 | `facts.json` | The figures read from the app during the run; every number in the pictures comes from here |
 
@@ -37,6 +37,8 @@ make readme-images
 ```
 
 The run walks the app the way a lab and a dentist would: it issues a dentist link, taps Rescan now, submits the rescan, logs a remake and records a decision. That changes the cases, so **every run needs a fresh `make seed`**. A run takes about a minute on a Mac with hardware graphics, longer where the 3D view is drawn in software.
+
+Lab pages are captured 1,280 px wide, the narrowest width at which the case page keeps Scan, Measurement and Decision side by side without awkward wrapping, and each shot is clipped to the page's white sheet, not the browser window. The dentist's phone page is 390 px wide.
 
 Each step can also run on its own: `pnpm --filter readme-images capture` (walk the app, save screenshots, facts and GIF frames to `.work/`), `render` (screenshots to pictures), `gif` (frames to the GIF). Only `make readme-images` copies the result to `docs/readme/`.
 

@@ -6,8 +6,13 @@ import { recordOverview } from './overview.ts'
 import { emptyDirs, FRAMES_DIR, HTML_DIR, OUT_DIR, RAW_DIR } from './paths.ts'
 import { getJson, preflight, WEB_URL, type CaseDetailDto, type CasePageDto, type StartCases } from './preflight.ts'
 
-const LAB_VIEWPORT = { width: 1440, height: 900 }
+/** The narrowest width at which the case page keeps Scan, Measurement and Decision side by side without awkward wrapping. */
+const LAB_VIEWPORT = { width: 1280, height: 900 }
 const PHONE_VIEWPORT = { width: 390, height: 844 }
+/** A narrower lab page for the event log, so its hash columns fit a thumbnail at a readable size. */
+const EVENT_LOG_VIEWPORT = { width: 760, height: 900 }
+/** Space kept below the last section of a sheet shot, in CSS px. */
+const SHEET_END_PAD = 32
 /** Space kept around a section when it is shot on its own, in CSS px. */
 const SECTION_PAD = 16
 /** Words the step 2 header relies on: the form's material and the notes' own word for zirconia. */
@@ -59,12 +64,6 @@ async function waitForPin(page: Page, scope: Locator, value?: string): Promise<v
   await settle(page)
 }
 
-async function shotViewport(page: Page, id: RawShotId): Promise<void> {
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await settle(page)
-  await page.screenshot({ path: rawFile(id), animations: 'disabled' })
-}
-
 /** Page coordinates of an element, grown by `pad` and kept inside the page. */
 async function pageBox(el: Locator, pad: number) {
   const r = await el.evaluate((node) => {
@@ -80,6 +79,39 @@ async function shotRegion(page: Page, el: Locator, id: RawShotId, pad = SECTION_
   await el.scrollIntoViewIfNeeded()
   await settle(page)
   await page.screenshot({ path: rawFile(id), clip: await pageBox(el, pad), fullPage: true, animations: 'disabled' })
+}
+
+/** The lab's white sheet (the page content on the grey desk), drawn square so its corners show no desk. */
+async function sheet(page: Page): Promise<Locator> {
+  await page.addStyleTag({ content: '.shell { border-radius: 0 !important; }' })
+  return page.locator('.shell')
+}
+
+/**
+ * The lab's white sheet from its top to `pad` below the lowest of `ends`, the sections the shot ends with.
+ * Starts at `from` instead of the sheet's top when given.
+ */
+async function shotSheet(page: Page, id: RawShotId, ends: Locator[], from?: Locator): Promise<void> {
+  const box = await pageBox(await sheet(page), 0)
+  const bottoms = await Promise.all(ends.map(async (el) => {
+    const b = await pageBox(el, 0)
+    return b.y + b.height
+  }))
+  const top = from ? (await pageBox(from, 0)).y : box.y
+  const bottom = Math.min(box.y + box.height, Math.max(...bottoms) + SHEET_END_PAD)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await settle(page)
+  await page.screenshot({
+    path: rawFile(id),
+    clip: { x: box.x, y: top, width: box.width, height: bottom - top },
+    fullPage: true,
+    animations: 'disabled',
+  })
+}
+
+/** The first row of the case page: Scan, Measurement with Findings and guarantee under it, and Decision. */
+function firstRow(page: Page): Locator[] {
+  return ['Scan', 'Measurement', 'Findings and guarantee', 'Decision'].map((name) => region(page, name))
 }
 
 const region = (scope: Page | Locator, name: string) => scope.getByRole('region', { name, exact: true })
@@ -120,24 +152,16 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   const { flagged, conflict, shipped } = start
   const lab = await newPage(browser, LAB_VIEWPORT)
 
-  // 1. The open list.
+  // 1. The open list, on the way to the case.
   await lab.goto(`${WEB_URL}/lab/cases`)
-  const table = lab.getByRole('table', { name: /^Cases/ })
-  await table.getByRole('link', { name: short(flagged.id) }).waitFor()
-  // From the top of the page to just below the table: the rest of the viewport is empty.
-  const tableBox = await pageBox(table, 24)
-  await lab.screenshot({
-    path: rawFile('list-open'),
-    clip: { x: 0, y: 0, width: LAB_VIEWPORT.width, height: tableBox.y + tableBox.height },
-    animations: 'disabled',
-  })
+  await lab.getByRole('table', { name: /^Cases/ }).getByRole('link', { name: short(flagged.id) }).waitFor()
 
   // 2. The flagged case, before any dentist link is issued.
   await openCase(lab, flagged.id)
   const before = await caseDetail(flagged.id)
   await waitForPin(lab, region(lab, 'Scan'), mm(before.minClearanceMm))
   const flaggedText = await lab.locator('main').innerText()
-  await shotViewport(lab, 'case-flag')
+  await shotSheet(lab, 'case-flag', firstRow(lab))
   await shotRegion(lab, region(lab, 'Scan').locator('canvas').first(), 'heatmap', 0)
 
   // 3. The conflict case from Needs review.
@@ -166,7 +190,16 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   await phone.goto(dentistUrl)
   await phone.getByRole('button', { name: /^Rescan now/ }).waitFor()
   await waitForPin(phone, phone.locator('main'), mm(before.minClearanceMm))
-  await phone.screenshot({ path: rawFile('dentist'), fullPage: true, animations: 'disabled' })
+  // From the top of the page to just below the three options.
+  const options = await pageBox(phone.getByRole('group', { name: 'Your decision' }), 0)
+  await phone.evaluate(() => window.scrollTo(0, 0))
+  await settle(phone)
+  await phone.screenshot({
+    path: rawFile('dentist'),
+    clip: { x: 0, y: 0, width: PHONE_VIEWPORT.width, height: options.y + options.height + 20 },
+    fullPage: true,
+    animations: 'disabled',
+  })
   await phone.close()
 
   // 5. The overview: Rescan now, On hold, the rescan, QC passed.
@@ -202,8 +235,13 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   await lab.getByText('QC passed', { exact: true }).first().waitFor()
   await waitForPin(lab, region(lab, 'Scan'), mm(after.minClearanceMm))
   const passedText = await lab.locator('main').innerText()
-  await shotViewport(lab, 'case-pass')
-  await shotRegion(lab, region(lab, 'Event log'), 'event-log')
+  await shotSheet(lab, 'case-pass', firstRow(lab))
+  const narrow = await newPage(browser, EVENT_LOG_VIEWPORT)
+  await openCase(narrow, flagged.id)
+  const log = region(narrow, 'Event log')
+  await log.getByText('Chain verified').waitFor()
+  await shotRegion(narrow, log, 'event-log', 12)
+  await narrow.close()
 
   // 7. A remake on the newest shipped case, and the lab's decision.
   await lab.goto(`${WEB_URL}/lab/cases`)
@@ -237,15 +275,9 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   await lab.getByRole('tab', { name: 'Last 90 days' }).click()
   const estimates = lab.locator('[data-testid="estimate"]')
   await estimates.nth(1).waitFor()
-  await shotViewport(lab, 'dentist-page-top')
-  // The smallest element that holds both estimates.
-  await estimates.first().evaluate((first) => {
-    const second = document.querySelectorAll('[data-testid="estimate"]')[1]
-    let el: Element | null = first.parentElement
-    while (el && second && !el.contains(second)) el = el.parentElement
-    el?.setAttribute('data-readme-capture', 'estimates')
-  })
-  await shotRegion(lab, lab.locator('[data-readme-capture="estimates"]'), 'dentist-page-estimates')
+  // The section that holds both estimates: from the top of the sheet to its end, in one shot.
+  await estimates.first().evaluate((first) => first.closest('section:not([data-testid="estimate"])')?.setAttribute('data-readme-capture', 'estimates'))
+  await shotSheet(lab, 'dentist-page', [lab.locator('[data-readme-capture="estimates"]')])
 
   const facts: Facts = {
     flaggedMinMm: mm(before.minClearanceMm),

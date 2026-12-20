@@ -1,6 +1,5 @@
 /** A screenshot taken from the running app, before any template is applied. */
 export type RawShotId =
-  | 'list-open'
   | 'case-flag'
   | 'heatmap'
   | 'rx-conflict'
@@ -10,8 +9,7 @@ export type RawShotId =
   | 'case-pass'
   | 'event-log'
   | 'remake'
-  | 'dentist-page-top'
-  | 'dentist-page-estimates'
+  | 'dentist-page'
 
 export type ImageId =
   | 'banner'
@@ -56,10 +54,10 @@ export const IMAGES: readonly ImageSpec[] = [
   image('problem', 'problem', []),
   image('step-1-measured', 'step', ['case-flag']),
   image('step-2-rx', 'step', ['rx-conflict', 'review-draft']),
-  image('step-3-dentist', 'step', ['list-open', 'decision-answered', 'dentist']),
+  image('step-3-dentist', 'step', ['decision-answered', 'dentist']),
   image('step-4-pass', 'step', ['case-pass']),
   image('step-5-remake', 'step', ['remake']),
-  image('step-6-dentist-page', 'step', ['dentist-page-top', 'dentist-page-estimates']),
+  image('step-6-dentist-page', 'step', ['dentist-page']),
   image('inside-engine', 'thumb', ['heatmap']),
   image('inside-event-log', 'thumb', ['event-log']),
   image('inside-model', 'thumb', ['rx-conflict']),
