@@ -101,11 +101,14 @@ cp .env.example .env
 pnpm install && (cd services/engine && uv sync)
 
 make up           # Postgres and MinIO
+pnpm --filter api exec prisma migrate deploy   # create the tables
 make dev-engine   # terminal 1
 make dev-api      # terminal 2
 make dev-web      # terminal 3
 make seed         # about 2,000 synthetic cases and two live ones
 ```
+
+If `prisma migrate deploy` cannot reach the database, Postgres is still starting: run it again a few seconds later.
 
 Open `http://localhost:5173/lab/cases`. `make seed` deletes all case data in the database that `DATABASE_URL` names, so point it only at a database you can lose.
 
