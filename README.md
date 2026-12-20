@@ -27,7 +27,7 @@ The engine computes the distance from every vertex of the prepared tooth in the 
 
 A model reads the free-text notes and must quote the words it relied on. Code, not the model, decides the material and the threshold. When the form and the notes disagree, the case waits in Needs review, and nothing goes to the dentist until a technician sends it.
 
-<p align="center"><img src="docs/readme/step-2-rx.png" width="100%" alt="A prescription whose form says lithium disilicate (e.max) while the notes say &quot;#36 zirc crown, shade A3&quot;, so the material is unresolved until a technician confirms it. Beside it, a drafted message to the dentist that passed the guardrail, ready to edit and send."></p>
+<p align="center"><img src="docs/readme/step-2-rx.png" width="100%" alt="A prescription whose form says lithium disilicate (e.max) while the notes say &quot;#36 zirc crown, shade A3&quot;, so the material is unresolved until a technician confirms it. Under it, the case list on the Needs review tab shows the case as Pending review. Beside them, a drafted message to the dentist that passed the guardrail, ready to edit and send."></p>
 
 ### 3. The dentist decides on a phone
 
