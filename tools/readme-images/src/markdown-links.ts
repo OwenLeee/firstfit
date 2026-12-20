@@ -34,12 +34,30 @@ function withoutCode(text: string): string {
   return kept.join('\n')
 }
 
-/** Link targets: [text](target), ![alt](target), <a href="target">, <img src="target">. */
+/** Inline links and images: [text](target "title"), with <target> and the three title forms. */
+const INLINE = /\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g
+/** Reference definitions: [label]: target, or [label]: <target>. */
+const DEFINITION = /^ {0,3}\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))/gm
+/** An <a> or <img> tag; quoted attribute values may contain ">". */
+const TAG = /<(?:a|img)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi
+/** One attribute at a time, so a name inside another attribute's value is never read as an attribute. */
+const ATTRIBUTE = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g
+
+/**
+ * Link targets: [text](target), ![alt](target), reference definitions, and the href or src of
+ * <a> and <img> tags (quoted or not).
+ */
 export function linkTargets(text: string): string[] {
   const plain = withoutCode(text)
   const targets: string[] = []
-  for (const m of plain.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) targets.push(m[1]!)
-  for (const m of plain.matchAll(/<(?:a|img)\b[^>]*?\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)) targets.push(m[1]!)
+  for (const m of plain.matchAll(INLINE)) targets.push((m[1] ?? m[2])!)
+  for (const m of plain.matchAll(DEFINITION)) targets.push((m[1] ?? m[2])!)
+  for (const tag of plain.matchAll(TAG)) {
+    for (const attr of tag[1]!.matchAll(ATTRIBUTE)) {
+      const value = attr[2] ?? attr[3] ?? attr[4]
+      if (value !== undefined && /^(href|src)$/i.test(attr[1]!)) targets.push(value)
+    }
+  }
   return targets
 }
 

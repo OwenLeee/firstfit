@@ -46,6 +46,27 @@ describe('relative links in the markdown files', () => {
     expect(found.map((d) => d.target)).toEqual(['./missing.md', './limits.md#no-such-heading'])
   })
 
+  it('finds dead targets in every link form', () => {
+    const forms = [
+      '[double](./a.md "title")',
+      "[single](./b.md 'title')",
+      '[paren](./c.md (title))',
+      '[ref][r]',
+      '[r]: ./d.md',
+      '[angled ref]: <./e e.md>',
+      '<img alt="a > b" src="./f.png">',
+      '<img src=./g.png alt=x>',
+      '<a title=\'x > y\' href="./h.md">h</a>',
+      '[angle](<./i i.md>)',
+      '![image](./j.png)',
+      '<img alt="src=./not-a-target.png" src="./k.png">',
+    ].join('\n')
+    const found = deadLinksIn(forms, '/repo/docs/index.md', () => undefined, () => false)
+    expect(found.map((d) => d.target)).toEqual([
+      './a.md', './b.md', './c.md', './i i.md', './j.png', './d.md', './e e.md', './f.png', './g.png', './h.md', './k.png',
+    ])
+  })
+
   it('slugs headings the way GitHub does', () => {
     const slugs = headingSlugs('# Evals\n## What it does end to end\n## `make seed`, again!\n## Evals\n')
     expect(slugs).toEqual(new Set(['evals', 'what-it-does-end-to-end', 'make-seed-again', 'evals-1']))
