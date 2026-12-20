@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { writeFacts, type Facts } from './facts.ts'
 import type { RawShotId } from './manifest.ts'
+import { recordOverview } from './overview.ts'
 import { emptyDirs, FRAMES_DIR, HTML_DIR, OUT_DIR, RAW_DIR } from './paths.ts'
 import { getJson, preflight, WEB_URL, type CaseDetailDto, type CasePageDto, type StartCases } from './preflight.ts'
 
@@ -113,26 +114,6 @@ async function countSynthetic(): Promise<number> {
   }
 }
 
-export interface RescanSteps {
-  browser: Browser
-  labUrl: string
-  dentistUrl: string
-  /** Called once the lab page reads On hold, before the rescan is submitted. */
-  afterHold: () => Promise<void>
-  submitRescan: () => Promise<void>
-}
-
-/** Step 5 without frames: tap Rescan now, wait for On hold, submit the rescan, wait for QC passed. */
-async function rescanWithoutFrames(steps: RescanSteps, caseId: string): Promise<void> {
-  const phone = await newPage(steps.browser, PHONE_VIEWPORT)
-  await phone.goto(steps.dentistUrl)
-  await phone.getByRole('button', { name: /^Rescan now/ }).click()
-  await waitForStatus(caseId, 'ON_HOLD')
-  await steps.afterHold()
-  await steps.submitRescan()
-  await phone.close()
-}
-
 async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   const { flagged, conflict, shipped } = start
   const lab = await newPage(browser, LAB_VIEWPORT)
@@ -181,34 +162,32 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
   await phone.screenshot({ path: rawFile('dentist'), fullPage: true, animations: 'disabled' })
   await phone.close()
 
-  // 5. Rescan now, On hold, the rescan, QC passed.
-  await rescanWithoutFrames(
-    {
-      browser,
-      labUrl: `${WEB_URL}/lab/cases/${flagged.id}`,
-      dentistUrl,
-      afterHold: async () => {
-        const answered = await newPage(browser, LAB_VIEWPORT)
-        await openCase(answered, flagged.id)
-        const section = region(answered, 'Decision')
-        await section.getByText(/chosen by/).waitFor()
-        await shotRegion(answered, section, 'decision-answered')
-        await answered.close()
-      },
-      submitRescan: async () => {
-        const portal = await newPage(browser, LAB_VIEWPORT)
-        await portal.goto(`${WEB_URL}/portal`)
-        await region(portal, 'Cases on hold')
-          .getByRole('listitem')
-          .filter({ hasText: short(flagged.id) })
-          .getByRole('button', { name: 'Submit rescan' })
-          .click()
-        await waitForStatus(flagged.id, 'QC_PASSED')
-        await portal.close()
-      },
+  // 5. The overview: Rescan now, On hold, the rescan, QC passed.
+  await recordOverview({
+    browser,
+    labUrl: `${WEB_URL}/lab/cases/${flagged.id}`,
+    dentistUrl,
+    afterHold: async () => {
+      // What the lab sees once the answer arrives, on a page of its own (no dentist link shown).
+      const answered = await newPage(browser, LAB_VIEWPORT)
+      await openCase(answered, flagged.id)
+      const section = region(answered, 'Decision')
+      await section.getByText(/chosen by/).waitFor()
+      await shotRegion(answered, section, 'decision-answered')
+      await answered.close()
     },
-    flagged.id,
-  )
+    submitRescan: async () => {
+      const portal = await newPage(browser, LAB_VIEWPORT)
+      await portal.goto(`${WEB_URL}/portal`)
+      await region(portal, 'Cases on hold')
+        .getByRole('listitem')
+        .filter({ hasText: short(flagged.id) })
+        .getByRole('button', { name: 'Submit rescan' })
+        .click()
+      await waitForStatus(flagged.id, 'QC_PASSED')
+      await portal.close()
+    },
+  })
 
   // 6. The flagged case, now passed.
   const after = await caseDetail(flagged.id)
@@ -281,7 +260,9 @@ export async function capture(): Promise<void> {
   const start = await preflight()
   // Only after preflight passed, so a refused run changes nothing.
   await emptyDirs(RAW_DIR, FRAMES_DIR, HTML_DIR, OUT_DIR)
-  const browser = await chromium.launch()
+  // Hardware WebGL on macOS: the 3D views draw about three times faster than in software.
+  const args = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : []
+  const browser = await chromium.launch({ args })
   try {
     const facts = await walk(browser, start)
     await writeFacts(RAW_DIR, facts)
