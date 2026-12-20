@@ -1,14 +1,14 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
-export interface DeadLink {
+interface DeadLink {
   /** The link target as written. */
   target: string
   kind: 'missing-file' | 'missing-anchor'
 }
 
 /** Reads a file's text, or undefined when it does not exist or is a folder. */
-export type ReadText = (path: string) => string | undefined
+type ReadText = (path: string) => string | undefined
 
 const readFromDisk: ReadText = (path) =>
   existsSync(path) && statSync(path).isFile() ? readFileSync(path, 'utf8') : undefined
@@ -47,7 +47,7 @@ const ATTRIBUTE = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/
  * Link targets: [text](target), ![alt](target), reference definitions, and the href or src of
  * <a> and <img> tags (quoted or not).
  */
-export function linkTargets(text: string): string[] {
+function linkTargets(text: string): string[] {
   const plain = withoutCode(text)
   const targets: string[] = []
   for (const m of plain.matchAll(INLINE)) targets.push((m[1] ?? m[2])!)
@@ -62,7 +62,7 @@ export function linkTargets(text: string): string[] {
 }
 
 /** GitHub's heading anchor: lower case, punctuation other than hyphens removed, spaces to hyphens. */
-export function slug(heading: string): string {
+function slug(heading: string): string {
   return heading
     .trim()
     .toLowerCase()

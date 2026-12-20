@@ -8,7 +8,7 @@ import { escapeHtml, page } from './page.ts'
  * a number draws it at that many CSS px per page px (1 is the size it had in the app),
  * so text in a wide section stays readable.
  */
-export type ThumbView = 'cover' | 'width' | number
+type ThumbView = 'cover' | 'width' | number
 
 const VIEWS: Partial<Record<ImageId, ThumbView>> = {
   'inside-engine': 'cover',

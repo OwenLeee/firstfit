@@ -5,7 +5,7 @@ import { escapeHtml, page } from './page.ts'
 
 export { escapeHtml }
 
-export interface StepData {
+interface StepData {
   num: 1 | 2 | 3 | 4 | 5 | 6
   /** Bold text in the header strip. */
   caption: string

@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { OVERVIEW } from './manifest.ts'
 import { FRAMES_DIR, OUT_DIR } from './paths.ts'
 
-export interface GifOptions {
+interface GifOptions {
   fps: number
   colors: number
   width: number

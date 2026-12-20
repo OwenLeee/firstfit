@@ -2,7 +2,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/pro
 import { basename, dirname, extname, join } from 'node:path'
 import { ALL_FILES, FOLDER_MAX_BYTES, IMAGES, OVERVIEW } from './manifest.ts'
 
-export interface BudgetProblem {
+interface BudgetProblem {
   file: string
   reason: 'missing' | 'too-large'
   bytes?: number

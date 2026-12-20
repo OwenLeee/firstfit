@@ -33,7 +33,7 @@ export type ImageId =
   | 'inside-approval'
   | 'architecture'
 
-export type TemplateName = 'banner' | 'problem' | 'step' | 'thumb' | 'architecture'
+type TemplateName = 'banner' | 'problem' | 'step' | 'thumb' | 'architecture'
 
 export interface ImageSpec {
   id: ImageId

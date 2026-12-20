@@ -18,12 +18,12 @@ export interface StartCases {
 }
 
 /** The dentists and tooth the seed's two live scenarios and its shipped case use. */
-export const FLAGGED_DOCTOR = 'Dr. A. Lee'
-export const CONFLICT_DOCTOR = 'Dr. M. Novak'
-export const TOOTH = 36
+const FLAGGED_DOCTOR = 'Dr. A. Lee'
+const CONFLICT_DOCTOR = 'Dr. M. Novak'
+const TOOTH = 36
 
 export const WEB_URL = process.env.WEB_URL ?? 'http://localhost:5173'
-export const ENGINE_URL = process.env.ENGINE_URL ?? 'http://localhost:8000'
+const ENGINE_URL = process.env.ENGINE_URL ?? 'http://localhost:8000'
 
 const REFUSED = 'Not a freshly seeded database:'
 const RESEED = 'Run `make seed` against the throwaway database, then run this again. Nothing was changed.'

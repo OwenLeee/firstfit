@@ -3,8 +3,8 @@ import type { Browser, Locator, Page } from 'playwright'
 import { STAGE, stageHtml } from '../templates/stage.ts'
 import { FRAMES_DIR } from './paths.ts'
 
-export type PartName = 'turn' | 'tap' | 'hold' | 'pass'
-export interface Part {
+type PartName = 'turn' | 'tap' | 'hold' | 'pass'
+interface Part {
   name: PartName
   frames: number
 }
@@ -29,7 +29,7 @@ export function frameFile(index: number): string {
   return `f${String(index).padStart(4, '0')}.png`
 }
 
-export interface OverviewContext {
+interface OverviewContext {
   browser: Browser
   labUrl: string
   dentistUrl: string

@@ -84,13 +84,9 @@ async function assertImagesLoaded(page: Page, id: string): Promise<void> {
   if (broken.length > 0) throw new Error(`${id}: images did not load: ${broken.join(', ')}`)
 }
 
-/** Images kept in full colour because a palette bands their heatmap gradient. None so far. */
-const FULL_COLOUR: ReadonlySet<string> = new Set<string>()
-
-/** PNG with a 256-colour palette, or full colour for the images listed in FULL_COLOUR. */
-async function compress(id: string, png: Buffer): Promise<{ data: Buffer; palette: boolean }> {
-  if (FULL_COLOUR.has(id)) return { data: await sharp(png).png({ compressionLevel: 9 }).toBuffer(), palette: false }
-  return { data: await sharp(png).png({ palette: true, quality: 90, effort: 10 }).toBuffer(), palette: true }
+/** PNG with a 256-colour palette. */
+async function compress(png: Buffer): Promise<Buffer> {
+  return sharp(png).png({ palette: true, quality: 90, effort: 10 }).toBuffer()
 }
 
 export async function renderAll(): Promise<void> {
@@ -113,10 +109,10 @@ export async function renderAll(): Promise<void> {
       await assertFontLoaded(page, spec.id)
       await assertImagesLoaded(page, spec.id)
       const shot = await page.locator('#fig').screenshot({ animations: 'disabled' })
-      const { data, palette } = await compress(spec.id, shot)
+      const data = await compress(shot)
       await writeFile(join(OUT_DIR, spec.file), data)
       const meta = await sharp(data).metadata()
-      console.log(`${spec.file}: ${meta.width}×${meta.height}, ${data.length} bytes${palette ? '' : ', full colour'}`)
+      console.log(`${spec.file}: ${meta.width}×${meta.height}, ${data.length} bytes`)
     }
   } finally {
     await browser.close()

@@ -7,7 +7,7 @@ export const REPO_ROOT: string = resolve(import.meta.dirname, '..', '..', '..')
 const PACKAGE_DIR = join(REPO_ROOT, 'tools', 'readme-images')
 
 /** Scratch space for one run; ignored by git. */
-export const WORK_DIR: string = join(PACKAGE_DIR, '.work')
+const WORK_DIR: string = join(PACKAGE_DIR, '.work')
 /** Screenshots taken from the running app. */
 export const RAW_DIR: string = join(WORK_DIR, 'raw')
 /** Frames for the overview GIF. */
