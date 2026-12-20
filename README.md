@@ -9,7 +9,7 @@
 
 FirstFit measures the room between a prepared tooth and the opposing tooth, straight from the intra-oral scan, and tells the clinic while a rescan is still easy. The dentist answers with one tap on a phone. Every status change, every message sent and every decision goes into an event log that can be verified later, so a remake months on is matched to what was actually measured and decided.
 
-<p align="center"><img src="docs/readme/overview.gif" width="100%" alt="A 12-second loop in four parts. The lab's case page flags 0.60 mm next to the dentist's phone page; the dentist taps Rescan now; the lab page changes to On hold by itself; the rescan measures 1.20 mm and passes, FirstFit Guaranteed."></p>
+<p align="center"><img src="docs/readme/overview.gif" width="100%" alt="A 12-second loop of the lab's case page beside the dentist's phone page: the 3D view turns on a 0.60 mm flag, the dentist taps Rescan now, the phone thanks them and the lab page changes to On hold by itself. The rescan measures 1.20 mm: the lab page shows Pass, QC passed and FirstFit Guaranteed, and the phone says the new scan passed."></p>
 
 ## The problem
 
@@ -21,7 +21,7 @@ FirstFit measures the room between a prepared tooth and the opposing tooth, stra
 
 The engine computes the distance from every vertex of the prepared tooth to the opposing arch and checks the smallest value against the minimum for the material. The lab sees a 3D heatmap with a pin at the tightest point. For the zirconia crown on tooth 36 shown here, that is 0.60 mm against the 1.00 mm zirconia needs.
 
-<p align="center"><img src="docs/readme/step-1-measured.png" width="100%" alt="The lab's case page for Dr. A. Lee's zirconia crown on tooth 36: a 3D heatmap with a pin at the tightest point, minimum clearance 0.60 mm against 1.00 mm required, result Flag. Beside it, the message to the dentist with three options: Rescan now, Proceed as is, Call me."></p>
+<p align="center"><img src="docs/readme/step-1-measured.png" width="100%" alt="The lab's case page for Dr. A. Lee's zirconia crown on tooth 36: a 3D heatmap with a pin at the tightest point, minimum clearance 0.60 mm against 1.00 mm required, result Flag, status Awaiting decision. Beside it, the Decision section with the message already sent to the dentist under policy #3 and its three options: Rescan now, Proceed as is, Call me."></p>
 
 ### 2. The prescription is read, and unclear ones wait for a person
 
@@ -39,7 +39,7 @@ Cases that match a policy the lab approved in advance go out at once; the rest w
 
 A passing rescan carries the "FirstFit Guaranteed" mark: the lab covers a remake caused by too little occlusal clearance on that tooth, and nothing wider. Choosing to proceed as is means that guarantee does not apply.
 
-<p align="center"><img src="docs/readme/step-4-pass.png" width="100%" alt="The same case after the rescan: minimum clearance 1.20 mm against 1.00 mm required, result Pass, status QC passed, resolved by the rescan the dentist chose. The header reads FirstFit Guaranteed."></p>
+<p align="center"><img src="docs/readme/step-4-pass.png" width="100%" alt="The same case after the rescan: minimum clearance 1.20 mm against 1.00 mm required, result Pass, status QC passed, resolved by the rescan the dentist chose. The header shows the Pass stamp, and FirstFit Guaranteed appears under Guarantee status in Findings and guarantee."></p>
 
 ### 5. A remake is matched to the record
 
@@ -51,14 +51,14 @@ When a shipped crown comes back, the lab logs the reason. FirstFit shows the ori
 
 Each dentist has a page with first-time pass, rescan and remake rates as counts, with rates adjusted for small samples, plus two dollar figures labelled as estimates with their formula and inputs. The history behind these pages is synthetic. The dentist list is never ordered by a rate, and nothing charges or notifies a dentist automatically.
 
-<p align="center"><img src="docs/readme/step-6-dentist-page.png" width="100%" alt="Dr. A. Lee's page for the last 90 days: first-time pass, response time, rescans and remakes as counts with adjusted rates, then the flag mix. Below, two estimates, Remakes prevented by rescans and Guarantee cost, each with its formula and inputs."></p>
+<p align="center"><img src="docs/readme/step-6-dentist-page.png" width="100%" alt="Dr. A. Lee's page for the last 90 days: first-time pass, rescans and remakes as counts with adjusted rates, the median response time, then the flag mix by finding type and material. Below, two figures labelled Estimate, Remakes prevented by rescans and Guarantee cost, each with its formula and inputs."></p>
 
 ## What is inside
 
 <table>
   <tr>
     <td width="50%"><img src="docs/readme/inside-engine.png" width="100%" alt="Heatmap of the prepared tooth with the pin at 0.60 mm"><br><b>Clearance engine</b><br>Signed distance on the server with libigl, written as a GLB mesh with a per-vertex clearance value that the browser colours. <a href="docs/adr/0003-server-side-geometry.md">ADR 0003</a></td>
-    <td width="50%"><img src="docs/readme/inside-event-log.png" width="100%" alt="Event log with its hash column and the Chain verified mark"><br><b>Hash-chained event log</b><br>Every status change is one event that carries the hash of the one before, and the case page checks the chain each time it loads. <a href="docs/adr/0001-state-machine-and-hash-chained-log.md">ADR 0001</a></td>
+    <td width="50%"><img src="docs/readme/inside-event-log.png" width="100%" alt="The event log of the passed case under Chain verified: seven status changes from Received to QC passed, each row with the previous hash and its own hash"><br><b>Hash-chained event log</b><br>Every status change is one event that carries the hash of the one before, and the case page checks the chain each time it loads. <a href="docs/adr/0001-state-machine-and-hash-chained-log.md">ADR 0001</a></td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/readme/inside-model.png" width="100%" alt="Rx notes with the words the model relied on highlighted"><br><b>The model reads and writes, never decides</b><br>Rx extraction must quote its evidence, drafts must pass a rule-based guardrail or fall back to a template, and a mock mode runs everything without a model. <a href="docs/adr/0008-rx-extraction-trust-boundary.md">ADR 0008</a>, <a href="docs/adr/0006-llm-guardrail-fallback-and-mock-mode.md">ADR 0006</a></td>
@@ -70,7 +70,7 @@ Each dentist has a page with first-time pass, rescan and remake rates as counts,
 
 The web app, the API and the engine run as three local processes, with Postgres and MinIO in Docker. The numbered boxes are where steps 1, 2, 3 and 5 above happen.
 
-<p align="center"><img src="docs/readme/architecture.png" width="100%" alt="Three lanes: the web app (scanner portal, lab console, dentist page) calls the NestJS API over REST and gets live updates over server-sent events. The API keeps the case state machine, the event log and the background jobs, stores data in PostgreSQL and scan files in MinIO, and calls the Python engine over HTTP for geometry and language tasks, which calls the Anthropic API only in live mode."></p>
+<p align="center"><img src="docs/readme/architecture.png" width="100%" alt="The web app (scanner portal, lab console, dentist page) calls the NestJS API over REST and gets live updates over server-sent events. The API keeps the case state machine, the event log and the background jobs, stores data in PostgreSQL and scan files in MinIO, and calls the Python engine over HTTP for geometry and language tasks, which calls the Anthropic API only in live mode."></p>
 
 More detail, the trust boundaries and what changes at larger scale are in [docs/architecture.md](docs/architecture.md); the reasons are in the [decision records](docs/adr/).
 
