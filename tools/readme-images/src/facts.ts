@@ -44,7 +44,14 @@ export async function writeFacts(dir: string, facts: Facts): Promise<void> {
 /** Reads facts.json from dir; throws naming every missing or empty field. */
 export async function readFacts(dir: string): Promise<Facts> {
   const path = join(dir, FACTS_FILE)
-  const data: unknown = JSON.parse(await readFile(path, 'utf8'))
+  let text: string
+  try {
+    text = await readFile(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    throw new Error(`There is no ${path}. Run \`pnpm --filter readme-images capture\` (or \`make readme-images\`) first.`)
+  }
+  const data: unknown = JSON.parse(text)
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
     throw new Error(`${path} does not hold an object`)
   }
@@ -64,7 +71,9 @@ export async function readFacts(dir: string): Promise<Facts> {
   }
   if (record.scanSource !== 'bits2bites') bad.push('scanSource')
   if (bad.length > 0) {
-    throw new Error(`${path} has missing or empty fields: ${bad.join(', ')}`)
+    throw new Error(
+      `${path} has missing or empty fields: ${bad.join(', ')}. Run \`pnpm --filter readme-images capture\` again on a freshly seeded database.`,
+    )
   }
   return {
     flaggedMinMm: record.flaggedMinMm as string,

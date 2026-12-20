@@ -116,6 +116,12 @@ describe('facts', () => {
     expect(await readFacts(outDir)).toEqual(FACTS)
   })
 
+  it('readFacts says what to run when facts.json is missing or wrong', async () => {
+    await expect(readFacts(outDir)).rejects.toThrow(/^There is no .*facts\.json\. Run `pnpm --filter readme-images capture`/)
+    await writeFile(join(outDir, 'facts.json'), JSON.stringify({ ...FACTS, material: '' }))
+    await expect(readFacts(outDir)).rejects.toThrow(/Run `pnpm --filter readme-images capture` again/)
+  })
+
   it('readFacts names the missing field', async () => {
     const { rescanMinMm: _omit, ...rest } = FACTS
     await writeFile(join(outDir, 'facts.json'), JSON.stringify(rest))

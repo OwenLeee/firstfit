@@ -50,7 +50,11 @@ async function assertRawPresent(): Promise<void> {
       absent.push(rawPath(id))
     }
   }
-  if (absent.length > 0) throw new Error(`Raw screenshots missing:\n${absent.map((p) => `  ${p}`).join('\n')}`)
+  if (absent.length > 0) {
+    throw new Error(
+      `Raw screenshots missing:\n${absent.map((p) => `  ${p}`).join('\n')}\nRun \`pnpm --filter readme-images capture\` (or \`make readme-images\`) first.`,
+    )
+  }
 }
 
 /** Fails when Archivo did not load, so no image is ever drawn in a fallback font. */
