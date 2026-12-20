@@ -1,5 +1,5 @@
 import type { CaseDetail } from '../api'
-import { formatEvent } from '../format'
+import { formatDateTime, formatEvent } from '../format'
 import { Glyph } from '../ui/Glyph'
 
 const HASH_CHARS = 8
@@ -50,7 +50,7 @@ export function EventLog({
                 <td className="what">{formatEvent(e)}</td>
                 <td data-label="Actor">{e.actor}</td>
                 <td className="t num" data-label="Time">
-                  {new Date(e.createdAt).toLocaleString()}
+                  <time dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
                 </td>
                 <td data-label="Prev hash">
                   <code title={e.prevHash}>{e.prevHash.slice(0, HASH_CHARS)}</code>

@@ -156,9 +156,19 @@ export function shortId(id: string): string {
   return id.slice(0, 8)
 }
 
-/** A full timestamp in the viewer's locale, e.g. for a short one's tooltip. */
+const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** A full timestamp in local time, to the second, for a log row or a short one's tooltip: "18 Dec 2026, 17:04:09". */
 export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString()
+  return dateTimeFormat.format(new Date(iso))
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')

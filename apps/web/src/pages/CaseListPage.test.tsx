@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CaseSummary } from '../api'
+import { formatDateTime } from '../format'
 
 const base: CaseSummary = {
   id: 'abcdef12-0000-4000-8000-000000000001',
@@ -199,7 +200,7 @@ describe('CaseListPage rows', () => {
       expect(cell.classList.contains('nowrap')).toBe(true)
       const time = cell.querySelector('time')
       expect(time?.getAttribute('datetime')).toBe(iso)
-      expect(time?.title).toBe(new Date(iso).toLocaleString())
+      expect(time?.title).toBe(formatDateTime(iso))
     }
   })
 

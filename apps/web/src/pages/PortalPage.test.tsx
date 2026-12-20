@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatDateTime } from '../format'
 
 const net = vi.hoisted(() => ({
   posts: [] as string[],
@@ -87,11 +88,11 @@ describe('PortalPage on-hold rows', () => {
     expect(rows).toHaveLength(2)
     expect(rows[0].textContent).toContain('case-1-a')
     expect(rows[0].textContent).toContain(
-      new Date(held.createdAt).toLocaleString(),
+      formatDateTime(held.createdAt),
     )
     expect(rows[1].textContent).toContain('case-2-c')
     expect(rows[1].textContent).toContain(
-      new Date('2026-03-05T16:45:00.000Z').toLocaleString(),
+      formatDateTime('2026-03-05T16:45:00.000Z'),
     )
     expect(rows[0].textContent).not.toBe(rows[1].textContent)
   })

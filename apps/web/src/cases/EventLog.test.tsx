@@ -57,4 +57,12 @@ describe('EventLog', () => {
     expect(labels).toEqual(['Actor', 'Time', 'Prev hash', 'Hash'])
     expect(html).toContain('<td data-label="Actor">Lab technician</td>')
   })
+
+  it('shows each time as a day and a 24-hour time to the second, like the rest of the page', () => {
+    const at = new Date(2026, 11, 19, 17, 38, 24).toISOString()
+    const html = renderToStaticMarkup(
+      <EventLog events={[{ ...base, createdAt: at }]} chain={{ valid: true, brokenAtSeq: null }} />,
+    )
+    expect(html).toContain(`<time dateTime="${at}">19 Dec 2026, 17:38:24</time>`)
+  })
 })

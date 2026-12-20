@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatDateTime,
   formatDayTime,
   formatDeviation,
   formatElapsed,
@@ -190,5 +191,14 @@ describe('formatDayTime', () => {
     expect(formatDayTime(new Date(2026, 11, 18, 17, 4).toISOString())).toBe(
       '18 Dec 2026, 17:04',
     )
+  })
+})
+
+describe('formatDateTime', () => {
+  it('gives the day and the 24-hour local time to the second, whatever the locale', () => {
+    expect(formatDateTime(new Date(2026, 11, 19, 17, 38, 24).toISOString())).toBe(
+      '19 Dec 2026, 17:38:24',
+    )
+    expect(formatDateTime(new Date(2026, 2, 4, 9, 5, 7).toISOString())).toBe('4 Mar 2026, 09:05:07')
   })
 })
