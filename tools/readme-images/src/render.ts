@@ -1,4 +1,4 @@
-import { access, copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { access, copyFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium, type Page } from 'playwright'
@@ -11,7 +11,7 @@ import { thumbHtml } from '../templates/thumb.ts'
 import { LANES } from './arch.ts'
 import { readFacts, type Facts } from './facts.ts'
 import { FACTS_FILE, IMAGES, type ImageSpec, type RawShotId } from './manifest.ts'
-import { HTML_DIR, OUT_DIR, RAW_DIR } from './paths.ts'
+import { emptyDirs, HTML_DIR, OUT_DIR, RAW_DIR } from './paths.ts'
 
 const VIEWPORT_WIDTH = 1000
 const SCALE = 2
@@ -85,8 +85,7 @@ async function compress(id: string, png: Buffer): Promise<{ data: Buffer; palett
 export async function renderAll(): Promise<void> {
   const facts = await readFacts(RAW_DIR)
   await assertRawPresent()
-  await mkdir(HTML_DIR, { recursive: true })
-  await mkdir(OUT_DIR, { recursive: true })
+  await emptyDirs(OUT_DIR, HTML_DIR)
 
   const browser = await chromium.launch()
   try {

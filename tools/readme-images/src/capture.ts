@@ -1,9 +1,8 @@
-import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { writeFacts, type Facts } from './facts.ts'
 import type { RawShotId } from './manifest.ts'
-import { RAW_DIR } from './paths.ts'
+import { emptyDirs, FRAMES_DIR, HTML_DIR, OUT_DIR, RAW_DIR } from './paths.ts'
 import { getJson, preflight, WEB_URL, type CaseDetailDto, type CasePageDto, type StartCases } from './preflight.ts'
 
 const LAB_VIEWPORT = { width: 1440, height: 900 }
@@ -280,7 +279,8 @@ async function walk(browser: Browser, start: StartCases): Promise<Facts> {
 /** Walks the freshly seeded app and writes the raw screenshots and facts.json to RAW_DIR. */
 export async function capture(): Promise<void> {
   const start = await preflight()
-  await mkdir(RAW_DIR, { recursive: true })
+  // Only after preflight passed, so a refused run changes nothing.
+  await emptyDirs(RAW_DIR, FRAMES_DIR, HTML_DIR, OUT_DIR)
   const browser = await chromium.launch()
   try {
     const facts = await walk(browser, start)

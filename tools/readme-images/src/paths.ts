@@ -1,3 +1,4 @@
+import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 /** The repository root: this file sits in tools/readme-images/src. */
@@ -17,3 +18,11 @@ export const HTML_DIR: string = join(WORK_DIR, 'html')
 export const OUT_DIR: string = join(WORK_DIR, 'out')
 /** Where the README reads its images from. */
 export const PUBLISH_DIR: string = join(REPO_ROOT, 'docs', 'readme')
+
+/** Removes everything in each folder and leaves it empty, so no file from an earlier run is left. */
+export async function emptyDirs(...dirs: string[]): Promise<void> {
+  for (const dir of dirs) {
+    await rm(dir, { recursive: true, force: true })
+    await mkdir(dir, { recursive: true })
+  }
+}
