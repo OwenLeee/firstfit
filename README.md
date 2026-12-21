@@ -108,7 +108,7 @@ make dev-web      # terminal 3
 make seed         # about 2,000 synthetic cases and two live ones
 ```
 
-If `prisma migrate deploy` cannot reach the database, Postgres is still starting: run it again a few seconds later. Without the dataset scan (see [`data/README.md`](data/README.md)) the seed uses a generated stand-in, so the 3D view will not look like the pictures here.
+Without the dataset scan (see [`data/README.md`](data/README.md)) the seed uses a generated stand-in, so the 3D view will not look like the pictures here.
 
 Open `http://localhost:5173/lab/cases`. `make seed` deletes all case data in the database that `DATABASE_URL` names, so point it only at a database you can lose.
 
