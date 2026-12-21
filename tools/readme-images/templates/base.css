@@ -63,11 +63,11 @@ img { display: block; }
 .pair.filled .cell.stack { display: flex; flex-direction: column; gap: 16px; border: 0; background: transparent; }
 .pair.filled .cell.stack .shot { border: 1px solid var(--ff-rule); }
 .pair.filled .cell.stack .shot:last-child { flex: 1 1 auto; min-height: 0; object-fit: contain; object-position: center top; }
-/* The scan credit under a step's screenshots, and over the top left of a thumbnail (empty grid in the heatmap). */
+/* The scan credit under a step's screenshots, and over the bottom left of a thumbnail (clear of the measured region). */
 .step > .credit { margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--ff-ink-3); }
 .thumb #fig { position: relative; }
-.thumb #fig > .credit { position: absolute; left: 0; top: 0; padding: 4px 8px; font-size: 12px; line-height: 1.3;
-  color: var(--ff-ink-3); background: rgba(255, 255, 255, .88); border-bottom: 1px solid var(--ff-rule); border-right: 1px solid var(--ff-rule); }
+.thumb #fig > .credit { position: absolute; left: 0; bottom: 0; padding: 4px 8px; font-size: 12px; line-height: 1.3;
+  color: var(--ff-ink-3); background: rgba(255, 255, 255, .88); border-top: 1px solid var(--ff-rule); border-right: 1px solid var(--ff-rule); }
 .stamp { display: inline-block; font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border: 1.5px solid currentColor; }
 .stamp.flag { color: var(--ff-flag); background: var(--ff-flag-wash); }
 .stamp.pass { color: var(--ff-pass); background: var(--ff-pass-wash); }
@@ -76,7 +76,7 @@ img { display: block; }
 /* thumbnails */
 body.thumb, .thumb #fig { width: 480px; }
 .thumb #fig { height: 300px; overflow: hidden; background: var(--ff-sheet); border: 1px solid var(--ff-rule); }
-.thumb #fig img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.thumb #fig img { width: 100%; height: 100%; object-fit: cover; object-position: left 57%; } /* cover: the heatmap, low enough to keep the pin in */
 .thumb #fig img.across { height: auto; }
 .thumb #fig img.actual { width: auto; height: auto; max-width: none; transform-origin: 0 0; }
 

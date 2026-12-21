@@ -11,7 +11,7 @@ const PAGES_HEIGHT = 600
  * content column is shown: `cropLeft` and `cropWidth` are layout px. The script scrolls it to
  * the report heading.
  */
-const LAB_FRAME = { width: 1000, height: 806, scale: 0.68, cropLeft: 40, cropWidth: 920 }
+const LAB_FRAME = { width: 1000, height: 798, scale: 0.68, cropLeft: 40, cropWidth: 920 }
 const PHONE_FRAME = { width: 390, height: 760, scale: 0.72 }
 
 const BEZEL = 8
