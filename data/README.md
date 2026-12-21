@@ -34,6 +34,8 @@ Treat the archive as untrusted input: only the STL meshes are loaded, with trime
 
 ### Simulated preparation
 
+The preparation is simulated: no real tooth was cut. No dentist has checked the tooth numbering or the outline used below.
+
 `engine.data_prep` moves the vertices of the prepared tooth away from the opposing arch along the occlusal direction. The occlusal direction is the normalised mean of (closest opposing point − p) over the region's vertices. For this pair it is (-0.090, -0.222, 0.971).
 
 The reduction stays inside an outline of tooth 36: a convex polygon in the scan's xy plane, drawn by hand along the gaps to teeth 35 and 37 and around the gum line. Vertices outside the outline do not move, so the neighbouring teeth are not cut.
@@ -62,7 +64,7 @@ done
 
 Both minimums are on the back cusp on the tongue side of tooth 36, about 1 mm inside the outline. Measuring the whole outlined crown instead of the sphere gives the same two minimums.
 
-The command measures each result with the engine and stops without writing anything when the minimum is not on the outlined tooth. `make test` checks the same for the scans in `data/cases/`, when they are there, and for the generated stand-ins. An older copy, prepared without the outline, fails too: run the command above and `make seed` again.
+The command measures each result with the engine and stops without writing anything when the minimum, or any other vertex of the region, is not on the outlined tooth. `make test` checks the same for the scans in `data/cases/`, when they are there, and for the generated stand-ins. An older copy, prepared without the outline, fails too: run the command above and `make seed` again.
 
 `make seed` uploads `data/cases/b2b-flagged` and `data/cases/b2b-passed` as the scan sets for the two demo scenarios (flagged and passed), falling back to the procedural sets for any that are missing.
 

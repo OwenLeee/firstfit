@@ -19,7 +19,7 @@ FirstFit measures the room between a prepared tooth and the opposing tooth, stra
 
 ### 1. A scan arrives and is measured
 
-The engine computes the distance from every vertex of the prepared tooth in the measured region to the opposing arch and checks the smallest value against the minimum for the material. The lab sees a 3D heatmap with a pin at the tightest point. For the zirconia crown on tooth 36 shown here, that is 0.60 mm against the 1.00 mm zirconia needs.
+The engine computes the distance from every vertex of the prepared tooth in the measured region to the opposing arch and checks the smallest value against the minimum for the material. The lab sees a 3D heatmap with a pin at the tightest point. For the zirconia crown on tooth 36 shown here, that is 0.60 mm against the 1.00 mm zirconia needs. The scan is real, but the preparation on it is simulated, and no dentist has checked the tooth numbering or the outline of the tooth.
 
 <p align="center"><img src="docs/readme/step-1-measured.png" width="100%" alt="The lab's case page for Dr. A. Lee's zirconia crown on tooth 36: a 3D heatmap with a pin at the tightest point, minimum clearance 0.60 mm against 1.00 mm required, result Flag, status Awaiting decision. Beside it, the Decision section with the message recorded as auto-sent under policy #3 and its three options: Rescan now, Proceed as is, Call me."></p>
 

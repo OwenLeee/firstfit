@@ -17,6 +17,7 @@
 - The shipped walkthrough case reuses the flagged real scan and is labelled synthetic.
 - Calendar dates (a remake's requested date, checked against the ship date and today) use the server's time zone. A time-zone setting per lab is not built.
 - A request sent automatically has no dentist link until the lab issues one.
+- The crown preparation on the demo scans is simulated. No dentist has checked the tooth numbering or the outline of the prepared tooth.
 - The measured region is a sphere supplied with the scan, not a segmented tooth. The engine does not check which tooth a vertex belongs to, so a region that reaches a neighbouring tooth can report that tooth's minimum. The demo scans are checked for this when they are prepared; their region covers about 90% of the chewing surface of tooth 36 and none of the teeth beside it (see [`data/README.md`](../data/README.md)).
 - The minimum is the single lowest vertex in the region, so scan noise at one vertex moves it.
 - A region whose median distance is inside the opposing arch is treated as having inverted normals, and its sign is flipped.
