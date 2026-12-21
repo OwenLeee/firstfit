@@ -3,8 +3,8 @@ import { creditLine } from './credit.ts'
 import { escapeHtml, page } from './page.ts'
 
 /**
- * How a thumbnail shows its screenshot in the 480 × 300 frame, anchored top left:
- * 'cover' scales it to fill the frame; 'width' scales it to the frame's width, showing all of it across;
+ * How a thumbnail shows its screenshot in the 480 × 300 frame, anchored top left unless it is 'cover':
+ * 'cover' scales it to fill the frame, placed so the heatmap's pin is in it (base.css); 'width' scales it to the frame's width, showing all of it across;
  * a number draws it at that many CSS px per page px (1 is the size it had in the app),
  * so text in a wide section stays readable.
  */
@@ -24,7 +24,7 @@ export function thumbView(id: ImageId): ThumbView {
 /** Screenshots are taken at device scale 2, so a page px is two image px. */
 const SHOT_SCALE = 2
 
-/** A 480 × 300 crop of one screenshot, anchored top left, with the scan credit when `raw` shows the scan. */
+/** A 480 × 300 crop of one screenshot, with the scan credit when `raw` shows the scan. */
 export function thumbHtml(rawUrl: string, view: ThumbView = 'cover', raw: readonly RawShotId[] = []): string {
   const style =
     view === 'cover'
