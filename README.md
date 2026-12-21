@@ -116,7 +116,7 @@ Then follow the [walkthrough](docs/walkthrough.md) step by step. Seeding, AI mod
 
 ## Docs
 
-- [Walkthrough](docs/walkthrough.md): the seven steps to click through, and how to check on a throwaway database.
+- [Walkthrough](docs/walkthrough.md): the six steps to click through, and how to check on a throwaway database.
 - [Architecture](docs/architecture.md): the system as built, the decision loop, trust boundaries and what changes at larger scale.
 - Decision records:
   - [0001](docs/adr/0001-state-machine-and-hash-chained-log.md) Case state machine and hash-chained event log
@@ -132,4 +132,8 @@ Then follow the [walkthrough](docs/walkthrough.md) step by step. Seeding, AI mod
 - [Limits](docs/limits.md): what is not built yet and what the checks do not prove.
 - [Development notes](docs/development.md): seeding, AI mode, tests, contracts and the README images.
 
-Scan images: Bits2Bites dataset, CC BY-NC-SA 4.0. The crown preparation is simulated. The images in `docs/readme/` that show the scan are shared under the same licence. See [`data/README.md`](data/README.md).
+## Licence and credits
+
+© 2026 Owen Lee. All rights reserved. The code is public to read, but it is not open source: no licence is given to copy, change or reuse it.
+
+The pictures in `docs/readme/` that show the dental scan are separate. They are shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), the licence of the [Bits2Bites dataset](https://ditto.ing.unimore.it/bits2bites) the scan comes from, and each one carries a credit line. The scan was changed: the crown preparation on it is simulated. The papers to cite are under [Citations](data/README.md#citations).

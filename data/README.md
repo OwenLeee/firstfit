@@ -11,8 +11,9 @@ The engine test suite runs only on procedural fixtures (synthetic prep and oppos
 The demo also uses one real intra-oral scan pair from the Bits2Bites dataset, with a simulated crown preparation.
 
 - Source: https://ditto.ing.unimore.it/bits2bites
-- Licence: CC BY-NC-SA 4.0 (https://ditto.ing.unimore.it/bits2bites/license/). Non-commercial use only. Derivatives must be shared under the same licence.
-- The data is not redistributed in this repository. Each user downloads it themselves.
+- Licence: [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0), as the dataset page states. Credit the dataset, link the licence and say what was changed. Non-commercial use only. Derivatives must be shared under the same licence.
+- The scan files are not redistributed in this repository. Each user downloads them themselves.
+- The pictures in `docs/readme/` that show the scan are derivatives of it, with the simulated preparation described below, and are shared under the same licence.
 
 ### Download
 
@@ -55,7 +56,7 @@ uv run python -m engine.data_prep \
 
 ### Citations
 
-The dataset asks for these citations:
+The dataset page says that anyone who uses the dataset must cite these papers:
 
 Borghi, L., Lumetti, L., Cremonini, F., Rizzo, F., Grana, C., Lombardo, L., & Bolelli, F. (2025). Bits2Bites: Intra-oral Scans Occlusal Classification. In Oral and Dental Image Analysis Workshop - MICCAI 2025.
 
