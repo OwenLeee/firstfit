@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { occlusalPose } from './camera'
 
-const roi = { center: [-27.7, -4.32, -5.73] as [number, number, number], radius_mm: 5 }
+const roi = { center: [-22.6, 2.3, -7.5] as [number, number, number], radius_mm: 5 }
 
 describe('occlusalPose', () => {
   it('frames a lower tooth from +z, centred on the ROI', () => {
@@ -9,7 +9,7 @@ describe('occlusalPose', () => {
     expect(p.target).toEqual(roi.center)
     expect(p.position[0]).toBe(roi.center[0])
     expect(p.position[1]).toBe(roi.center[1])
-    expect(p.position[2]).toBeCloseTo(-5.73 + 28.54, 1)
+    expect(p.position[2]).toBeCloseTo(-7.5 + 28.54, 1)
     expect(p.up).toEqual([0, 1, 0])
   })
 

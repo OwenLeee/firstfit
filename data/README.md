@@ -28,29 +28,41 @@ Treat the archive as untrusted input: only the STL meshes are loaded, with trime
 
 - Patient 196 (val split). Its annotations are Class I / Class I, anterior Normal, transversal Normal and midline Deviated.
 - Units are mm, and the arches are bite-aligned.
-- The frame is taken as RAS (+x patient right, +y anterior, +z superior), as the dataset states. Tooth 36 (lower left first molar) was found by counting teeth from the midline. If the frame were mirrored, this tooth would be 46. FDI 36 assumes the RAS claim holds.
-- ROI centre (-27.70, -4.32, -5.73), radius 5 mm. That is 2,721 lower-arch vertices, and the natural minimum clearance is 0.109 mm (the unprepped tooth is in contact).
+- The frame is taken as RAS (+x patient right, +y anterior, +z superior), as the dataset states. Tooth 36 (lower left first molar) was found by counting from the midline on both sides: two incisors, the canine, two premolars, then three molars. Its five cusps fit a lower first molar. If the frame were mirrored, this tooth would be 46. FDI 36 assumes the RAS claim holds.
+- Measured region: a sphere with centre (-22.6, 2.3, -7.5) and radius 5 mm. It holds 2,594 vertices of the unprepared lower arch, all on tooth 36, and covers about 90% of the tooth's chewing surface by area (the faces within 45 degrees of the occlusal direction). What it leaves out is a strip along the edges. A larger sphere would take in the teeth on either side.
+- The natural minimum in that region is -0.015 mm: the unprepared tooth is in contact.
 
 ### Simulated preparation
 
-`engine.data_prep` moves the prep-arch vertices away from the opposing arch along the occlusal direction. The occlusal direction is the normalised mean of (closest opposing point − p) over the ROI vertices. For this pair it is (0.158, 0.006, 0.988).
+`engine.data_prep` moves the vertices of the prepared tooth away from the opposing arch along the occlusal direction. The occlusal direction is the normalised mean of (closest opposing point − p) over the region's vertices. For this pair it is (-0.090, -0.222, 0.971).
 
-Weight: w = 1 for r ≤ ROI radius, then smoothstep down to 0 at r = radius + taper (default taper 2 mm). The new vertex is v − reduction · w · direction. The full-reduction core is the whole ROI rather than 0.6 × radius, because the whole ROI is the prepped tooth and a real occlusal reduction covers the whole occlusal table. With the 0.6 × radius core, cusp contacts 3–5 mm from the centre kept their natural ~0.12 mm clearance, so the measured minimum could not be raised.
+The reduction stays inside an outline of tooth 36: a convex polygon in the scan's xy plane, drawn by hand along the gaps to teeth 35 and 37 and around the gum line. Vertices outside the outline do not move, so the neighbouring teeth are not cut.
 
-From `services/engine`:
+Weight: w = 1 inside the region, then smoothstep down to 0 at radius + taper (default taper 2 mm), times a smoothstep from 0 on the outline to 1 at 0.3 mm inside it. The new vertex is v − reduction · w · direction. About 91% of the chewing surface gets the full reduction; the rest, along the edges, gets less.
 
+From `services/engine`, for both scans:
+
+```sh
+for scan in "0.765 b2b-flagged" "1.53 b2b-passed"; do
+  uv run python -m engine.data_prep \
+    --prep-arch ../../data/raw/b2b-samples/Bits2Bites/data/val/196/lower.stl \
+    --opposing ../../data/raw/b2b-samples/Bits2Bites/data/val/196/upper.stl \
+    --center -22.6 2.3 -7.5 --radius 5 --fdi 36 \
+    --outline -26.6 -1.5  -25.7 -2.45  -24.4 -3.15  -22.4 -3.45  -20.3 -3.2 \
+              -17.6 0  -17.0 3.5  -17.6 5.4  -22.3 7.9  -24.5 8.4 \
+              -27.2 7.0  -28.4 3  -28.2 0.25 \
+    --reduction "${scan% *}" --out "../../data/cases/${scan#* }"
+done
 ```
-uv run python -m engine.data_prep \
-  --prep-arch ../../data/raw/b2b-samples/Bits2Bites/data/val/196/lower.stl \
-  --opposing ../../data/raw/b2b-samples/Bits2Bites/data/val/196/upper.stl \
-  --center -27.70 -4.32 -5.73 --radius 5 --fdi 36 \
-  --reduction 0.59 --out ../../data/cases/b2b-flagged
-```
 
-| Case | Reduction (mm) | Engine-measured min (mm) | Expected QC |
-|---|---|---|---|
-| `data/cases/b2b-flagged` | 0.59 | 0.600 | flagged |
-| `data/cases/b2b-passed` | 1.25 | 1.202 | passed |
+| Case | Reduction (mm) | Region vertices after | Engine-measured min (mm) | Minimum at | From the centre (mm) | Expected QC |
+|---|---|---|---|---|---|---|
+| `data/cases/b2b-flagged` | 0.765 | 2,660 | 0.600 | (-20.40, -1.71, -6.73) | 4.64 | flagged |
+| `data/cases/b2b-passed` | 1.53 | 2,577 | 1.202 | (-20.07, -1.39, -7.46) | 4.48 | passed |
+
+Both minimums are on the back cusp on the tongue side of tooth 36, about 1 mm inside the outline. Measuring the whole outlined crown instead of the sphere gives the same two minimums.
+
+The command measures each result with the engine and stops without writing anything when the minimum is not on the outlined tooth. `make test` checks the same for the scans in `data/cases/`, when they are there, and for the generated stand-ins. An older copy, prepared without the outline, fails too: run the command above and `make seed` again.
 
 `make seed` uploads `data/cases/b2b-flagged` and `data/cases/b2b-passed` as the scan sets for the two demo scenarios (flagged and passed), falling back to the procedural sets for any that are missing.
 
