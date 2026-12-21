@@ -73,11 +73,6 @@ Click **Dr. A. Lee**. The page opens on **Last 90 days**; **All** shows the whol
 
 Go back to **All dentists** and click **Dr. P. Haddad**. With 12 cases in the whole history, fewer in the last 90 days, the page says "Too few cases to compare" and shows counts only: no adjusted rates and no suggested next step. Dr. J. Moreau, who answers slowly, gets **Agree a callback window** instead.
 
-
-## Step 7: the engineering docs
-
-The README links the [architecture overview](./architecture.md), the [decision records](./adr/) and this walkthrough.
-
 ## Checking on a throwaway database
 
 This runs the walkthrough on a database of its own, `firstfit_e2e`, and drops it afterwards. Your development database is not touched. Stop any dev servers on ports 8000, 3000 and 5173 first, then, from the repo root in one shell:
@@ -91,7 +86,7 @@ unset ANTHROPIC_API_KEY
 pnpm --filter api exec prisma migrate deploy
 ```
 
-Start `make dev-engine`, `make dev-api` and `make dev-web` from that same shell (or with the same two variables exported in each terminal), then run `make seed` and walk steps 1 to 7. `make dev-engine` also reads `.env`, so an `ANTHROPIC_API_KEY` set there comes back in the engine; in mock mode it is never used, but take it out of `.env` if no key should be present at all. The seed reads `DATABASE_URL` from the environment before `.env`, so it writes only to `firstfit_e2e`. When you are done, stop the servers and drop the database:
+Start `make dev-engine`, `make dev-api` and `make dev-web` from that same shell (or with the same two variables exported in each terminal), then run `make seed` and walk steps 1 to 6. `make dev-engine` also reads `.env`, so an `ANTHROPIC_API_KEY` set there comes back in the engine; in mock mode it is never used, but take it out of `.env` if no key should be present at all. The seed reads `DATABASE_URL` from the environment before `.env`, so it writes only to `firstfit_e2e`. When you are done, stop the servers and drop the database:
 
 ```sh
 docker compose exec postgres dropdb -U postgres firstfit_e2e

@@ -6,8 +6,8 @@ web
 
 ## Users
 
-- **Lab technicians and customer-service staff** at a dental lab work on desktop all day. They review incoming cases, read the QC result on the 3D scan, settle prescription (Rx) questions, edit and send messages to dentists, and track each case.
-- **Lab managers** approve the policies that let some messages go out automatically, and they watch the case queue and the guarantee status.
+- **Lab technicians and customer-service staff** at a dental lab work on desktop all day. They review incoming cases, read the QC result on the 3D scan, settle prescription (Rx) questions, edit and send messages to dentists, record follow-up calls, ship cases and log remakes.
+- **Lab managers** decide which policies let some messages go out automatically, and they watch the case queue, the guarantee status and each dentist's page. Approving a policy happens outside the app; the app shows who approved it and turns it on or off.
 - **Dentists** open a one-time link on their phone, usually chairside or between patients. They have seconds to decide: rescan now while the patient is still in the chair, proceed with the scan as it is, or ask the lab to call.
 
 Both surfaces matter equally: the lab desktop tool and the dentist's phone page share one design system.
@@ -24,14 +24,17 @@ The guarantee is backed by measurement, not goodwill. Clearance is computed on t
 
 ## Operating Context
 
-- Cases arrive from a portal: a preparation scan, an opposing arch, and an Rx with structured fields and free-text notes.
+- Cases arrive from a scanner portal, simulated today: a preparation scan, an opposing arch, and an Rx with structured fields and free-text notes.
 - QC computes the clearance per tooth against the minimum thickness for the material: zirconia, lithium disilicate (e.max), PFM or full metal.
 - Rx extraction reads the notes, and the lab confirms the material, tooth or shade when the notes and the form disagree.
 - Flagged cases follow one of two paths:
-  - Cases covered by an approved policy get an automatic message.
+  - Cases covered by an approved policy get an automatic message from a fixed template.
   - All other cases get an AI draft that a technician reviews and sends.
+- The dentist's link is shown in the lab UI for the lab to pass on. Sending it by email or text message is not built.
 - The dentist page offers exactly three options: Rescan now, Proceed as is, Call me. Each option states its consequence for the guarantee.
-- Case statuses include: Received, QC running, Rx review, QC passed, QC flagged, Pending review, Awaiting decision, On hold, Follow-up, Ready for design. Guarantee statuses include: Eligible, Pending Rx, Excluded.
+- When a shipped crown comes back, the lab logs a remake. The app shows the original evidence and suggests an outcome from the lab's policy; a person records the decision.
+- Each dentist has a page with first-time pass, rescan and remake rates and two labelled estimates. The history behind it is synthetic.
+- Case statuses: Received, QC running, Rx review, QC passed, QC flagged, Pending review, Awaiting decision, On hold, Follow up, Ready for design, Shipped, Remake review, Remake in progress. Guarantee statuses: Eligible (shown as "FirstFit Guaranteed"), Pending Rx, Excluded, or none yet.
 - The lab sees status changes live, without reloading.
 
 ## Capabilities and Constraints
@@ -45,16 +48,19 @@ The guarantee is backed by measurement, not goodwill. Clearance is computed on t
 
 ## Brand Commitments
 
-The name is FirstFit. There is no logo, colour or typeface yet. The voice is plain and clinical: short sentences, measured numbers with units, and no hype.
+- **Name and mark:** FirstFit, set as a wordmark in wide, heavy Archivo beside a small crosshair mark in the lab's top bar. There is no separate logo file or favicon.
+- **Typeface:** Archivo Variable for everything, and the system monospace face for case ids and hashes only.
+- **Colour:** black ink on white sheets over a grey desk. Teal, vermilion and plum are kept for pass, flag and hold, and brass marks what the lab requires, the threshold control and keyboard focus.
+
+[DESIGN.md](DESIGN.md) describes the full system, and the values are the `--ff-` properties in `src/index.css`.
+
+The voice is plain and clinical: short sentences, measured numbers with units, and no hype.
 
 ## Evidence on Hand
 
-- Real intraoral scans from the Bits2Bites dataset, used for the seeded cases. Credit the dataset wherever its imagery is shown.
-- Measured performance on local runs:
-  - a new case appears in about 2 s
-  - the notification goes out about 0.015 s after a flag
-  - a dentist's tap reaches the lab in about 1 s
-  - live Rx eval: 100% material accuracy and 0 wrong-but-confident results
+- One real intra-oral scan pair from the Bits2Bites dataset, with a simulated crown preparation, used for the live demo cases and the shipped walkthrough case when it has been downloaded; otherwise the seed uses a generated stand-in. Credit the dataset wherever its imagery is shown.
+- About 2,000 generated cases behind the dentist pages, marked synthetic on screen. They are not evidence of real results.
+- Committed evals ([docs/evals.md](../../docs/evals.md)): in the live Rx run of 30 cases, material accuracy was 1.0 with no wrong-but-confident result.
 - There are no customer testimonials, logos or pilot results. Do not invent any.
 
 ## Product Principles
