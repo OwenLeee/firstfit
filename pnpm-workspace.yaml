@@ -9,3 +9,8 @@ allowBuilds:
 overrides:
   # Download-analytics postinstall pulled in by swagger-ui-dist (via @nestjs/swagger); not needed at runtime.
   "@scarf/scarf": "-"
+  # Security fixes for versions that the parent packages pin exactly. Remove each one when its parent moves on.
+  # GHSA-7589-6fvf-x4pw (ReDoS), pinned by prisma 7.10.1.
+  "@prisma/config>effect": "~3.22.1"
+  # GHSA-3924-r96c-gp9w (matcher cache), pinned by @nestjs/cli 12.0.15.
+  "@nestjs/cli>minimatch": "~11.0.10"
