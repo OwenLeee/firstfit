@@ -11,7 +11,7 @@ from engine.data_prep import (
     inside_outline_mm,
     occlusal_coverage,
     occlusal_direction,
-    require_min_on_tooth,
+    require_region_on_tooth,
     simulate_prep,
 )
 from engine.fixtures import PREP_X, make_procedural_case
@@ -93,22 +93,27 @@ def test_outline_must_be_convex(outline):
         inside_outline_mm(np.zeros((1, 3)), outline)
 
 
-def test_minimum_on_the_tooth_is_accepted():
-    case = make_procedural_case(0.6)
-    r = compute_clearance(
-        case.prep, case.opposing, roi_mask_from_sphere(case.prep.vertices, case.roi)
-    )
-    require_min_on_tooth(r, OUTLINE)
+def _check(gap_mm, radius_mm):
+    """Measure a generated case, whose neighbours have 0.3 mm of room, and check it."""
+    case = make_procedural_case(gap_mm)
+    roi = Roi(center=case.roi.center, radius_mm=radius_mm)
+    region = roi_mask_from_sphere(case.prep.vertices, roi)
+    r = compute_clearance(case.prep, case.opposing, region)
+    require_region_on_tooth(case.prep, region, r, OUTLINE)
+
+
+def test_region_on_the_tooth_is_accepted():
+    _check(gap_mm=0.6, radius_mm=4.2)
 
 
 def test_minimum_on_a_neighbour_is_refused():
-    # The neighbours have 0.3 mm of room, the prepared tooth 0.6 mm.
-    case = make_procedural_case(0.6)
-    roi = Roi(center=case.roi.center, radius_mm=10.0)
-    r = compute_clearance(case.prep, case.opposing, roi_mask_from_sphere(case.prep.vertices, roi))
-    assert abs(r.min_point[0] - PREP_X) > 8
-    with pytest.raises(ValueError, match="not on the prepared tooth"):
-        require_min_on_tooth(r, OUTLINE)
+    with pytest.raises(ValueError, match="the minimum .* is not on the prepared tooth"):
+        _check(gap_mm=0.6, radius_mm=10.0)
+
+
+def test_region_reaching_a_neighbour_is_refused_with_the_minimum_on_the_tooth():
+    with pytest.raises(ValueError, match="vertices are not on the prepared tooth"):
+        _check(gap_mm=0.1, radius_mm=10.0)
 
 
 def test_coverage_is_the_share_of_the_chewing_surface():
@@ -119,14 +124,14 @@ def test_coverage_is_the_share_of_the_chewing_surface():
     assert 0 < occlusal_coverage(case.prep, small, OUTLINE, up) < 0.2
 
 
-def _run_main(monkeypatch, tmp_path, radius):
-    case = make_procedural_case(0.6)
+def _run_main(monkeypatch, tmp_path, radius, gap=0.6, reduction=0.6):
+    case = make_procedural_case(gap)
     case.prep.export(tmp_path / "lower.stl")
     case.opposing.export(tmp_path / "upper.stl")
     flat = [str(c) for point in OUTLINE for c in point]
     argv = ["data_prep", "--prep-arch", str(tmp_path / "lower.stl")]
     argv += ["--opposing", str(tmp_path / "upper.stl"), "--center", str(PREP_X), "0", "0"]
-    argv += ["--radius", str(radius), "--outline", *flat, "--reduction", "0.6"]
+    argv += ["--radius", str(radius), "--outline", *flat, "--reduction", str(reduction)]
     argv += ["--fdi", "36", "--out", str(tmp_path / "out")]
     monkeypatch.setattr(sys, "argv", argv)
     data_prep.main()
@@ -137,10 +142,16 @@ def test_command_writes_the_case(monkeypatch, tmp_path, capsys):
     meta = json.loads((tmp_path / "out" / "case.json").read_text())
     assert meta["measuredMinMm"] == pytest.approx(1.2, abs=0.05)
     assert meta["toothOutline"] == [list(p) for p in OUTLINE]
-    assert json.loads(capsys.readouterr().out)["regionVerticesOffTooth"] == 0
+    assert json.loads(capsys.readouterr().out)["roiVertexCount"] > 0
 
 
-def test_command_writes_nothing_when_the_minimum_is_on_a_neighbour(monkeypatch, tmp_path):
-    with pytest.raises(ValueError, match="not on the prepared tooth"):
-        _run_main(monkeypatch, tmp_path, 10.0)
+@pytest.mark.parametrize(
+    ("gap", "reduction", "message"),
+    [(0.6, 0.6, "the minimum"), (0.1, 0.1, "vertices are not")],
+)
+def test_command_writes_nothing_when_the_region_leaves_the_tooth(
+    monkeypatch, tmp_path, gap, reduction, message
+):
+    with pytest.raises(ValueError, match=message):
+        _run_main(monkeypatch, tmp_path, 10.0, gap, reduction)
     assert not (tmp_path / "out").exists()

@@ -15,7 +15,7 @@ smaller core such as 0.6 * radius, because a real occlusal reduction covers the
 whole occlusal table.
 
 The command measures the result with the engine and writes nothing when the
-minimum is not on the prepared tooth.
+minimum, or any other vertex of the ROI, is not on the prepared tooth.
 """
 
 import argparse
@@ -126,14 +126,23 @@ def simulate_prep(
     return out
 
 
-def require_min_on_tooth(result: ClearanceResult, outline: Outline) -> None:
-    """Raise unless the measured minimum is on the outlined tooth."""
-    inside = float(inside_outline_mm(np.array([result.min_point]), outline)[0])
-    if inside <= 0:
+def require_region_on_tooth(
+    prep: trimesh.Trimesh, region: np.ndarray, result: ClearanceResult, outline: Outline
+) -> None:
+    """Raise unless the minimum and every vertex of the region are on the outlined tooth."""
+    inside = inside_outline_mm(prep.vertices, outline)
+    at_min = float(inside[result.min_vertex])
+    if at_min <= 0:
         x, y, z = result.min_point
         raise ValueError(
             f"the minimum ({result.min_mm:.3f} mm at {x:.2f}, {y:.2f}, {z:.2f}) is not on the "
-            f"prepared tooth: it is {-inside:.2f} mm outside the outline"
+            f"prepared tooth: it is {-at_min:.2f} mm outside the outline"
+        )
+    off = int(np.count_nonzero(region & (inside <= 0)))
+    if off:
+        raise ValueError(
+            f"{off} of the region's {int(np.count_nonzero(region))} vertices are not on the "
+            "prepared tooth: move the region or make it smaller"
         )
 
 
@@ -181,7 +190,7 @@ def main() -> None:
     prepped = simulate_prep(prep, opposing, roi, outline, args.reduction, taper_mm=args.taper)
     region = roi_mask_from_sphere(prepped.vertices, roi)
     after = compute_clearance(prepped, opposing, region)
-    require_min_on_tooth(after, outline)
+    require_region_on_tooth(prepped, region, after, outline)
     direction = occlusal_direction(prep, opposing, roi_mask_from_sphere(prep.vertices, roi))
     from_centre = float(np.linalg.norm(np.subtract(after.min_point, roi.center)))
 
@@ -206,9 +215,6 @@ def main() -> None:
         json.dumps(
             {
                 "roiVertexCount": after.roi_vertex_count,
-                "regionVerticesOffTooth": int(
-                    (region & (inside_outline_mm(prepped.vertices, outline) <= 0)).sum()
-                ),
                 "occlusalCoverage": round(occlusal_coverage(prep, roi, outline, direction), 3),
                 "occlusalDirection": [round(float(c), 4) for c in direction],
                 "minBeforeMm": round(before.min_mm, 4),
