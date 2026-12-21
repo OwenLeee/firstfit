@@ -1,6 +1,6 @@
 # FirstFit API
 
-NestJS service that owns cases from intake to the dentist's answer. It stores cases, scan files (S3/MinIO) and a hash-chained event log of every status change, runs the background jobs through pg-boss, and calls the Python engine over HTTP for clearance, Rx extraction, message drafting and the message guardrail.
+NestJS service that owns cases from intake to shipping and remakes. It stores cases, scan files (S3/MinIO) and a hash-chained event log of every status change, runs the background jobs through pg-boss, and calls the Python engine over HTTP for clearance, Rx extraction, message drafting and the message guardrail.
 
 ## What it does
 
@@ -9,9 +9,12 @@ NestJS service that owns cases from intake to the dentist's answer. It stores ca
 - **Rx review** (`POST /cases/:id/rx/confirm`): a technician confirms the material, tooth or shade the Rx left open.
 - **Decisions**: a flagged case is sent to the dentist automatically when an enabled auto-send policy covers it and the policy's template passes the guardrail; otherwise it waits for a technician with a drafted message (`message.draft-single` job). The technician sends, redrafts or issues a new link (`/cases/:id/decision-request/*`). Every message is checked by the engine's guardrail before it is sent. `GET /decisions/auto-sent` lists automatically sent requests, and `/policies` lists the auto-send policies and turns them on or off.
 - **Dentist page** (`/d/:token`): the magic link shows the measurement and the options that were sent, and records the dentist's choice, which must be one of those options.
-- **Cases** (`GET /cases`, `GET /cases/:id`): the case list a page at a time (`page` from 1, `pageSize` up to 100, default 20; `view=review` for the cases that need review, `status` for one status), newest first, with the number of cases in the view and the number that need review; and the detail view, including the event log and the result of checking it (`chain`): every event's hash and link, the case's status against the last event, and each sent message against the hash recorded when it was sent.
+- **Cases** (`GET /cases`, `GET /cases/:id`): the case list a page at a time (`page` from 1, `pageSize` up to 100, default 20; `view` is `open` by default, `review` for the cases that need review, `shipped` or `all`; `status` for one status), newest first, with the number of cases in the view and the number that need review; and the detail view, including the event log and the result of checking it (`chain`): every event's hash and link, the case's status against the last event, and each sent message against the hash recorded when it was sent.
 - **Live updates** (`GET /events`): server-sent events when a case changes, from an in-process stream (one API process only).
 - **Sweep** (`ops.sweep` job, every minute): marks QC runs that did not finish as stuck, re-sends lost draft jobs, routes flagged cases left unrouted and expires unanswered dentist links.
+- **Follow-up** (`POST /cases/:id/follow-up`): the lab records what was agreed on a call, rescan or proceed, and the case leaves FOLLOW_UP.
+- **Shipping and remakes** (`POST /cases/:id/ship`, `/cases/:id/remake`, `/cases/:id/remake/decision`): the lab ships a case, logs a crown that comes back, gets a suggested outcome from the recorded evidence, and records its own decision.
+- **Dentist metrics** (`GET /doctors`, `GET /doctors/:id`): each dentist's rates, response time and estimates, computed from the case rows on every request.
 
 On SIGTERM the API stops pg-boss, which lets active jobs finish, and disconnects from Postgres.
 
