@@ -1,7 +1,9 @@
 .PHONY: up down test reset dev-engine dev-api dev-web seed readme-images eval-rx eval-rx-live eval-messages eval-messages-live
 
+# minio-init runs on its own: --wait fails when a one-shot container has already exited.
 up:
-	docker compose up -d --wait
+	docker compose up -d --wait postgres minio
+	docker compose up -d minio-init
 
 down:
 	docker compose down
