@@ -208,7 +208,7 @@ A diverging scale that stays apart for red-green colour-blind readers: **Thin** 
 ## Typography
 
 **Sans:** Archivo Variable (width axis loaded), with ui-sans-serif and system-ui fallbacks. A grotesque with a usable width axis: wide and heavy for the wordmark, condensed and tracked for verdict stamps, normal width everywhere else.
-**Mono:** ui-monospace, SF Mono, Menlo, Consolas. Case ids and hashes only.
+**Mono:** ui-monospace, SF Mono, Menlo, Consolas. Case ids, hashes and the dentist link only.
 
 Tabular figures are set on the body, so every number in a table or reading lines up.
 
