@@ -140,10 +140,18 @@ describe('README', () => {
     }
   })
 
-  it('ends with the Bits2Bites credit and its licence', () => {
-    const last = readme.trimEnd().split('\n').at(-1)!
-    expect(last).toContain('Bits2Bites dataset')
-    expect(last).toContain('CC BY-NC-SA 4.0')
+  it('ends with the code notice, then the Bits2Bites credit and its licence', () => {
+    const [notice, credit] = readme.trimEnd().split('\n\n').slice(-2) as [string, string]
+    expect(notice).toContain('© 2026 Owen Lee. All rights reserved.')
+    expect(notice).toContain('not open source')
+    expect(credit).toContain('[Bits2Bites dataset](https://ditto.ing.unimore.it/bits2bites)')
+    expect(credit).toContain('[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)')
+    expect(credit).toContain('simulated')
+    expect(credit).toContain('(data/README.md#citations)')
+  })
+
+  it('links to a Citations heading that exists', () => {
+    expect(readFileSync(join(REPO_ROOT, 'data/README.md'), 'utf8')).toMatch(/^#+ Citations$/m)
   })
 
   it('names only make targets the Makefile has', () => {
