@@ -31,7 +31,7 @@ The guarantee is backed by measurement, not goodwill. Clearance is computed on t
   - Cases covered by an approved policy get an automatic message from a fixed template.
   - All other cases get an AI draft that a technician reviews and sends.
 - The dentist's link is shown in the lab UI for the lab to pass on. Sending it by email or text message is not built.
-- The dentist page offers exactly three options: Rescan now, Proceed as is, Call me. Each option states its consequence for the guarantee.
+- The dentist page offers exactly three options: Rescan now, Proceed as is, Call me. Each option says what happens next, and Proceed as is says the guarantee will not apply.
 - When a shipped crown comes back, the lab logs a remake. The app shows the original evidence and suggests an outcome from the lab's policy; a person records the decision.
 - Each dentist has a page with first-time pass, rescan and remake rates and two labelled estimates. The history behind it is synthetic.
 - Case statuses: Received, QC running, Rx review, QC passed, QC flagged, Pending review, Awaiting decision, On hold, Follow up, Ready for design, Shipped, Remake review, Remake in progress. Guarantee statuses: Eligible (shown as "FirstFit Guaranteed"), Pending Rx, Excluded, or none yet.
@@ -49,8 +49,8 @@ The guarantee is backed by measurement, not goodwill. Clearance is computed on t
 ## Brand Commitments
 
 - **Name and mark:** FirstFit, set as a wordmark in wide, heavy Archivo beside a small crosshair mark in the lab's top bar. There is no separate logo file or favicon.
-- **Typeface:** Archivo Variable for everything, and the system monospace face for case ids and hashes only.
-- **Colour:** black ink on white sheets over a grey desk. Teal, vermilion and plum are kept for pass, flag and hold, and brass marks what the lab requires, the threshold control and keyboard focus.
+- **Typeface:** Archivo Variable for everything, and the system monospace face for case ids, hashes and the dentist link only.
+- **Colour:** black ink on white sheets over a grey desk. Teal, vermilion and plum are kept for pass, flag and hold, and brass marks what the lab requires, the threshold control, keyboard focus, highlighted Rx text, the "AI" chip and notices.
 
 [DESIGN.md](DESIGN.md) describes the full system, and the values are the `--ff-` properties in `src/index.css`.
 

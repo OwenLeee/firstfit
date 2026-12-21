@@ -17,9 +17,12 @@ export function RateCell({ rate, tooFew }: { rate: Rate; tooFew: boolean }) {
   if (tooFew || rate.raw === null) return <span className="rate-cell num">{counts}</span>
   return (
     <span className="rate-cell num">
-      {rate.adjusted !== null
-        ? `${counts} · adjusted ${formatRatePct(rate.adjusted)}`
-        : `${counts} · ${formatRatePct(rate.raw)}`}
+      {counts}{' '}
+      <span className="rate-pct">
+        {rate.adjusted !== null
+          ? `· adjusted ${formatRatePct(rate.adjusted)}`
+          : `· ${formatRatePct(rate.raw)}`}
+      </span>
     </span>
   )
 }

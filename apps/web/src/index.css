@@ -41,7 +41,7 @@
 
   /* Type */
   --ff-font: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
-  --ff-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; /* ids and hashes only */
+  --ff-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; /* ids, hashes and the dentist link */
   --ff-t-cap: 0.8125rem;
   --ff-t-sm: 0.875rem;
   --ff-t-body: 1rem;
@@ -2830,6 +2830,19 @@ input[type='radio'] {
   letter-spacing: -0.02em;
   line-height: 1.2;
   font-feature-settings: 'tnum';
+}
+
+/* The counts lead; the rate is smaller, and drops to a second line before it
+   can run into the next figure. */
+.doctor-page .figure .rate-cell {
+  white-space: normal;
+}
+
+.doctor-page .figure .rate-pct {
+  font-size: var(--ff-t-lead);
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 
 .doctor-page .caption {

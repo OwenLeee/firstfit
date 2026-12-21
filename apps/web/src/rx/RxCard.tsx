@@ -143,7 +143,7 @@ export function RxCard({ c }: { c: RxCase }) {
     return (
       <section className="rx-card" aria-labelledby="rx-h">
         <RxHead />
-        <p className="muted">No prescription stored yet.</p>
+        <p className="muted">No prescription recorded.</p>
       </section>
     )
   }
